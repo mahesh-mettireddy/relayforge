@@ -1,0 +1,39 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+htmlcov/
+.coverage
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/dist/
+reasoning-worker/dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Tooling and OS
+.DS_Store
+Thumbs.db
+.idea/
+*.log
+
+# Local runtime data
+.data/
+deploy/compose/.volumes/
