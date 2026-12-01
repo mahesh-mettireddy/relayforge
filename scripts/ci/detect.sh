@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Reports which components exist so stage jobs run only when their inputs exist.
+# A skipped stage is NOT_STARTED, never PASSED. ci-release.yml fails if any stage was skipped.
+set -euo pipefail
+out="${GITHUB_OUTPUT:-/dev/stdout}"
+chk() { if [ -e "$2" ]; then echo "$1=true" >>"$out"; else echo "$1=false" >>"$out"; fi; }
+chk has_backend backend/pyproject.toml
+chk has_frontend frontend/package.json
+chk has_gateway reasoning-worker/package.json
+chk has_compose deploy/compose/compose.yml
+chk has_integration tests/integration
+chk has_security tests/security
+chk has_e2e frontend/playwright.config.ts
+chk has_chaos tests/chaos
+chk has_evals evals/datasets

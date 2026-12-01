@@ -37,3 +37,7 @@ Thumbs.db
 # Local runtime data
 .data/
 deploy/compose/.volumes/
+
+# Local one-off edit scripts
+.scratch/
+.ci-secrets/

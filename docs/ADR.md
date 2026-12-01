@@ -471,7 +471,17 @@ Constraints that hold for every option (kept from the earlier draft): no HA clai
 **Verification.** The gate tests T09, T12, T13, T14, T16, T17 and T22. A CI check that fails the demo build when the profile registers a write capability while a gate test is not VERIFIED (A3-01 acceptance test). Document check: every requirement row has exactly one tier.
 **Revisit trigger.** A gate test is found not to protect the write path; the owner changes the release scope.
 ---
-## Open issues for review
+## ADR-23 GitHub Actions hosted runners as the temporary test laboratory
+**Status:** Accepted (owner instruction, 2 Dec 2026).
+**Context.** The development host has about 1.1 GB free RAM and a stopped Docker daemon (STATUS.md). The full stack (PostgreSQL, Temporal, worker with Presidio, gateway, Caddy, Dex, example services) does not fit locally (TRD RAM estimate, SPK-08).
+**Decision.** Resource-intensive verification runs on standard `ubuntu-24.04` GitHub-hosted runners using the same Compose files as the demo profile. Local development covers editing, unit tests, linting and type checks. The full stack is not started locally until the owner confirms adequate resources. CI is a test environment only and not a hosting platform. No approved technology, security control or architecture boundary changes. Details: [CI_STRATEGY.md](CI_STRATEGY.md).
+**Consequences.**
+- Positive: real PostgreSQL, Temporal, Presidio, gateway, adapters, MCP and browser tests run without local RAM. Evidence is attached to a commit.
+- Negative: slower feedback than local runs. Hosted runner specifications can change, so CI resource figures are measured and recorded per run, never assumed. A model-provider key is required for live evaluations. Without it those tests are BLOCKED.
+**Rejected alternatives.** Replacing components with lighter substitutes for local runs (violates H§0 and INV-20). Running credential-dependent tests in pull request workflows (exposes the secret to untrusted code).
+**Verification.** The workflows under `.github/workflows/` and `scripts/ci/`. T26 is verified from the CI stack run. A hosted-runner result does not verify a requirement about a different host.
+**Revisit trigger.** Local resources become adequate, or SPK-08 shows the stack does not fit a standard runner.
+---## Open issues for review
 
 | ID | Issue | H§ reference |
 |---|---|---|

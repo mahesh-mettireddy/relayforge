@@ -1,0 +1,108 @@
+name: ci-eval
+# Credential-dependent agent evaluations (SPK-01, SPK-07, live-provider tests, evaluation lab runs).
+# Never triggered by pull_request, so forks and untrusted PR code cannot reach the secret.
+# Without the secret the result is BLOCKED, never PASSED.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: model-eval
+    outputs:
+      credentials: ${{ steps.g.outputs.credentials }}
+    steps:
+      - id: g
+        env:
+          KEY: ${{ secrets.RELAYFORGE_MODEL_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "credentials=present" >>"$GITHUB_OUTPUT"
+          else
+            echo "credentials=absent" >>"$GITHUB_OUTPUT"
+            echo "### BLOCKED: RELAYFORGE_MODEL_API_KEY is not configured. Live-provider tests were not run." >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      has_evals: ${{ steps.d.outputs.has_evals }}
+      has_compose: ${{ steps.d.outputs.has_compose }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - id: d
+        run: bash scripts/ci/detect.sh
+
+  live-evals:
+    needs: [gate, detect]
+    if: needs.gate.outputs.credentials == 'present' && needs.detect.outputs.has_evals == 'true' && needs.detect.outputs.has_compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: model-eval
+    env:
+      COMPOSE_FILE: deploy/compose/compose.yml
+      COMPOSE_PROFILES: demo
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: bash scripts/ci/make_ci_secrets.sh
+      - name: Install provider key as a secret file (never an argument or echo)
+        env:
+          KEY: ${{ secrets.RELAYFORGE_MODEL_API_KEY }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > .ci-secrets/model_api_key
+      - run: docker compose up -d --build --wait --wait-timeout 600
+      - name: Live-provider tests
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run pytest ../tests/integration ../tests/e2e -m "live_provider" -q --junitxml=../live-junit.xml
+          uv run python -m relayforge_evals.run --report ../evals/reports/ci-latest.json
+      - name: Redact before upload
+        if: always()
+        run: python scripts/ci/redact_logs.py evals/reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: eval-evidence
+          path: |
+            live-junit.xml
+            evals/reports/ci-latest.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        run: docker compose down -v --remove-orphans
+
+  result:
+    needs: [gate, detect, live-evals]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Report status honestly
+        run: |
+          c='${{ needs.gate.outputs.credentials }}'; r='${{ needs.live-evals.result }}'
+          if [ "$c" != "present" ]; then echo "STATUS=BLOCKED (no credentials)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ "$r" = "success" ]; then echo "STATUS=PASSED" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$r" = "skipped" ]; then echo "STATUS=NOT_STARTED (no evals or compose yet)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "STATUS=FAILED" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
