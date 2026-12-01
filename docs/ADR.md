@@ -4,7 +4,7 @@ Source: H§2 (frozen technology and boundaries), with H§0, H§3, H§5..H§9, H�
 Handoff: [handoff/RelayForge_Kiro_Handoff.md](handoff/RelayForge_Kiro_Handoff.md). Document map: [README.md](README.md).
 This document owns `ADR-01..ADR-12` (elaboration of H§2) and `ADR-13` onward.
 Rule from H§0 and H§16: the handoff wins until an ADR records an approved change. The engineering owner accepts changes only with an ADR and tests. A spike failure stops the affected path and leads to a proposed ADR, never a silent replacement (H§16 phase 0).
-Status vocabulary: Accepted (from the handoff), Accepted (process), Proposed - needs owner decision.
+Status vocabulary: Accepted (from the handoff), Accepted (process), Accepted (Elephant, Round A), Proposed - needs owner decision. "Accepted (Elephant, Round A)" means the decision was made in [reviews/round-A/RESOLUTION.md](reviews/round-A/RESOLUTION.md) (decision IDs D-A01..D-A23) and stays inside the handoff's frozen boundaries.
 Status of verification: no spike or test has run. "Verification" lists the planned evidence.
 
 ## Index
@@ -25,7 +25,14 @@ Status of verification: no spike or test has run. "Verification" lists the plann
 | ADR-12 | Versioned workflow contracts and evidence-bound activation | Accepted (H§2) | T09, T17, T23 |
 | ADR-13 | Engineering docs derived directly from the approved handoff | Accepted by Lead Orchestrator (process) | Review records |
 | ADR-14 | Upstream EGM reviewer personas vendored under `.kiro/egm/upstream` | Accepted (process) | T28, review records |
-| ADR-15 | Resource-constrained local topology if SPK-08 fails | Proposed - needs owner decision | SPK-08, T26 |
+| ADR-15 | Constrained local topology (one PostgreSQL instance, five task queues) | Accepted (Elephant, Round A) | SPK-08, T26 |
+| ADR-16 | Egress proxy and internal-only networks for the Pi gateway | Accepted (Elephant, Round A) | SPK-01, SPK-08, T07, T21, T28 |
+| ADR-17 | Temporal as sole control-flow owner, reconciliation workflows, no adapter execution in the API | Accepted (Elephant, Round A) | SPK-02, T05, T12, T15 |
+| ADR-18 | Presidio spaCy model baked at image build, fail closed | Accepted (Elephant, Round A) | SPK-04, T02, T08 |
+| ADR-19 | Dex OIDC for dev and demo, JWKS validation, same-origin session | Accepted (Elephant, Round A) | T09, T22, T26 |
+| ADR-20 | Service authentication (HS256 gateway token), Temporal internal network, Caddy reverse proxy | Accepted (Elephant, Round A) | T20, T22, T26, SPK-06 |
+| ADR-21 | Deterministic `compute.*` capability family and baseline as an existing process | Accepted (Elephant, Round A) | T02, T03, T23 |
+| ADR-22 | P0 release ladder L1/L2/L3 with write-capability registration gate | Accepted (Elephant, Round A) | T09, T12, T13, T14, T16, T17, T22 |
 
 Template for each record: Status, Context, Decision, Consequences (positive and negative), Rejected alternatives with reasons, Verification, Revisit trigger. Where H§2 states no rejected alternative, the record says so rather than inventing one.
 
@@ -66,7 +73,7 @@ Template for each record: Status, Context, Decision, Consequences (positive and 
 - Positive: one language for domain, API and Temporal workers (Python SDK, ADR-04). Pydantic gives strict schemas for proposals and API. One codebase simplifies contract freezing and migrations ownership (H§16).
 - Negative: synchronous model or DB work can block the event loop, so async I/O and worker pools are required (H§15). A monolith needs enforced module boundaries, so import-linter checks are mandatory (T01). Python gives no compile-time boundary protection.
 
-**Rejected alternatives.** H§2 records none. H§3 rejects a generic mega-service, inheritance hierarchies, a service locator and duplicated DTOs without reason, and those apply as design constraints within this decision.
+**Rejected alternatives.** None recorded in handoff. H§3 rejects a generic mega-service, inheritance hierarchies, a service locator and duplicated DTOs without reason, and those apply as design constraints within this decision. Round A (RESOLUTION, A1-15) decided not to add alternatives the handoff never weighed.
 
 **Verification.** T01 (import-linter and adapter substitution), SPK-03 (PostgreSQL, Alembic, RLS through the connection pool), OpenAPI and generated client contract tests.
 
@@ -80,7 +87,7 @@ Template for each record: Status, Context, Decision, Consequences (positive and 
 
 **Context.** The model must never be an execution controller (INV-01). A tool loop inside the model layer would create a second agent loop and could reach connectors. The model layer needs strict structured output and token accounting (H§5, H§6).
 
-**Decision.** An isolated Node and TypeScript service using `@earendil-works/pi-ai`. The gateway accepts only a sanitized context envelope and an approved model profile and returns a structured proposal or a typed failure with actual usage. It has no coding-agent shell, no filesystem access, no connector credentials, and may reach only its configured model endpoint, not the database, Temporal, arbitrary URLs or connectors (H§9). Pi Agent Core's tool loop is not used as an execution controller. The gateway is called only by trusted workers. Strict Pydantic validation in Python runs independently of provider structured-output features (H§5). The actual SDK and provider version, and strict proposal behaviour, are verified before use.
+**Decision.** An isolated Node and TypeScript service using `@earendil-works/pi-ai`. The gateway accepts only a sanitized context envelope and an approved model profile and returns a structured proposal or a typed failure with actual usage. It has no coding-agent shell, no filesystem access, no connector credentials, and may reach only its configured model endpoint, not the database, Temporal, arbitrary URLs or connectors (H§9). Pi Agent Core's tool loop is not used as an execution controller. The gateway is called only by trusted workers. Network isolation is ADR-16 and caller authentication is ADR-20. Strict Pydantic validation in Python runs independently of provider structured-output features (H§5). The actual SDK and provider version, and strict proposal behaviour, are verified before use.
 
 **Consequences.**
 - Positive: model output is data, validated and policy-checked before any effect. The gateway can be isolated by network and credentials. A provider change touches one service.
@@ -103,7 +110,7 @@ Template for each record: Status, Context, Decision, Consequences (positive and 
 
 **Context.** Runs include human approval waits, retries, signals and recovery after worker restart. Control flow must be durable and replayable (INV-02, H§7).
 
-**Decision.** Temporal OSS with the Python SDK is the only durable scheduler and control-flow authority. Workflow code is deterministic and uses SDK time and IDs. All database, model, policy-with-I/O, randomness, external-time and connector interactions are in activities. History stores opaque IDs and sanitized bounded results. Continue-As-New runs at safe checkpoints only and carries pending command and dedupe references with a stable application run ID. Workflow changes are protected by replay tests and versioned workers (H§7). A namespace is not a substitute for tenant authorization (H§9).
+**Decision.** Temporal OSS with the Python SDK is the only durable scheduler and control-flow authority. Workflow code is deterministic and uses SDK time and IDs. All database, model, policy-with-I/O, randomness, external-time and connector interactions are in activities. History stores opaque IDs and sanitized bounded results. Continue-As-New runs at safe checkpoints only and carries pending command and dedupe references with a stable application run ID. Workflow changes are protected by replay tests and versioned workers (H§7). A namespace is not a substitute for tenant authorization (H§9). Reconciliation and orphan recovery are also workflows (ADR-17).
 
 **Consequences.**
 - Positive: built-in durability, signals, timers and history. Approval waits release workers. Worker kill and resume is testable.
@@ -340,52 +347,152 @@ Template for each record: Status, Context, Decision, Consequences (positive and 
 
 ---
 
-## ADR-15 Resource-constrained local topology if SPK-08 shows the host (7.9 GB RAM) cannot run the full stack
-
-**Status:** Proposed - needs owner decision.
-
-**Context.** The development host has 7.9 GB RAM. The full stack contains FastAPI, a Python worker, the Node reasoning worker, Temporal services, PostgreSQL with separate application and Temporal databases, the example service and database, the frontend, optional telemetry, Presidio models and (in tests) Testcontainers and a browser (H§2, H§15). SPK-08 measures memory, CPU and disk and verifies the hosting path (H§16 phase 0). No measurement exists yet. This ADR applies only if SPK-08 shows the full stack does not fit. H§15 says that if the budget is insufficient, choose authorized local self-hosting with safe public demo ingress or verified free infrastructure, not a fake live URL, and prefer no new spend. No paid provisioning without owner approval.
-
-**Decision.** None yet. Options are listed without a recommendation:
-
-1. Staged local profiles: run the stack in smaller Compose profiles (for example core runtime, then example and browser tests separately), keeping every component but not all at once.
-2. Reduce footprint inside the same architecture: lower worker and pool sizes, smaller or lazily loaded Presidio models, fewer replicas, tighter container resource caps, and run the frontend as static files only. All architecture boundaries and INV rules stay.
-3. Use a separate host for part of the stack (for example CI runner or another authorized machine) for tests and the demo, with local development on a reduced profile.
-4. Authorized local self-hosting of the demo with a safe public ingress, as H§15 permits.
-5. Verified free hosting infrastructure, after checking terms, sleep or ephemeral storage limits, TLS and lifetime through judging (H§15).
-6. Paid hosting. Requires owner approval (H§15).
-7. Run heavy suites (chaos, performance, full Playwright) only in CI and scheduled jobs, with a reduced PR suite locally.
-
-Constraints that hold for every option: no HA claim; no mock behaviour in production modules; no removal of a Temporal, PostgreSQL or Pi component to save memory without a new ADR; the safety suite is not reduced (H§16: never ship an unsafe write path); no second orchestration framework (INV-02).
-
-**Consequences.** Not assessable until the option is chosen. Each option shifts risk differently: options 1, 2 and 7 trade speed and local coverage; options 3 to 6 trade cost, availability and demo reliability.
-
-**Rejected alternatives.** None recorded. Replacing Temporal or PostgreSQL with lighter substitutes is excluded by ADR-04, ADR-05 and H§0 unless a new ADR is approved.
-
-**Verification.** SPK-08 results (peak memory, CPU, disk, startup time) from the performance plan (TEST_STRATEGY.md section 9), and T26 (clean-clone deployment) on the chosen topology.
-
-**Revisit trigger.** SPK-08 completes: if the full stack fits with margin, close this ADR as not needed. If not, the owner chooses an option and records the decision here.
-
+## ADR-15 Constrained local topology: one PostgreSQL instance, three databases, five task queues
+**Status:** Accepted (Elephant, Round A). Decision D-A06, with the measurement order of D-A07. Earlier status was "Proposed - needs owner decision" with no chosen option.
+**Context.** The development host has 7.9 GB RAM (H§15). Round A (A1-06) found that Docker Desktop's VM defaults to 50% of host memory, about 3.9 GB, because no `.wslconfig` exists on the host (checked 2 Dec 2026), so the budget that matters is the Docker VM limit and not host RAM. The full stack holds FastAPI, a Python worker, the Node gateway, Temporal, PostgreSQL, the example service and its database, an identity provider, two proxies, Presidio and the frontend (H§2, H§15). H§15 says to prefer no new spend and not to fake a live URL. No paid provisioning without owner approval.
+**Decision.**
+1. One PostgreSQL 16 instance holds three databases: `relayforge`, `temporal` and `temporal_visibility`, each with its own roles and credentials.
+2. The example enterprise database is a separate small PostgreSQL container on the demo network. It never joins the network of the shared instance (A1-07).
+3. One `temporalio/server` container (not `auto-setup`), prepared by a one-shot `temporal-schema` job that uses `temporalio/admin-tools`. No Temporal UI by default.
+4. One Python worker process hosts separate Temporal workers for the task queues `rf-workflow`, `rf-model`, `rf-read`, `rf-write` and `rf-privacy`, each with its own concurrency limit.
+5. Memory budgets are compared with the Docker VM limit, not host RAM. SPK-08 runs in phase 0 as a partial measurement (PostgreSQL, Temporal, API, worker, gateway idle) before other spike results are trusted for hosting (D-A07). Full-stack CI uses GitHub-hosted runners (16 GB for public repositories) once the owner authorises the repository (D-A07).
+Constraints that hold for every option (kept from the earlier draft): no HA claim; no mock behaviour in production modules; no removal of a Temporal, PostgreSQL or Pi component to save memory without a new ADR; the safety suite is not reduced (H§16); no second orchestration framework (INV-02).
+**Consequences.**
+- Positive: one PostgreSQL process instead of three. Separate roles keep application, Temporal persistence and visibility credentials apart. The example database stays off the application network. Separate queues allow separate concurrency limits for Presidio, model, read and write work.
+- Negative: the three databases share one instance, so memory, disk and availability are shared. One worker process means the Python GIL is shared, so CPU-bound Presidio work can delay workflow tasks even with separate queues (A1-14). SPK-02 therefore measures workflow-task latency while Presidio load runs. With no Temporal UI by default, workflow inspection uses the CLI and the API.
+- The hosting decision for the public demo (local self-hosting with safe ingress, free hosting after checking terms, or paid hosting with owner approval) stays governed by H§15 and is not decided here.
+- Raising the WSL 2 memory limit would edit the owner's machine configuration. The Elephant escalated it to the owner as optional. D-A06 is designed to fit without it, and SPK-08 decides.
+**Rejected alternatives.**
+- Example database inside the shared application instance (TRD option C as first written): rejected in A1-07. It forces the shared instance onto the demo network, which defeats the separate demo network (H§2, "separate example service/database on demo network").
+- `temporalio/auto-setup`: rejected by D-A06. A1-11 cites the Temporal docker-compose repository, which says production should use `temporalio/server`. The Temporal schema is created by the `temporal-schema` job, so the application `migrate` job needs no Temporal credentials.
+- The Temporal CLI development server as the stack's Temporal: A1-15 asked for it to be weighed in the TRD as the lightest non-production option, with limits (SQLite persistence, not a production configuration). D-A06 does not choose it. This ADR records it as weighed and not selected. The TRD records the limits.
+- Replacing Temporal or PostgreSQL with lighter substitutes: excluded by ADR-04, ADR-05 and H§0 unless a new ADR is approved.
+**Verification.** SPK-08 partial run in phase 0 and full run later (peak memory per container against the Docker VM limit, OOMKilled and restart counts, startup time), and T26 (clean-clone deployment) on this topology.
+**Revisit trigger.** SPK-08 shows the topology does not fit the Docker VM limit with margin; SPK-02 shows Presidio load delays workflow tasks (then split process types from the same image); the owner raises or declines the VM memory change.
 ---
-
+## ADR-16 Egress proxy and internal-only networks for the Pi gateway
+**Status:** Accepted (Elephant, Round A). Decision D-A01 (A1-01 Blocker, A3-07).
+**Context.** H§9 says the Pi gateway may reach only its configured model endpoint. Compose has network membership and no network policy. Any Compose network that is not `internal: true` gives full external connectivity (A1-01, Docker Compose reference). The draft `model-egress` network contained both the proxy and the gateway, so a compromised gateway dependency or a changed base-URL setting could send the sanitized context or the provider key to any host, and a provider SDK that ignored the proxy setting would still pass the "model call works" test. The pi-ai package has a large dependency surface (A1-01 cites 11 direct dependencies in the npm registry entry for the candidate version).
+**Decision.** The Pi gateway joins only internal networks. A dedicated egress proxy container (Squid, hostname allowlist of the configured model endpoint, `CONNECT` only to port 443) is the only member of the outbound `model-egress` network. The gateway reaches the provider only through `HTTPS_PROXY`. Gateway, workers and database never sit on a non-internal network.
+**Consequences.**
+- Positive: the "provider only" rule is enforced by network topology and by the proxy allowlist, not by configuration alone. A test can prove it.
+- Negative: model calls need the proxy to be healthy. The provider SDK path in use must honour `HTTPS_PROXY`, which SPK-01 has to confirm on the pinned Node version (A1-01 step 5). Squid adds a container and memory to the SPK-08 budget.
+- Open: D-A01 states that workers never sit on a non-internal network, and the API process needs a path for JWKS fetching. D-A01 does not say how worker connector destinations and the JWKS fetch are reached. A1-01 point 3 suggests allowlisting proxies for them. DEPLOYMENT must specify this (see Open issues OI-12).
+**Rejected alternatives.**
+- The draft `model-egress` network shared by the proxy and the gateway: rejected in A1-01 because membership of a non-internal network is a default route to the internet.
+- Direct egress for `worker` and `api` accepted without a proxy: A1-01 point 3 offered this only if an ADR recorded why. D-A01 instead keeps workers and database off non-internal networks.
+**Verification.** Network test in CI smoke and SPK-08 as in A1-01: the gateway is attached only to networks with `Internal: true`, connections to a public IP on 443 and to a non-provider name fail, a provider request through the proxy succeeds with a key or is refused by the proxy without one. T07, T21 and T28 carry the check. SPK-01 confirms proxy handling of the pinned provider path.
+**Revisit trigger.** SPK-01 shows the provider path ignores `HTTPS_PROXY`; Squid cannot enforce the allowlist with the chosen provider; the provider hostname set changes.
+---
+## ADR-17 Temporal as sole control-flow owner, reconciliation workflows, no adapter execution in the API
+**Status:** Accepted (Elephant, Round A). Decisions D-A02, D-A03 and D-A18 (A1-02, A1-03, A3-08, A3-13, A3-14, A2-02).
+**Context.** INV-02 and ADR-04 make Temporal the only durable scheduler. The first design had a separate reconciler container that called Temporal and adapters directly, ran a periodic job that changed business state, and let the internet-facing API run connector validation and Presidio. That created a second control-flow authority, put connector credentials and an SSRF surface in the public process, and broke ADR-06 (Presidio in the trusted worker).
+**Decision.**
+1. The outbox relay is a delivery mechanism only. It reads `outbox`, starts or signals workflows, and records delivery. It never calls adapters and never runs timers that change business state.
+2. External-effect reconciliation and orphan-run recovery run as Temporal workflows: `ReconciliationWorkflow`, plus a Temporal Schedule for the periodic sweep. Their activities run on the worker. There is no separate reconciler container.
+3. The public API process never runs adapters, connector validation, Presidio or model calls. Connector validation, shadow runs and evaluation runs are Temporal workflows started through the outbox. The API holds no connector credentials. The API never calls Temporal. Only the relay (as client) and the worker do.
+4. Workflow start uses ID reuse policy REJECT_DUPLICATE with conflict policy USE_EXISTING, and `WorkflowAlreadyStarted` counts as delivered. A closed run workflow is never restarted under the same ID. Post-close reconciliation uses the distinct workflow ID `recon:<tenant>:<action_id>:<n>`. Exact SDK names are confirmed in SPK-02 (D-A18).
+**Consequences.**
+- Positive: one control-flow owner. Connector credentials exist only in the worker. A2-02's duplicate-start case has a defined result. Reconciliation is replayable and visible in workflow history.
+- Negative: the relay is the single path that starts workflows, so relay failure delays starts and signals (the outbox keeps the rows). Workflow history for reconciliation carries IDs and sanitized results only (ADR-04). The Schedule is one more Temporal object to version and test.
+**Rejected alternatives.**
+- A separate periodic reconciler process that detects problems and writes commands and outbox rows (A1-02 correction, compared with a Schedule-triggered reconciliation workflow): not chosen. D-A02 selects the Schedule so that no second timer authority exists and no extra container is needed.
+- Connector validation and Presidio inside the API (the first COMP-15 caller list): rejected in A1-03 and A3-08. They would put connector credentials and enterprise connections in the internet-facing process (B5, SEC-46).
+**Verification.** T15 (outbox delivery, duplicate start, kill the relay between database write and delivery, exactly-once by command ID), T12 (crash after write, concurrent reconciliation yields one verification transition), T05, SPK-02 (names of the start policies, Schedule behaviour). Dependency check: the API entry point does not import `relayforge.forge` (A3-08).
+**Revisit trigger.** SPK-02 shows a Schedule cannot run the sweep reliably; the relay becomes a throughput bottleneck.
+---
+## ADR-18 Presidio spaCy model baked at image build, fail closed
+**Status:** Accepted (Elephant, Round A). Decision D-A05 (A1-05).
+**Context.** Presidio's default configuration names `en_core_web_lg` and its spaCy engine downloads a missing model at load time (A1-05, Presidio source). A worker built with `en_core_web_sm` but default analyzer configuration would install a package at runtime, move into the large-model memory row, and in a container without egress hang or fail. A fail-closed test that removes the model would pass for the wrong reason because the download would run.
+**Decision.** Presidio uses an explicitly configured spaCy model installed at image build, `en_core_web_sm` first. `md` is allowed only if SPK-04 recall on the canary set needs it and RAM allows. There is no runtime model download. Startup fails closed if the configured model is absent. SPK-04 records recall per entity type on the canary set.
+**Consequences.**
+- Positive: no runtime package install (TRD-12). Memory is predictable. Failure to load is a startup failure, not a silent fallback (INV-05, SEC-35).
+- Negative: the small model may miss entities. Recall is measured, not assumed, and the product does not claim complete PII protection (SEC-39). Changing the model means rebuilding the image and re-running SPK-04.
+**Rejected alternatives.**
+- Presidio defaults with runtime download of `en_core_web_lg`: rejected by D-A05 and A1-05 (runtime install, memory, hang without egress).
+- `md` as the first choice: not chosen. D-A05 allows it only on measured need and available RAM.
+**Verification.** SPK-04 (recall per entity type, fail-closed with an injected analyzer error, as A1-05 step 4). T08 (canaries). T02 (A1-05 step 5: no unchosen spaCy model in the image, no outbound connection to package hosts at startup). T26 (worker starts with network disabled and the model installed, fails when the model package is removed).
+**Revisit trigger.** SPK-04 recall on `sm` is insufficient and `md` does not fit the SPK-08 budget; Presidio changes its model configuration behaviour.
+---
+## ADR-19 Dex OIDC for dev and demo, JWKS validation, same-origin session
+**Status:** Accepted (Elephant, Round A). Decision D-A08 (A1-09, A3-06).
+**Context.** H§9 requires separate operator and reviewer identities from a configured identity provider and shows self-approval being rejected (T09). The draft left the demo provider as "external, or an optional container (open issue)" and named no ADR. Without one, the likely shortcut is a dev login, a locally seeded password store or a persona header, which conflicts with SEC-06 and weakens the approval invariant (A3-06). A1-09 also found that a self-hosted identity container was on no network, so login would fail or the container would need its own public port, against DEP-04.
+**Decision.** Dev and demo use Dex (OIDC provider, Apache-2.0, small footprint) with static users. The bcrypt hashes come from an environment-provided config file that an admin script creates. Operator, reviewer and admin accounts are separate. No default passwords exist in the repository. Production configures any OIDC IdP. The backend validates ID tokens through JWKS (issuer, audience, expiry, algorithm allowlist) and issues a same-origin HttpOnly session cookie with a CSRF token.
+**Consequences.**
+- Positive: real OIDC flow with distinct identities in the demo. The same backend code path serves production with another IdP. Self-approval rejection is testable with two accounts.
+- Negative: one more container in the SPK-08 budget. Static users mean account creation is an admin script, not self-service. The browser redirect to Dex must pass through the reverse proxy, and DEPLOYMENT has to specify that route so that only the proxy is public (A1-09 point 1).
+**Rejected alternatives.**
+- Dev login, an environment-seeded local password store or a persona header: rejected in A3-06 as conflicting with PRD-NG-12 and with the approval invariant.
+- An external free-tier IdP tenant: A3-06 allowed it only with recorded owner approval. D-A08 chooses Dex, which needs no external account.
+**Verification.** T09 (requester approval rejected with 403, two identities), T22 (token validation, CSRF, session expiry and revocation), T26 (clean clone has no default password). Phase 0 spike step: OIDC login for two users, JWKS validation, CSRF session (A3-06).
+**Revisit trigger.** Dex cannot meet the SPK-08 memory budget or the T22 session tests; the owner provides an external IdP for the demo.
+---
+## ADR-20 Service authentication (HS256 gateway token), Temporal internal network, Caddy reverse proxy
+**Status:** Accepted (Elephant, Round A). Decision D-A09 (A1-09, A3-07).
+**Context.** H§9 says a private network alone is not authentication and asks for service identity or a restricted network for Temporal, with "documented production mTLS/auth namespace isolation as appropriate". The draft left the gateway authentication, the Temporal demo level and the proxy product open (A1-09). With Temporal on the same network as the API and no authorizer, the public API process could terminate or reset any workflow (A1-09 point 2).
+**Decision.**
+1. Worker to gateway: a short-lived HS256 token signed with a per-deployment secret. Audience `pi-gateway`, 60 s expiry, an operation claim. The gateway verifies it on each request.
+2. Temporal in dev and demo is reachable only on the internal `control` network, by the worker and the relay. The API is not on it (ADR-17). Temporal has no authentication in dev and demo. Production mTLS is documented and not claimed.
+3. Reverse proxy: Caddy, with TLS, HSTS, CSP headers and SSE response buffering off.
+**Consequences.**
+- Positive: a mechanism that fits the single-host time budget and removes the "network position is the only authentication" gap for the gateway. The API cannot reach Temporal at all.
+- Negative: HS256 is symmetric. Anyone holding the signing secret can mint tokens, so the secret is a high-value credential for worker and gateway and rotation must be documented. Any process on the `control` network can use Temporal without a service identity in dev and demo. This is a stated limitation, not a security claim. Edge rate limiting depends on the proxy product and A1-09 notes some candidates need an extra module, so DEPLOYMENT must confirm what Caddy needs for rate limits.
+**Rejected alternatives.**
+- Mutual TLS with a locally generated CA plus a namespace-level authorizer for Temporal in demo and production (A1-09 correction): not applied in dev and demo. D-A09 keeps it as a documented production requirement.
+- A static per-service bearer token (A3-07): D-A09 chose a short-lived signed token with an operation claim instead.
+**Verification.** T22 (a gateway call without a valid token returns 401; an expired token or wrong audience or operation is refused), T26 (from the `api` container the Temporal frontend is unreachable; only the proxy is public), T20 and SPK-06 (SSE through Caddy with buffering off).
+**Revisit trigger.** The deployment moves beyond a single host; a requirement for per-service Temporal identity; the gateway gains callers other than the worker.
+---
+## ADR-21 Deterministic `compute.*` capability family and baseline as an existing process
+**Status:** Accepted (Elephant, Round A). Decision D-A13 (A3-03 Blocker).
+**Context.** The primary demonstration needs deterministic decimal matching of settlement records against operational records, and a shadow baseline to compare against. No component owned either. The implementer would write matching code inside worker modules (example logic in production, breaking INV-20) or let Pi do the arithmetic (breaking the rule that the model is not trusted with business results, PRD-G-02). Either way the shadow comparison would not be independent of the candidate (A3-03).
+**Decision.** Deterministic business computation is a built-in, generic Forge capability family `compute.*`. For P0 it contains `compute.match_records`: keyed join, exact decimal comparison with a declared tolerance and a currency check, and unmatched, missing and duplicate counts. It lives in production code, is example-agnostic and is configured by the contract. The baseline is the customer's existing process. In the example it is a script under `examples/financial-reconciliation/baseline/` whose output file is read through the file adapter. Expected outcomes are authored independently under `evals/`. The model never does arithmetic.
+**Consequences.**
+- Positive: matching is deterministic, testable and example-free in `src/`. The baseline needs no new RelayForge component and stays outside production images. The candidate's unmatched set comes from `compute.*`, and Pi explains it and proposes the next capability.
+- Negative: the capability family must stay generic, or example logic leaks into production code. The contract configures it by name and parameters only, never by code (RF-02.10). The baseline script is example content and needs its own provenance and tests.
+**Rejected alternatives.**
+- Matching code inside worker modules: rejected in A3-03 (example logic in production modules, T02 image check).
+- Pi performing the matching: rejected in A3-03 (non-deterministic arithmetic, shadow comparison not independent).
+- A baseline served by a SQL view or REST endpoint in the example services (A3-03 point a) and a set of generic step types with a separate executor component (A3-03 point b): D-A13 chose the existing-process script with file-adapter read and the `compute.*` family. RESOLUTION gives no further reason.
+**Verification.** T02 (no example code in the production image), T03 (unmatched set produced by `compute.*` with no inference span between the reads and the comparison), T23 (baseline and expected outcomes independent, EVALUATION_SPEC EVAL-36 and EVAL-37).
+**Revisit trigger.** A second workflow needs a computation `compute.*` cannot express; tolerance or currency rules outgrow the declared parameters.
+---
+## ADR-22 P0 release ladder L1/L2/L3 with write-capability registration gate
+**Status:** Accepted (Elephant, Round A). Decision D-A15 (A3-01 Blocker, A3-11, A2-20).
+**Context.** P0 listed about 20 release items with no order and no safety classification. A team short of time could ship the write path to the public demo without T12, T13 or T17 passing, which H§16 forbids ("never ship an unsafe write path"), or spend the time on breadth first (A3-01). FRD, SRD and DATA rows had no tier (A3-11, A2-20).
+**Decision.** Inside P0 there are three levels. **L1 Shadow**: read-only path, evaluation and UI read views. **L2 Governed write**: approval, dispatch, receipt and reconciliation. **L3 Breadth**: remaining menu slices, MCP and operations. Items outside P0 are `P1` and `P2`. The write capability is not registered in any deployment until T09, T12, T13, T14, T16, T17 and T22 are VERIFIED. Every FRD, SRD, DATA and API requirement row carries a `Tier` column with the value `L1`, `L2`, `L3`, `P1` or `P2`.
+**Consequences.**
+- Positive: the minimum safe release is defined. Scope cuts fall on L3 first. "Unsafe" becomes checkable through a registration rule.
+- Negative: the gate must be enforced in configuration and CI, not by convention. Teams must keep tier columns in step with the PRD. If any gate test is not VERIFIED the release is L1 only, and that outcome must be disclosed (H§1 release discipline).
+**Rejected alternatives.**
+- One undifferentiated P0 where every item has equal weight (the first PRD): rejected in A3-01.
+- Tiers named `P0-slice`, `P0-breadth` and `P1` (A2-20 proposal): D-A15 uses L1, L2, L3, P1 and P2 instead.
+- The ladder gate list proposed in A3-01 (which also named T05, T10 and T15): D-A15's list is the binding one.
+**Verification.** The gate tests T09, T12, T13, T14, T16, T17 and T22. A CI check that fails the demo build when the profile registers a write capability while a gate test is not VERIFIED (A3-01 acceptance test). Document check: every requirement row has exactly one tier.
+**Revisit trigger.** A gate test is found not to protect the write path; the owner changes the release scope.
+---
 ## Open issues for review
 
 | ID | Issue | H§ reference |
 |---|---|---|
 | OI-01 | The handoff header says the architecture baseline is "approved for handoff" and H§20 says the independent EGM gate is "pending, mandatory" and that no implementation begins until critical issues are resolved. ADR-13 treats the handoff as the approved design. The two statements need an owner clarification of what "approved" covers. | H§20 header and gate, H§0 |
-| OI-02 | H§2 names `@earendil-works/pi-ai` and H§19 links to `earendil-works/pi`. Package existence, version and behaviour are unverified until SPK-01. ADR-03 depends on them. | H§2, H§19, H§16 phase 0 |
+| OI-02 | H§2 names `@earendil-works/pi-ai` and H§19 links to `earendil-works/pi`. Behaviour and the pinned version are unverified until SPK-01. ADR-03 depends on them. Pre-spike facts reported by A1-18 from the npm registry entry (candidate, not pinned): version 1.7.0, MIT licence, repository `earendil-works/pi`, Node engines `>=22.19.0`, dependencies include `@earendil-works/pi-telemetry` and provider SDKs. SPK-01 inspects `pi-telemetry` for network behaviour and requires a Node base image of 22.19.0 or later. | H§2, H§19, H§16 phase 0 |
 | OI-03 | H§2 ADR-12 says evaluation does not authorize individual actions, but H§12 says an activation allows a bounded workflow. The boundary between "bounded workflow allowed" and "action authorized" is stated in RF-04 (activation never replaces approval). Confirm that the phrase in H§9 ("Activation allows a bounded workflow") is the intended wording. | H§2, H§9, H§12, RF-04 |
 | OI-04 | H§2 ADR-04 says "no Redis" and "no Kafka" while H§7 requires bounded queues and backpressure. The handoff does not say where rate limiting state lives. Assumed: PostgreSQL and in-process limits per replica, which may not give exact cross-replica limits. | H§2, H§7 |
 | OI-05 | H§2 ADR-09 and H§6 require erasure and retention, while object storage is deferred. Backup and Temporal history retention vs erasure is acknowledged in H§6 but has no procedure. Owner: DEPLOYMENT.md and SECURITY.md. | H§6, H§13, H§2 |
 | OI-06 | ADR-14 vendors third-party content (Apache-2.0). H§0 says to disclose pre-existing work and H§3 lists `THIRD_PARTY_NOTICES.md`. The notice entry and a check that the vendored content equals the pinned commit are not yet defined. | H§0, H§3, H§20 |
-| OI-07 | H§2 ADR-10 says GitHub Actions. The hosted runner's memory and the CI time budget are not measured, which affects the Testcontainers and Playwright plan (TEST_STRATEGY.md OI-03, OI-10). | H§2, H§14 |
 | OI-08 | ADR-11 says pgvector only if "measured retrieval benefit". No measurement method or threshold exists. | H§2, H§6 |
 | OI-09 | ADR-08 says GenAI semantic conventions are version-sensitive. H§19 says to version conventions but no pinned version exists. Resolve in TRD. | H§13, H§19 |
-| OI-10 | The handoff gives no recorded alternatives for ADR-02, ADR-07 (beyond the assumed SDK), ADR-08 and ADR-10 apart from those quoted above. This document records "none in handoff" instead of inventing alternatives. | H§2 |
+| OI-10 | The handoff gives no recorded alternatives for ADR-02, ADR-07 (beyond the assumed SDK), ADR-08 and ADR-10 apart from those quoted above. This document records "none recorded in handoff" instead of inventing alternatives (RESOLUTION, A1-15: limited fix). Alternatives for ADR-15 to ADR-22 come only from RESOLUTION and the Round A reports. | H§2 |
 | OI-11 | H§17 and H§14 refer to "Testcontainers" and H§2 does not list it among frozen technologies. It is a test tool, not a runtime dependency. Treated as allowed under H§14. | H§14, H§2 |
 
-## Cross-references
+| OI-12 | ADR-16 keeps workers and the database off non-internal networks (D-A01), but the decisions do not say how worker connector destinations and the API's JWKS fetch reach the outside. A1-01 point 3 suggests allowlisting proxies for them. DEPLOYMENT owns the answer. | H§9, H§2 |
+| OI-13 | ADR-20 uses a symmetric signing secret for the gateway token. Secret rotation procedure and where the secret is mounted (SecretResolver, D-A11) are specified in SECURITY and DEPLOYMENT. | H§9 |
 
+Closed in Round A: OI-07 (CI runner memory) by D-A07, which names GitHub-hosted runners (16 GB for public repositories) once the owner authorises the repository. ADR-15 moved from Proposed to Accepted by D-A06. A1-09 is closed by ADR-16, ADR-19 and ADR-20. The "ADR required" phrases in TRD, HLD and DEPLOYMENT for the proxy, identity provider, egress control and service authentication should cite ADR-20, ADR-19 and ADR-16 (edits owned by CA-2). Not covered by an ADR: Temporal worker versioning mechanism, backup encryption and key custody, TLS certificate source (also listed in A1-09). They stay with TRD and DEPLOYMENT, and RESOLUTION made no decision on them.
+
+## Cross-references
+- Round A: [reviews/round-A/RESOLUTION.md](reviews/round-A/RESOLUTION.md) (D-A01..D-A23). ADR-15..ADR-22 cite the decision IDs above.
 - Handoff: H§2 (primary), H§0, H§1, H§3, H§5..H§9, H§12, H§13, H§14, H§15, H§16, H§19, H§20.
 - README.md: INV-01..INV-20, SPK-01..SPK-08, ID ownership, ADR rules.
 - TEST_STRATEGY.md: T01..T28, TS-CH01..CH10, TS-PB01..PB08.

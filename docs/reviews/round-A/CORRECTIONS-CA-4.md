@@ -1,0 +1,44 @@
+# Corrections CA-4 (Round A)
+
+Worker: CA-4. Files edited: ADR.md, AGENT_HARNESS.md, EVALUATION_SPEC.md, SECURITY.md. Decisions come from [RESOLUTION.md](RESOLUTION.md). Class is the RESOLUTION class (`PROPOSE FIX` unless stated). "Extra" rows are reviewer nits in my files that CA-3 cannot edit.
+
+| Finding or decision | Class | Document + section edited | Summary of edit |
+|---|---|---|---|
+| D-A06 (ADR-15) | PROPOSE FIX | ADR.md, index and ADR-15 | ADR-15 now Accepted (Elephant, Round A) with the one-instance, three-database, five-queue topology. Earlier seven-option list removed. Rejected: example DB in the shared instance (A1-07), `auto-setup` (A1-11), CLI dev server weighed (A1-15 item 4) and not selected. States that the GIL is shared (A1-14) and that SPK-08 and SPK-02 decide. |
+| D-A07 | PROPOSE FIX | ADR.md, ADR-15 decision 5; Open issues | Partial SPK-08 in phase 0 and GitHub-hosted 16 GB runners recorded. OI-07 removed, closed by D-A07. |
+| D-A01 (A1-01, A3-07) | PROPOSE FIX | ADR.md ADR-16; SECURITY.md section 2 diagram and TB3/TB4 rows, section 10 text, SEC-89; AGENT_HARNESS.md section 5 Egress row, HAR-04 | New ADR-16. Gateway on internal networks only, Squid egress proxy, `HTTPS_PROXY`. Corrects the "Compose network policy" wording (A1-01 item 6). |
+| D-A02, D-A18 (A1-02, A2-02) | PROPOSE FIX | ADR.md ADR-17; AGENT_HARNESS.md sections 3, 4 (rows `sweep_unresolved`, `reconcile_action`), 4.2, 10.1, HAR-40; SECURITY.md SEC-96 | New ADR-17. Relay is delivery only. `ReconciliationWorkflow` plus Temporal Schedule. No reconciler container. Workflow IDs and start policy per D-A18, SDK names left to SPK-02. |
+| D-A03 (A1-03, A3-08) | PROPOSE FIX | ADR.md ADR-17; SECURITY.md SEC-96, section 2 diagram (API no longer calls Temporal; relay node added) | API runs no adapters, validation, Presidio or model calls, holds no connector credentials, never calls Temporal. |
+| D-A05 (A1-05) | PROPOSE FIX | ADR.md ADR-18 | New ADR-18. Model baked at build, no runtime download, fail closed, SPK-04 recall per entity. |
+| D-A08 (A1-09, A3-06) | PROPOSE FIX | ADR.md ADR-19; SECURITY.md section 5 (identity specifics paragraph, SEC-90), Open issues | New ADR-19 (Dex, JWKS, same-origin session). SECURITY open issue 2 removed, closed by D-A08. Issue 3 narrowed. |
+| D-A09 (A1-09, A3-07) | PROPOSE FIX | ADR.md ADR-20; SECURITY.md section 10 text, SEC-91, SEC-92, SEC-97, TB5 row, Open issues; AGENT_HARNESS.md section 5 Service authentication row, HAR-05 | New ADR-20 (HS256 token, Temporal on internal `control` network, Caddy). Limitation stated: no Temporal authentication in dev and demo, production mTLS documented and not claimed. SEC-47 text unchanged. Open issues 8 and 9 removed, closed by D-A09. |
+| A1-09 | PROPOSE FIX | ADR.md ADR-16, ADR-19, ADR-20; Open issues closing note | Proxy, IdP, egress and service-auth ADRs exist. Worker versioning, backup encryption and TLS source are not covered because RESOLUTION made no decision. Stated in the ADR closing note. |
+| A1-15 | PROPOSE FIX, limited | ADR.md ADR-02, ADR-15, OI-10 | ADR-02 says "None recorded in handoff". No alternatives invented for ADR-02, ADR-08, ADR-10, ADR-11. ADR-15 states its decision and the weighed alternatives from A1-07, A1-11, A1-15. A1-15 items 1 and 3 (author-side alternatives for ADR-02/08/10/11 and an ordered recommendation sequence) not applied, per RESOLUTION. |
+| A1-18 (extra) | PROPOSE FIX | ADR.md OI-02 | Pre-spike facts about the candidate pi-ai version recorded as candidate, not pinned. SPK-01 `pi-telemetry` check noted. |
+| D-A13 (A3-03) | PROPOSE FIX | ADR.md ADR-21; AGENT_HARNESS.md section 12.1, HAR-43; EVALUATION_SPEC.md section 7 baseline paragraph, EVAL-36, EVAL-37 | New ADR-21. `compute.match_records`, baseline as existing process read through the file adapter, expected outcomes under `evals/`, model never does arithmetic. |
+| D-A15 (A3-01, A3-11, A2-20) | PROPOSE FIX | ADR.md ADR-22; AGENT_HARNESS.md section 15; EVALUATION_SPEC.md section 2; SECURITY.md SEC tables | New ADR-22. `Tier` column added to HAR-01..44, EVAL-01..37 and SEC-01..97 (THR rows excluded). Assignments are mine. Gate tests T09, T12, T13, T14, T16, T17, T22. |
+| D-A14 (A3-09) | PROPOSE FIX | AGENT_HARNESS.md section 2 diagram, section 4 (`plan_next_step`, `create_plan_revision`), section 6.4, HAR-37 | Planner is the `plan_next_step` activity. Plan revision at start and on `replan` and `revise_goal`. Revision carried by proposals, approvals and summaries. |
+| D-A19 (A2-03, A2-04) | PROPOSE FIX | AGENT_HARNESS.md section 2.1 sequence, section 4 (`apply_commands`), section 10.1 steps 6 and 7, HAR-38 | Signal carries "commands pending" plus watermark. `apply_commands` at safe boundaries in `sequence` order. Outbox rows independent. |
+| D-A06 queues | PROPOSE FIX | AGENT_HARNESS.md sections 4, 4.1, catalogue queue column, HAR-39 | Queues renamed `rf-workflow`, `rf-model`, `rf-read`, `rf-write`, `rf-privacy`. `build_context` on `rf-privacy`. |
+| D-A10 | PROPOSE FIX | AGENT_HARNESS.md section 5 Failure row, section 14, HAR-41 | MODEL_UNAVAILABLE added: non-retryable, no fake output, worker starts without gateway readiness, provider tests skipped not passed. |
+| D-A20 (A2-05, A2-06) | PROPOSE FIX | AGENT_HARNESS.md sections 4 (`load_run_state`), 10.1 step 2, 10.2 (`cancel`, `revoke_capability`), 10.3, HAR-42 | `control_revision` separate from event sequence. `expected_control_revision`. Cancel intent stored. Per-run revoke does not touch tenant activations. |
+| D-A21 (A2-15) | PROPOSE FIX | AGENT_HARNESS.md section 4 (`verify_outcome`), HAR-44; EVALUATION_SPEC.md EVAL-17, section 8 | Verifier is a separately approved read capability named by `verification_capability_id` with its own read-only credential. Registration rejects self-reference. |
+| D-A23 (extra) | PROPOSE FIX | AGENT_HARNESS.md sections 4.2 and 6.1 (`finish`) | Manual attestation never yields COMPLETED, stated where the harness describes completion. |
+| A2-13 | PROPOSE FIX | EVALUATION_SPEC.md EVAL-06, section 4 "Separate access" row, OI-11 | Holdout isolated by a separate database role and schema with a restrictive policy, not by a GUC. Negative test described. Role name `rf_grader` is a working name. |
+| D-A11 (A1-13, A2-16) | PROPOSE FIX | SECURITY.md section 11 (SEC-93, SEC-94, SecretResolver paragraph); section 17 matrix | `SecretResolver` with `secretref://<name>`, JIT in worker only. Separate read and write refs. Shadow, evaluation and validation resolve read refs only. |
+| D-A17 (A2-01) | PROPOSE FIX | SECURITY.md SEC-95, section 10 text; section 17 matrix (new T15 row) | Relay role reads only `outbox` and `commands` id and status through a security-barrier view. |
+| A2-07 (extra) | PROPOSE FIX | AGENT_HARNESS.md section 8 | Replan, repair and no-progress counters stated as persisted in the Run Store. DATA_MODEL names columns (CA-3). |
+| A2-29 (extra) | PROPOSE FIX | AGENT_HARNESS.md section 4 (`dispatch_action` idempotency cell), Open issue 12 | Heartbeat or start-to-close timeout detects a crashed worker, then reconciliation. No redispatch. No timeout values invented. |
+| A2-36 (extra) | PROPOSE FIX | AGENT_HARNESS.md section 4 (`plan_next_step` purpose) | The worker resolves the envelope reference and sends the bounded sanitized payload to the gateway. API_CONTRACTS side belongs to CA-3. |
+| Open issues updates | PROPOSE FIX | ADR.md (OI-07 closed; OI-12, OI-13 added), SECURITY.md (items 2, 8, 9 closed; 14, 15, 16 added), AGENT_HARNESS.md (10, 11, 12 added, none closed), EVALUATION_SPEC.md (OI-11, OI-12 added, none closed) | Closing decision IDs recorded in each file. SECURITY keeps old item numbers so references resolve. |
+
+## Not applied or limited
+
+- A1-15 items 1 and 3 (author-side alternatives for ADR-02, ADR-08, ADR-10, ADR-11, and an ordered recommendation for ADR-15) and item 2 (HLD alternatives section): RESOLUTION limits the fix and says not to invent alternatives. HLD belongs to CA-2.
+- A1-09 items on worker versioning, backup encryption and key custody, and TLS certificate source: no D-A decision exists. Noted in the ADR.md closing note and left to TRD and DEPLOYMENT.
+- AGENT_HARNESS.md open issues: no existing item was closed by a D-A decision, so none was removed.
+- EVALUATION_SPEC.md open issues: same, none closed.
+- D-A14 wording "`plan_next_step` builds context": kept `build_context` as a separate `rf-privacy` activity feeding `plan_next_step`. Recorded as AGENT_HARNESS Open issue 10 for LLD to confirm.
+- D-A15 tier values per row are my assignment from the ladder definition. CA-1, CA-2 and CA-3 may assign neighbouring rows differently. PRD, FRD and traceability need a consistency check.
+- Cross-document edits to HLD, TRD, DEPLOYMENT, DATA_MODEL, API_CONTRACTS and LLD that cite the new ADRs and SEC rows are not mine.
+- Not verified: no document build or link check was run. Table column counts were checked by script. No git commands were run.

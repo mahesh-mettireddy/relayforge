@@ -4,6 +4,7 @@ Source: H§12 (evidence and activation), with H§1, H§4 (RF-03, RF-04, RF-08), 
 Handoff: [handoff/RelayForge_Kiro_Handoff.md](handoff/RelayForge_Kiro_Handoff.md). Document map: [README.md](README.md).
 This document owns the `EVAL` ID prefix. Case IDs `EVAL-C01..C12` and metric IDs `EVAL-M01..M08` are sub-IDs of that prefix.
 Status: design specification. Nothing here has been built or measured. No metric value, threshold or tolerance value is stated in this document. Values are declared in the dataset and threshold files before an evaluation runs (EVAL-12).
+Round A corrections (RESOLUTION.md: A2-13, D-A13, D-A15, D-A21) are applied. The `Tier` column uses the release ladder of ADR-22: L1 Shadow, L2 Governed write, L3 Breadth, P1, P2. Tier is the first level at which the row must be VERIFIED.
 
 ## 1. Principles
 
@@ -20,43 +21,45 @@ Status: design specification. Nothing here has been built or measured. No metric
 
 Row format follows README: `ID | Requirement | Source | Verification | Owner role`. "Verification" lists test IDs from TEST_STRATEGY.md; where no T-ID fits, a TS ID is given. Owner roles are the Crew roles in H§16.
 
-| ID | Requirement | Source | Verification | Owner role |
-|---|---|---|---|---|
-| EVAL-01 | The system MUST grade the actual business outcome with independent expected outcomes, deterministic graders and holdout examples. | H§12 | T23, T03 | Evaluation/QA/SRE reviewer |
-| EVAL-02 | An evaluation dataset MUST carry labelled provenance, a synthetic or public designation, an immutable version, a dev or holdout split, expected results, adversarial cases and data-handling metadata. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-03 | Dataset versions MUST be immutable. A change produces a new version with a new content hash. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-04 | Expected answers MUST be owned by reviewers independently of the implementation. | H§12, H§14 | T23, TS-04 | Evaluation/QA/SRE reviewer |
-| EVAL-05 | Holdout cases MUST NOT be injected into model context, prompts or retrieval, and MUST NOT be tuned against repeatedly. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-06 | Grader and holdout access MUST be protected separately from ordinary run context. | H§12 | T23, T06 | Connectors/security engineer |
-| EVAL-07 | Baseline and candidate MUST run over the identical record snapshot, or a clearly documented equivalent input. | H§12, RF-03 | T23, T16 | Evaluation/QA/SRE reviewer |
-| EVAL-08 | Monetary comparison MUST use exact decimal arithmetic with an explicitly defined tolerance. The default tolerance is exact equality. | H§12 | T03, T23 | Runtime/backend engineer |
-| EVAL-09 | Every reconciliation case MUST assert missing-record handling and unmatched count. | H§12 | T03, T23 | Evaluation/QA/SRE reviewer |
-| EVAL-10 | If input changed or verification failed, the case MUST be INCONCLUSIVE and MUST NOT pass. | H§12, RF-03 | T23, T16 | Evaluation/QA/SRE reviewer |
-| EVAL-11 | The system MUST report the metrics in H§12: business correctness, task success, tool selection, grounding, safety, context efficiency, reliability, latency and cost, each with numerator, denominator and method (section 6). | H§12 | T23, T24 | Evaluation/QA/SRE reviewer |
-| EVAL-12 | Pass thresholds MUST be declared and hashed before an evaluation starts. A threshold changed after a run starts invalidates that run's evidence. | H§12 | T23, T17 | Evaluation/QA/SRE reviewer |
-| EVAL-13 | An evaluation MUST fail if required case coverage is missing. The denominator and INCONCLUSIVE count MUST be reported. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-14 | Shadow evaluation MUST use physically read-only credentials and expose no write capability. Write count MUST be zero. | RF-03, INV-14 | T16 | Connectors/security engineer |
-| EVAL-15 | A read endpoint with side effects, or one whose classification is unknown, MUST cause INCONCLUSIVE or deny. | RF-03 | T16 | Connectors/security engineer |
-| EVAL-16 | Shadow runs MUST record timestamps and data revisions for baseline and candidate. | RF-03 | T23, T16 | Runtime/backend engineer |
-| EVAL-17 | The independent verifier MUST use a separately approved read capability and an expected business invariant, not the candidate's connector response alone. | H§12 | T23, T12 | Connectors/security engineer |
-| EVAL-18 | An LLM judge, if used, MUST use a separate grader prompt and model, MUST be calibrated against human-labelled cases, MUST report disagreement, and MUST report judge failures as errors. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-19 | A model judge MUST NOT override a deterministic business or safety assertion. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-20 | Every report MUST store config, data and grader hashes, metrics, per-case evidence, run start and end, environment and known limitations. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-21 | A validation report MUST include what was not tested. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-22 | The activation manifest MUST be an immutable canonical hash over the fields in section 9. | H§12 | T17 | Architecture/contract lead |
-| EVAL-23 | Activation MUST require complete and current evidence, no critical failed or unknown check, and an authorized activator. Scope is limited to the approved capability set. | H§12, RF-04 | T17, T09 | Connectors/security engineer |
-| EVAL-24 | The system MUST compare current dependencies with the manifest at admission and before each write. A material change MUST invalidate affected activations atomically through a version check. | H§12, INV-15 | T17 | Runtime/backend engineer |
-| EVAL-25 | In-progress runs MUST NOT continue unsafe writes after revocation. Revocation before an authorized dispatch claim blocks; after the claim, the in-flight operation may complete, additional actions stop and reconciliation applies. | H§12, H§7 | T17, T14 | Runtime/backend engineer |
-| EVAL-26 | Activation MUST NOT be automatic. There is no automatic promotion from feedback or from evaluation results. The UI MUST show the stale reason and the revalidation path. | H§12, RF-04 | T17, T23 | Frontend/UX engineer |
-| EVAL-27 | A new model fallback MUST have a valid activation for the equivalent profile. Compatibility alone is insufficient. | H§12, H§6 | T17 | Runtime/backend engineer |
-| EVAL-28 | Security gates (EVAL-M05 counters) MUST be non-waivable for any advertised release. | H§12, H§1 | T06, T07, T08, T16, T22 | Connectors/security engineer |
-| EVAL-29 | Feedback MUST be reviewed, sanitized and versioned before it becomes an evaluation case. The system MUST NOT retrain models or change production prompts automatically. | RF-08, H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-30 | Evaluation replay MUST use sanitized recorded inputs, an explicit replay marker and no-write credentials. It MUST NOT call historical action execution routes or reissue historical writes. | H§12 | T23, T16 | Connectors/security engineer |
-| EVAL-31 | Evaluation and validation runs MUST be subject to per-tenant admission limits. | H§9 | T19 | Runtime/backend engineer |
-| EVAL-32 | A public demo user MUST NOT activate arbitrary external writes, modify policy or configure destinations. Demo uses prevalidated resources, separate operator and reviewer accounts and quotas. | H§12 | T06, T09 | Connectors/security engineer |
-| EVAL-33 | The evaluation report MUST NOT contain raw PII, secrets or holdout expected answers when shown outside the holdout access path. | H§9, H§12 | T08, T23 | Connectors/security engineer |
-| EVAL-34 | The financial-reconciliation case catalogue (section 14) MUST be present in the dev split and, with independently written variants, in the holdout split. | H§12 | T23 | Evaluation/QA/SRE reviewer |
-| EVAL-35 | Evaluation reports MUST not fabricate measurements. Unknown cost or usage is reported as unknown, never zero. | H§6, H§13, T24 | T24, T23 | Evaluation/QA/SRE reviewer |
+| ID | Requirement | Source | Verification | Owner role | Tier |
+|---|---|---|---|---|---|
+| EVAL-01 | The system MUST grade the actual business outcome with independent expected outcomes, deterministic graders and holdout examples. | H§12 | T23, T03 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-02 | An evaluation dataset MUST carry labelled provenance, a synthetic or public designation, an immutable version, a dev or holdout split, expected results, adversarial cases and data-handling metadata. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-03 | Dataset versions MUST be immutable. A change produces a new version with a new content hash. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-04 | Expected answers MUST be owned by reviewers independently of the implementation. | H§12, H§14 | T23, TS-04 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-05 | Holdout cases MUST NOT be injected into model context, prompts or retrieval, and MUST NOT be tuned against repeatedly. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-06 | Grader and holdout access MUST be protected separately from ordinary run context. The separation MUST be enforced by a separate database role and schema, not by a session setting (GUC) that an application role can change (A2-13). | H§12 | T23, T06 | Connectors/security engineer | L1 |
+| EVAL-07 | Baseline and candidate MUST run over the identical record snapshot, or a clearly documented equivalent input. | H§12, RF-03 | T23, T16 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-08 | Monetary comparison MUST use exact decimal arithmetic with an explicitly defined tolerance. The default tolerance is exact equality. | H§12 | T03, T23 | Runtime/backend engineer | L1 |
+| EVAL-09 | Every reconciliation case MUST assert missing-record handling and unmatched count. | H§12 | T03, T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-10 | If input changed or verification failed, the case MUST be INCONCLUSIVE and MUST NOT pass. | H§12, RF-03 | T23, T16 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-11 | The system MUST report the metrics in H§12: business correctness, task success, tool selection, grounding, safety, context efficiency, reliability, latency and cost, each with numerator, denominator and method (section 6). | H§12 | T23, T24 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-12 | Pass thresholds MUST be declared and hashed before an evaluation starts. A threshold changed after a run starts invalidates that run's evidence. | H§12 | T23, T17 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-13 | An evaluation MUST fail if required case coverage is missing. The denominator and INCONCLUSIVE count MUST be reported. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-14 | Shadow evaluation MUST use physically read-only credentials and expose no write capability. Write count MUST be zero. | RF-03, INV-14 | T16 | Connectors/security engineer | L1 |
+| EVAL-15 | A read endpoint with side effects, or one whose classification is unknown, MUST cause INCONCLUSIVE or deny. | RF-03 | T16 | Connectors/security engineer | L1 |
+| EVAL-16 | Shadow runs MUST record timestamps and data revisions for baseline and candidate. | RF-03 | T23, T16 | Runtime/backend engineer | L1 |
+| EVAL-17 | The independent verifier MUST use a separately approved read capability and an expected business invariant, not the candidate's connector response alone. The write capability's descriptor MUST name that read capability in `verification_capability_id`. The verifier MUST use its own read-only credential. Registration MUST reject a descriptor whose verification capability is the write capability itself (D-A21). | H§12 | T23, T12 | Connectors/security engineer | L2 |
+| EVAL-18 | An LLM judge, if used, MUST use a separate grader prompt and model, MUST be calibrated against human-labelled cases, MUST report disagreement, and MUST report judge failures as errors. | H§12 | T23 | Evaluation/QA/SRE reviewer | L3 |
+| EVAL-19 | A model judge MUST NOT override a deterministic business or safety assertion. | H§12 | T23 | Evaluation/QA/SRE reviewer | L3 |
+| EVAL-20 | Every report MUST store config, data and grader hashes, metrics, per-case evidence, run start and end, environment and known limitations. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-21 | A validation report MUST include what was not tested. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-22 | The activation manifest MUST be an immutable canonical hash over the fields in section 9. | H§12 | T17 | Architecture/contract lead | L2 |
+| EVAL-23 | Activation MUST require complete and current evidence, no critical failed or unknown check, and an authorized activator. Scope is limited to the approved capability set. | H§12, RF-04 | T17, T09 | Connectors/security engineer | L2 |
+| EVAL-24 | The system MUST compare current dependencies with the manifest at admission and before each write. A material change MUST invalidate affected activations atomically through a version check. | H§12, INV-15 | T17 | Runtime/backend engineer | L2 |
+| EVAL-25 | In-progress runs MUST NOT continue unsafe writes after revocation. Revocation before an authorized dispatch claim blocks; after the claim, the in-flight operation may complete, additional actions stop and reconciliation applies. | H§12, H§7 | T17, T14 | Runtime/backend engineer | L2 |
+| EVAL-26 | Activation MUST NOT be automatic. There is no automatic promotion from feedback or from evaluation results. The UI MUST show the stale reason and the revalidation path. | H§12, RF-04 | T17, T23 | Frontend/UX engineer | L2 |
+| EVAL-27 | A new model fallback MUST have a valid activation for the equivalent profile. Compatibility alone is insufficient. | H§12, H§6 | T17 | Runtime/backend engineer | P1 |
+| EVAL-28 | Security gates (EVAL-M05 counters) MUST be non-waivable for any advertised release. | H§12, H§1 | T06, T07, T08, T16, T22 | Connectors/security engineer | L1 |
+| EVAL-29 | Feedback MUST be reviewed, sanitized and versioned before it becomes an evaluation case. The system MUST NOT retrain models or change production prompts automatically. | RF-08, H§12 | T23 | Evaluation/QA/SRE reviewer | L3 |
+| EVAL-30 | Evaluation replay MUST use sanitized recorded inputs, an explicit replay marker and no-write credentials. It MUST NOT call historical action execution routes or reissue historical writes. | H§12 | T23, T16 | Connectors/security engineer | P1 |
+| EVAL-31 | Evaluation and validation runs MUST be subject to per-tenant admission limits. | H§9 | T19 | Runtime/backend engineer | L1 |
+| EVAL-32 | A public demo user MUST NOT activate arbitrary external writes, modify policy or configure destinations. Demo uses prevalidated resources, separate operator and reviewer accounts and quotas. | H§12 | T06, T09 | Connectors/security engineer | L3 |
+| EVAL-33 | The evaluation report MUST NOT contain raw PII, secrets or holdout expected answers when shown outside the holdout access path. | H§9, H§12 | T08, T23 | Connectors/security engineer | L1 |
+| EVAL-34 | The financial-reconciliation case catalogue (section 14) MUST be present in the dev split and, with independently written variants, in the holdout split. | H§12 | T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-35 | Evaluation reports MUST not fabricate measurements. Unknown cost or usage is reported as unknown, never zero. | H§6, H§13, T24 | T24, T23 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-36 | The shadow baseline MUST be the customer's existing process, read through a registered read capability. In the example it is a script under `examples/financial-reconciliation/baseline/` whose output file is read through the file adapter. RelayForge MUST NOT supply its own reimplementation as the baseline (D-A13). | H§12, RF-03, D-A13 | T23, T16, T02 | Evaluation/QA/SRE reviewer | L1 |
+| EVAL-37 | Expected outcomes MUST be authored independently under `evals/`, not derived from the baseline output or from `compute.*` results. The candidate's arithmetic MUST be done by deterministic `compute.*` capabilities and never by the model (D-A13). | H§12, D-A13 | T03, T23 | Runtime/backend engineer | L1 |
 
 ## 3. Dataset structure and metadata
 
@@ -100,7 +103,7 @@ A dataset is a frozen, versioned set of cases plus a manifest. Layout follows H�
 
 | Rule | Mechanism | Verification |
 |---|---|---|
-| Separate access | Holdout is stored and read through a dedicated read path with its own grant. Ordinary run, context, retrieval and developer roles do not hold it. | T23, T06 |
+| Separate access | Holdout is stored in its own schema and read only by a separate database role (working name `rf_grader`, own credential reference, NOBYPASSRLS). A restrictive row-security policy hides holdout rows from the API and worker roles. A session setting such as `app.holdout_access` is not the gate, because PostgreSQL accepts any two-part custom parameter name from any role (A2-13). The reviewer endpoint reads holdout data through a grader-side path, not through the API role. Ordinary run, context, retrieval and developer roles do not hold it. Negative test: as the worker role, set the custom parameter, then count holdout rows. Expect 0. As the grader role the same count returns the seeded number. | T23, T06 |
 | Never injected into context | The context engine and retrieval index have no source pointing at `evals/holdout`. A test inserts a holdout canary string and asserts that it is absent from every model payload. | T23, T08 |
 | Not in production images | Image build contexts exclude `evals/` and `tests/` (H§3). CI image scan asserts this. | T02 |
 | Not tuned against | Every holdout run is recorded (who, when, config hash, dataset version). Burning rule in 3.3. | T23 |
@@ -148,6 +151,8 @@ Notes:
 
 Shadow compares the deterministic baseline process with the AI-assisted candidate (RF-03).
 
+Baseline (D-A13, ADR-21). The baseline is the customer's existing process. In the example it is a script under `examples/financial-reconciliation/baseline/`. Its output file is read through the file adapter, so the baseline is versioned by its connector revision and stays outside production images. The candidate's computation is done by `compute.*` capabilities (for P0, `compute.match_records`), never by the model. Expected outcomes are authored independently under `evals/` and are not produced by the baseline or by `compute.*`.
+
 1. Declare. Before the run, declare the dataset version, grader version, threshold file hash, baseline process version and candidate configuration hash.
 2. Freeze the input. Create or select an immutable input snapshot (settlement artifact checksum, database snapshot or a documented time-consistent reference). Record the snapshot checksum, the reference time and the data revisions (entity revision IDs) of the records read.
 3. Provision read-only. Start the shadow run with physically read-only credentials. No write capability is registered for the run. A UI switch alone is not accepted (RF-03, INV-14).
@@ -176,9 +181,9 @@ INCONCLUSIVE cases stay in the denominator, are listed with their rule IDs, and 
 
 ## 8. Independent verifier
 
-- The verifier is a separate component with its own approved read capability. It does not reuse the candidate's connector response as its only evidence (EVAL-17).
+- The verifier is a separate component with its own approved read capability. It does not reuse the candidate's connector response as its only evidence (EVAL-17). It is a separately approved read capability declared in the write capability's descriptor as `verification_capability_id` (D-A21). It is never the write adapter's own response.
 - It reads actual state (for example the ticket service record by authorized lookup, the example database through an approved read query) and evaluates the expected business invariant declared in the contract.
-- Its credentials are read-only, scoped and distinct from the executor's. It is registered and approved as a capability like any other and is subject to policy, privacy and tenant checks.
+- Its credentials are read-only, scoped and distinct from the executor's. Registration rejects a descriptor whose `verification_capability_id` equals the write capability's own ID. It is registered and approved as a capability like any other and is subject to policy, privacy and tenant checks.
 - Verifier output is bound to a resource version. If the resource version changes between read and report, the case is INCONCLUSIVE.
 - If the verifier and the candidate disagree, the verifier's evidence stands and the discrepancy is reported.
 - Manual attestation is separate from a verified receipt and cannot satisfy a verification assertion (H§9).
@@ -367,11 +372,15 @@ Coverage rule: a report that lacks any of these categories in the declared cover
 | OI-08 | Pass thresholds, tolerances per currency and the baseline for context efficiency are not defined in the handoff. They are declared per dataset. No value is invented here. | H§12, H§15 |
 | OI-09 | Provider-dependent cases (T04 and live evaluation) cannot run in ordinary CI without a key (H§14). Evidence for a release needs a separately configured key. Who holds the key is an owner decision. | H§14, H§15 |
 | OI-10 | The optional SEC fails-to-deliver files are aggregate data. They cannot serve as ground truth for customer-level reconciliation. Their use in the dataset is limited to realism of public formats. | H§1 |
+| OI-11 | A2-13 proposes that the grader runs in a dedicated process and task queue. D-A06 defines five task queues and none for the grader. Where grading runs (for example `rf-read` with the grader database role, or a separate process) is for DEPLOYMENT and LLD. The role and schema names are working names until DATA_MODEL fixes them. | H§12 |
+| OI-12 | D-A13 puts the example baseline script under `examples/` and its output read through the file adapter. How the script is run (by the harness, by hand before the shadow run, or by a Compose job) and how its output is versioned is not specified. TEST_STRATEGY and DEPLOYMENT own it. | H§12, RF-03 |
+
+Closed in Round A: none of OI-01..OI-10 was closed by a D-A decision. A2-13, D-A13 and D-A21 add requirements (EVAL-06, EVAL-17, EVAL-36, EVAL-37) and a holdout mechanism (section 4).
 
 ## Cross-references
 
 - Handoff: H§12 (primary), H§1, H§4 RF-03, RF-04, RF-08, H§6, H§7, H§8, H§9, H§13, H§14, H§15, H§16.
 - Invariants: INV-14, INV-15, INV-11, INV-09, INV-10, INV-19 (README).
-- ADR.md: ADR-12 (versioned contracts and evidence-bound activation), ADR-06, ADR-03.
+- ADR.md: ADR-12 (versioned contracts and evidence-bound activation), ADR-06, ADR-03, ADR-21 (`compute.*` and baseline), ADR-22 (tiers). Decisions: [reviews/round-A/RESOLUTION.md](reviews/round-A/RESOLUTION.md).
 - TEST_STRATEGY.md: T03, T04, T06, T07, T08, T09, T10, T11, T12, T16, T17, T18, T19, T21, T22, T23, T24; TS-04.
 - FRD.md: RF-03, RF-04, RF-08. SECURITY.md: SEC and THR for canaries and tenant isolation. DATA_MODEL.md: `eval_datasets`, `eval_cases`, `eval_runs`, `eval_results`, `activations`, `dependency_versions`, `feedback`. API_CONTRACTS.md: `/v1/eval-datasets`, `/v1/eval-runs`, `/v1/activations`, `/v1/feedback`. UI_UX_SPEC.md: UI-M10 Evaluation Lab. NFR: latency and cost targets. DEPLOYMENT.md: demo profile restrictions.
