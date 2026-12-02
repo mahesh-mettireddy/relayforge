@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { DisplayError } from "../../api/client";
-import { fetchList, fetchOne, type GetPath, type ListPath } from "../../api/operations";
+import { fetchList, fetchOne, isJsonObject, type GetPath, type ListPath } from "../../api/operations";
 import type { ApiQueryResult } from "../../api/hooks";
 import { useApiQuery } from "../../api/hooks";
 import { scopedKey } from "../../api/queryKeys";
@@ -81,6 +81,14 @@ export function parseJsonField(raw: string): { value?: unknown; error?: string }
   } catch {
     return { error: "Not valid JSON" };
   }
+}
+
+/** Like parseJsonField, for fields the contract declares as an object. A valid JSON value that is not an object is an error. */
+export function parseJsonObjectField(raw: string): { value?: Record<string, unknown>; error?: string } {
+  const p = parseJsonField(raw);
+  if (p.error) return { error: p.error };
+  if (!isJsonObject(p.value)) return { error: 'Must be a JSON object such as {"key": "value"}. Arrays, strings, numbers and null are not accepted.' };
+  return { value: p.value };
 }
 
 export const fmtTime = (v: string | undefined): string | undefined => (v ? new Date(v).toISOString().replace("T", " ").replace(/\.\d+Z$/, "Z") : undefined);

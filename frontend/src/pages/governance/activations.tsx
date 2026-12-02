@@ -19,11 +19,10 @@ import {
   ListFooter,
   looksLikeSecretConfig,
   newIdempotencyKey,
-  parseJsonField,
+  parseJsonObjectField,
   primaryCls,
   QueryGate,
   quoted,
-  rec,
   recs,
   strList,
   text,
@@ -201,7 +200,7 @@ export function ActivationPanel() {
               noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                const scope = parseJsonField(f.scope);
+                const scope = parseJsonObjectField(f.scope);
                 const msg = !validPublish ? "Contract revision, evaluation run, at least one capability and an expiry are required" : (scope.error ?? (looksLikeSecretConfig(scope.value) ? "Scope must not contain secret values" : undefined));
                 setFormError(msg);
                 if (!msg) setConfirmPublish(true);
@@ -259,7 +258,7 @@ export function ActivationPanel() {
             onConfirm={() => {
               setError(undefined);
               publish.mutate(
-                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: rec(parseJsonField(f.scope).value) },
+                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: parseJsonObjectField(f.scope).value ?? {} },
                 {
                   onSuccess: async () => {
                     setConfirmPublish(false);

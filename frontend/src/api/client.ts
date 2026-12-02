@@ -1,5 +1,5 @@
 import createClient from "openapi-fetch";
-import { createIntentKeys } from "./idempotency";
+import { createIntentKeys, fingerprintIntent, type IntentKeys } from "./idempotency";
 import type { components, paths } from "./generated/schema";
 
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
@@ -41,6 +41,8 @@ export interface ApiClientOptions {
   getSignal?: () => AbortSignal | undefined;
   /** Source of the CSRF token. Defaults to the readable CSRF cookie. */
   getCsrfToken?: () => string | undefined;
+  /** Intent key store. The session owns it so logout and workspace change can clear it. */
+  intents?: IntentKeys;
 }
 
 /** Aborts when either signal aborts. Avoids AbortSignal.any so it works with any signal implementation. */
@@ -75,14 +77,14 @@ export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, 
       }
     },
   });
-  const intents = createIntentKeys();
+  const intents = options.intents ?? createIntentKeys();
   const scopes = new WeakMap<Request, string>();
   client.use({
     async onRequest({ request }) {
       const proposed = request.headers.get("Idempotency-Key");
       if (proposed) {
         const body = await request.clone().text();
-        const scope = `${options.getWorkspace?.() ?? ""} ${request.method} ${request.url} ${request.headers.get("If-Match") ?? ""} ${body}`;
+        const scope = await fingerprintIntent([options.getWorkspace?.() ?? "", request.method, request.url, request.headers.get("If-Match") ?? "", body]);
         scopes.set(request, scope);
         request.headers.set("Idempotency-Key", intents.keyFor(scope, proposed));
       }

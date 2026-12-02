@@ -21,8 +21,17 @@ export function isUnavailable(d: DisplayError | undefined): boolean {
   return d.status === 404 && d.code === undefined;
 }
 
+/** A request the client refused to send because its input is invalid. Nothing reached the network. */
+export class ClientValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ClientValidationError";
+  }
+}
+
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
+  if (e instanceof ClientValidationError) return new ApiError({ status: null, kind: "client" });
   // A network failure or an abort: no status.
   return new ApiError({ status: null, kind: "network" });
 }

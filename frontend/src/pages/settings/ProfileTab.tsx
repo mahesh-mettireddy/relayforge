@@ -9,7 +9,7 @@ const THEMES: { id: ThemePreference; label: string }[] = [
 ];
 
 export function ProfileTab() {
-  const { me, workspaces, workspacesUnavailable, activeWorkspaceId, switchWorkspace, switchNotApplied } = useSession();
+  const { me, workspaces, workspacesUnavailable, activeWorkspaceId, switchWorkspace, switchState } = useSession();
   const { preference, setPreference } = useTheme();
   return (
     <div className="space-y-6">
@@ -53,7 +53,7 @@ export function ProfileTab() {
             <select
               id="ws-select"
               value={activeWorkspaceId ?? ""}
-              onChange={(e) => switchWorkspace(e.target.value)}
+              onChange={(e) => void switchWorkspace(e.target.value)}
               className="mt-1 min-h-8 rounded-md border border-line bg-surface px-2"
             >
               {workspaces.map((w) => (
@@ -62,9 +62,13 @@ export function ProfileTab() {
                 </option>
               ))}
             </select>
-            {switchNotApplied ? (
+            {switchState === "failed" ? (
               <p role="alert" className="mt-2 text-danger">
-                The server did not switch workspace. The identity shown is the one the server resolved. The backend has no workspace switch endpoint for cookie sessions (X-Workspace is honoured for bearer calls only), so sign out and sign in to use another workspace.
+                Workspace switch failed. The current workspace is unchanged. Try again.
+              </p>
+            ) : switchState === "not_applied" ? (
+              <p role="alert" className="mt-2 text-danger">
+                The server did not switch workspace, so the current workspace is unchanged. The backend has no workspace switch endpoint for cookie sessions (X-Workspace is honoured for bearer calls only), so sign out and sign in to use another workspace.
               </p>
             ) : null}
             <p className="mt-1 text-sm text-muted">Switching clears all cached data and open streams for the previous workspace.</p>

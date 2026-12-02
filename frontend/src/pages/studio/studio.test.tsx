@@ -262,6 +262,73 @@ describe("Workflow Studio detail", () => {
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
   });
 
+  it("blocks the run with a field message and no POST when inputs are not a JSON object", async () => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    detail(WRITE, { "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await user.click(await screen.findByRole("button", { name: "Start dry run run" }));
+    await user.type(screen.getByLabelText("Goal"), "triage");
+    const inputs = screen.getByLabelText("Inputs (JSON)");
+    await user.clear(inputs);
+    await user.click(inputs);
+    await user.paste("[1, 2]");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    expect(await screen.findByText(/Must be a JSON object/)).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+  });
+
+  it("disables live with a precise reason for an expired activation and for another revision", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", status: "ACTIVE", contract_revision_id: "rev-p", expires_at: "2000-01-01T00:00:00Z" }])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(/has expired/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+  });
+
+  it("disables live when activations exist only for another revision", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-2", effective_status: "ACTIVE", contract_revision_id: "rev-old" }])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(/only for other revisions/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+  });
+
+  it("does not enable live while activations are loading", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": async () => (await new Promise((r) => setTimeout(r, 80)), json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }]))) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+  });
+
+  it("shows the server's 409 admission refusal honestly and re-reads activations", async () => {
+    const user = userEvent.setup();
+    let activationReads = 0;
+    detail(WRITE, {
+      "GET /v1/activations": () => (activationReads++, json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }]))),
+      "POST /v1/runs": () => errorEnvelope("ACTIVATION_STALE", 409),
+    });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Start live run" }));
+    await user.type(screen.getByLabelText("Goal"), "go");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    expect(await screen.findByText(/activation is missing, stale or expired/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing was started/)).toBeInTheDocument();
+    await waitFor(() => expect(activationReads).toBeGreaterThan(1));
+  });
+
+  it("shows a 403 MODE_FORBIDS_WRITE admission refusal as the server's decision", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "POST /v1/runs": () => errorEnvelope("MODE_FORBIDS_WRITE", 403) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await user.click(await screen.findByRole("button", { name: "Start shadow run" }));
+    await user.type(screen.getByLabelText("Goal"), "go");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    expect(await screen.findByText(/does not allow write capabilities/)).toBeInTheDocument();
+  });
+
   it("shows UNAVAILABLE when revisions cannot be read and not found for a scoped 404", async () => {
     detail(READ, { "GET /v1/contracts/c-1/revisions": () => json({}, 503) });
     expect(await screen.findByTestId("unavailable")).toBeInTheDocument();

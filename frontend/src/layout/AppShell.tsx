@@ -51,7 +51,7 @@ function NavItem({ menu }: { menu: MenuDef }) {
 
 function WorkspaceSwitcher() {
   const session = useSession();
-  const { status, workspaces, activeWorkspaceId, workspacesUnavailable, switchNotApplied } = session;
+  const { status, workspaces, activeWorkspaceId, workspacesUnavailable, switchState } = session;
   if (status === "loading") {
     return <span className="min-h-8 px-3 py-1 text-muted">Workspace: Loading</span>;
   }
@@ -68,7 +68,7 @@ function WorkspaceSwitcher() {
       <select
         value={activeWorkspaceId ?? ""}
         disabled={workspaces.length < 2}
-        onChange={(e) => session.switchWorkspace(e.target.value)}
+        onChange={(e) => void session.switchWorkspace(e.target.value)}
         className="min-h-8 rounded-md border border-line bg-surface px-2"
       >
         {workspaces.map((w) => (
@@ -77,9 +77,9 @@ function WorkspaceSwitcher() {
           </option>
         ))}
       </select>
-      {switchNotApplied ? (
+      {switchState === "not_applied" || switchState === "failed" ? (
         <span role="alert" className="text-danger">
-          The server did not switch workspace
+          {switchState === "failed" ? "Workspace switch failed. The current workspace is unchanged" : "The server did not switch workspace. The current workspace is unchanged"}
         </span>
       ) : null}
     </label>

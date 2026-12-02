@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./client";
-import { newIdempotencyKey } from "./idempotency";
+import { createIntentKeys, newIdempotencyKey } from "./idempotency";
 import { looksLikeSecretValue } from "./redaction";
 import { redact } from "../pages/studio/kit";
 import { toSafeArtifact } from "../pages/runs/runModel";
@@ -67,5 +67,62 @@ describe("value-shaped redaction", () => {
   it("drops artifact fields whose value is a storage URL", () => {
     const a = toSafeArtifact({ id: "a1", name: "s3://bucket/report.pdf", checksum: "abc" });
     expect(a).toEqual({ id: "a1", checksum: "abc" });
+  });
+});
+
+describe("intent key store bounds", () => {
+  it("evicts the least recently used entry beyond the cap", () => {
+    const k = createIntentKeys({ maxEntries: 2 });
+    k.keyFor("a", "ka");
+    k.keyFor("b", "kb");
+    k.keyFor("a", "ignored"); // a is now most recent
+    k.keyFor("c", "kc"); // evicts b
+    expect(k.size).toBe(2);
+    expect(k.keyFor("a", "new-a")).toBe("ka");
+    expect(k.keyFor("b", "new-b")).toBe("new-b");
+  });
+
+  it("expires entries after the TTL so a late retry is a new intent", () => {
+    let t = 0;
+    const k = createIntentKeys({ ttlMs: 1000, now: () => t });
+    expect(k.keyFor("a", "k1")).toBe("k1");
+    t = 999;
+    expect(k.keyFor("a", "k2")).toBe("k1");
+    t = 1001;
+    expect(k.keyFor("a", "k3")).toBe("k3");
+  });
+
+  it("clear drops every pending key", () => {
+    const k = createIntentKeys();
+    k.keyFor("a", "k1");
+    k.clear();
+    expect(k.size).toBe(0);
+    expect(k.keyFor("a", "k2")).toBe("k2");
+  });
+
+  it("does not retain the request body, only a fingerprint", async () => {
+    const intents = createIntentKeys();
+    const seen: string[] = [];
+    const spy = { ...intents, keyFor: (f: string, p: string) => (seen.push(f), intents.keyFor(f, p)) };
+    const fetchImpl = (() => Promise.resolve(new Response("{}", { status: 503 }))) as unknown as typeof fetch;
+    const client = createApiClient("http://localhost", fetchImpl, { intents: spy });
+    await (client as unknown as { POST: (p: string, i: unknown) => Promise<unknown> })
+      .POST("/v1/connectors/{id}/validate", { params: { path: { id: "c1" }, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { password: "hunter2-secret" } })
+      .catch(() => undefined);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toContain("hunter2");
+    expect(seen[0]).toMatch(/^[0-9a-f]{20,}$/);
+    expect(intents.size).toBe(1);
+  });
+
+  it("the session clears pending intent keys on reset (logout, workspace change)", async () => {
+    const { SessionScope } = await import("../session/sessionScope");
+    const { QueryClient } = await import("@tanstack/react-query");
+    const k = createIntentKeys();
+    k.keyFor("a", "k1");
+    const scope = new SessionScope(new QueryClient());
+    scope.registerClear(() => k.clear());
+    scope.reset();
+    expect(k.size).toBe(0);
   });
 });

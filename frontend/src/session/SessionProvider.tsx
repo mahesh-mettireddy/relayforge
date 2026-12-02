@@ -1,5 +1,6 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createIntentKeys } from "../api/idempotency";
 import { createApiClient, CSRF_HEADER, readCsrfToken, type ApiClient, type DisplayError } from "../api/client";
 import { ApiError, toApiError, unwrap } from "../api/errors";
 import type { components } from "../api/generated/schema";
@@ -61,9 +62,14 @@ export interface SessionValue {
   sessionScope: SessionScope;
   connection: ConnectionStore;
   can: (permission: string) => boolean;
-  /** Purges all workspace-bound state, then requests the workspace and reloads identity. */
-  switchWorkspace: (workspaceId: string) => void;
-  /** True when a switch was requested but the server resolved a different workspace. */
+  /**
+   * Asks the backend to resolve the workspace first. Only when it confirms the requested workspace are requests
+   * aborted, streams closed, caches cleared and the new context set. Otherwise the current state is kept.
+   */
+  switchWorkspace: (workspaceId: string) => Promise<void>;
+  /** "not_applied": the server resolved another workspace (cookie sessions have no switch). "failed": the check failed. */
+  switchState: "idle" | "pending" | "not_applied" | "failed";
+  /** True when a switch was requested and not confirmed by the server. */
   switchNotApplied: boolean;
   /** Re-reads identity. */
   refresh: () => void;
@@ -108,21 +114,27 @@ export function SessionProvider({
 }) {
   const sessionScope = useMemo(() => new SessionScope(queryClient), [queryClient]);
   const connection = useMemo(() => createConnectionStore(), []);
+  const intents = useMemo(() => createIntentKeys(), []);
   const client = useMemo(
     () =>
       createApiClient(baseUrl, fetchImpl, {
         getWorkspace: () => sessionScope.requestedWorkspace,
         getSignal: () => sessionScope.signal,
+        intents,
       }),
-    [baseUrl, fetchImpl, sessionScope],
+    [baseUrl, fetchImpl, sessionScope, intents],
   );
 
   const [state, setState] = useState<State>(INITIAL);
   const [requestedId, setRequestedId] = useState<string | undefined>(undefined);
+  const [switchState, setSwitchState] = useState<SessionValue["switchState"]>("idle");
+  const switchSeq = useRef(0);
   const [reload, setReload] = useState(0);
   const identityKey = useRef<string | undefined>(undefined);
 
   useEffect(() => sessionScope.registerClear(() => connection.reset()), [sessionScope, connection]);
+  // Pending intent keys never survive logout, a workspace change or an identity change.
+  useEffect(() => sessionScope.registerClear(() => intents.clear()), [sessionScope, intents]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -167,17 +179,53 @@ export function SessionProvider({
     workspacesRef.current = state.workspaces;
   }, [state.workspaces]);
 
+  const currentRef = useRef<State>(INITIAL);
+  useEffect(() => {
+    currentRef.current = state;
+  }, [state]);
+
+  const reportUnauthenticatedRef = useRef<() => void>(() => {});
+
   const switchWorkspace = useCallback(
-    (workspaceId: string) => {
-      sessionScope.reset();
+    async (workspaceId: string) => {
+      const seq = ++switchSeq.current;
+      const current = currentRef.current.me;
+      if (!current) return;
+      if (workspaceId === current.workspace_id) {
+        setSwitchState("idle");
+        return;
+      }
+      setSwitchState("pending");
       // The backend selects a workspace by slug among the caller's memberships (SessionService.select_workspace).
-      const slug = workspacesRef.current.find((w) => w.id === workspaceId)?.slug;
-      sessionScope.requestWorkspace(slug ?? workspaceId);
+      const target = workspacesRef.current.find((w) => w.id === workspaceId)?.slug ?? workspaceId;
+      // Ask the backend first with a separate client. Nothing in the current session is touched yet.
+      const probe = createApiClient(baseUrl, fetchImpl, { getWorkspace: () => target });
+      let outcome: "confirmed" | "not_applied" | "failed" = "failed";
+      try {
+        const res = await probe.GET("/v1/me");
+        if (res.response.status === 401) {
+          if (seq === switchSeq.current) reportUnauthenticatedRef.current();
+          return;
+        }
+        const me = parseMe(unwrap(res));
+        outcome = me.workspace_id === workspaceId && me.principal.id === current.principal.id ? "confirmed" : "not_applied";
+      } catch {
+        outcome = "failed";
+      }
+      if (seq !== switchSeq.current) return;
+      if (outcome !== "confirmed") {
+        setSwitchState(outcome);
+        return;
+      }
+      // Confirmed: abort in-flight requests, close streams, clear scoped caches, then set the new context.
+      sessionScope.reset();
+      sessionScope.requestWorkspace(target);
       identityKey.current = undefined;
+      setSwitchState("idle");
       setState(INITIAL);
       setRequestedId(workspaceId);
     },
-    [sessionScope],
+    [sessionScope, baseUrl, fetchImpl],
   );
 
   const refresh = useCallback(() => setReload((n) => n + 1), []);
@@ -187,6 +235,9 @@ export function SessionProvider({
     identityKey.current = undefined;
     setState({ status: "unauthenticated", workspaces: [], workspacesUnavailable: false });
   }, [sessionScope]);
+  useEffect(() => {
+    reportUnauthenticatedRef.current = reportUnauthenticated;
+  }, [reportUnauthenticated]);
 
   const [signOutState, setSignOutState] = useState<"idle" | "pending" | "failed">("idle");
   const signOut = useCallback(async () => {
@@ -224,13 +275,14 @@ export function SessionProvider({
       connection,
       can: makeCan(me?.permissions),
       switchWorkspace,
-      switchNotApplied: Boolean(me && requestedId && requestedId !== me.workspace_id),
+      switchState,
+      switchNotApplied: switchState === "not_applied" || switchState === "failed",
       refresh,
       reportUnauthenticated,
       signOut,
       signOutState,
     };
-  }, [state, client, queryClient, sessionScope, connection, switchWorkspace, requestedId, refresh, reportUnauthenticated, signOut, signOutState]);
+  }, [state, client, queryClient, sessionScope, connection, switchWorkspace, switchState, refresh, reportUnauthenticated, signOut, signOutState]);
 
   return (
     <SessionContext.Provider value={value}>

@@ -10,6 +10,7 @@ import { EmptyState, ForbiddenState } from "../../components/PageState";
 import { Tabs } from "../../components/Tabs";
 import { useSession } from "../../session/SessionProvider";
 import { DraftForm } from "./draft";
+import { evaluateRunGate, type RunMode } from "./runGate";
 import {
   buttonCls,
   ChangeError,
@@ -19,7 +20,7 @@ import {
   inputCls,
   JsonView,
   newIdempotencyKey,
-  parseJsonField,
+  parseJsonObjectField,
   primaryCls,
   QueryGate,
   quoted,
@@ -111,17 +112,39 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   const [inputs, setInputs] = useState("{}");
   const [error, setError] = useState<DisplayError | undefined>();
   const [formError, setFormError] = useState<string | undefined>();
+  const [inputsError, setInputsError] = useState<string | undefined>();
   const start = useApiMutation<unknown, { mode: "live" | "shadow" | "dry_run"; goal: string; inputs: unknown; rev: string }>({
     mutator: (c, v, signal) =>
       c.POST("/v1/runs", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { contract_revision: v.rev, mode: v.mode, goal: v.goal, inputs: objectField(v.inputs) }, signal }),
   });
   const pubId = text(published ?? {}, "id");
-  const activeFor = recs(acts.q.data?.items).find((a) => (text(a, "effective_status") ?? text(a, "status")) === "ACTIVE" && text(a, "contract_revision_id") === pubId);
-  const base = !published ? "No published revision exists." : !can("run:create") ? "Your role does not include run:create." : null;
-  const reasons: Record<string, string | null> = {
-    dry_run: base,
-    shadow: base,
-    live: base ?? (!can("activation:read") ? "Your role cannot read activations, so live eligibility cannot be checked." : acts.q.unavailable ? "Activations are UNAVAILABLE, so live eligibility is unknown." : activeFor ? null : "No ACTIVE activation covers the published revision."),
+  const actItems = recs(acts.q.data?.items);
+  const activeFor = actItems.find((a) => (text(a, "effective_status") ?? text(a, "status")) === "ACTIVE" && text(a, "contract_revision_id") === pubId);
+  const hasCaps = actItems.some((a) => Array.isArray(a.capability_ids) && a.capability_ids.length > 0);
+  const capsQ = useListQuery("/v1/capabilities", { enabled: can("capability:read") && can("activation:read") && hasCaps, limit: 100 });
+  const capabilities = capsQ.q.data && capsQ.q.data.next_cursor === null ? new Map(recs(capsQ.q.data.items).map((c) => [text(c, "id") ?? "", text(c, "effect_class") ?? ""])) : undefined;
+  // Expiry is judged at the time of the last activation read (pure, and a re-read re-evaluates it).
+  const now = acts.q.dataUpdatedAt;
+  const gate = (m: RunMode) =>
+    evaluateRunGate(m, {
+      published,
+      canCreateRun: can("run:create"),
+      canReadActivations: can("activation:read"),
+      activations: { unavailable: acts.q.unavailable, pending: acts.q.isPending && !acts.q.unavailable && !acts.q.displayError, items: actItems },
+      capabilities,
+      now,
+    });
+  const gates = { dry_run: gate("dry_run"), shadow: gate("shadow"), live: gate("live") };
+  const reasons: Record<string, string | null> = { dry_run: gates.dry_run.reason, shadow: gates.shadow.reason, live: gates.live.reason };
+  const invalidate = useInvalidate();
+  /** Admission answers are authoritative. 403 and 409 are shown as the server's decision and the gating data is re-read. */
+  const admissionText = (d: DisplayError): string | undefined => {
+    if (d.code === "MODE_FORBIDS_WRITE") return "The server refused this run: the selected mode does not allow write capabilities. Nothing was started.";
+    if (d.code === "ACTIVATION_REQUIRED" || d.code === "ACTIVATION_STALE" || d.code === "ACTIVATION_EXPIRED")
+      return "The server refused this run: the activation is missing, stale or expired. Nothing was started. Eligibility was re-read.";
+    if (d.kind === "forbidden") return "The server refused this run: you are not permitted to start it. Nothing was started.";
+    if (d.kind === "conflict") return "The server refused this run because of a conflict with the current state. Nothing was started. Eligibility was re-read.";
+    return undefined;
   };
   return (
     <div>
@@ -135,14 +158,14 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
       <ul className="mt-4 grid gap-3">
         {(["dry_run", "shadow", "live"] as const).map((m) => (
           <li key={m}>
-            <button type="button" className={buttonCls} disabled={reasons[m] !== null} onClick={() => { setError(undefined); setFormError(undefined); setMode(m); }}>
+            <button type="button" className={buttonCls} disabled={reasons[m] !== null} onClick={() => { setError(undefined); setFormError(undefined); setInputsError(undefined); setMode(m); }}>
               Start {m.replace("_", " ")} run
             </button>
-            {reasons[m] ? <DisabledReason>Not eligible: {reasons[m]}</DisabledReason> : <DisabledReason>Eligible according to the data above. The server decides when you start.</DisabledReason>}
+            {reasons[m] ? <DisabledReason>Not eligible: {reasons[m]}</DisabledReason> : <DisabledReason>Eligible according to the data above. The server decides when you start.{gates[m].notes.length ? ` ${gates[m].notes.join(" ")}` : ""}</DisabledReason>}
           </li>
         ))}
       </ul>
-      <ChangeError error={error} />
+      <ChangeError error={error}>{error && admissionText(error) ? <p>{admissionText(error)}</p> : null}</ChangeError>
       <ConfirmDialog
         open={mode !== null}
         onOpenChange={(o) => !o && setMode(null)}
@@ -151,10 +174,10 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
         confirmLabel="Start run"
         busy={start.isPending}
         onConfirm={() => {
-          const parsed = parseJsonField(inputs);
-          const msg = !goal.trim() ? "A goal is required" : parsed.error;
-          setFormError(msg);
-          if (msg || !mode || !pubId) return;
+          const parsed = parseJsonObjectField(inputs);
+          setFormError(!goal.trim() ? "A goal is required" : undefined);
+          setInputsError(parsed.error);
+          if (!goal.trim() || parsed.error || !parsed.value || !mode || !pubId || gates[mode].reason !== null) return;
           start.mutate(
             { mode, goal: goal.trim(), inputs: parsed.value, rev: pubId },
             {
@@ -166,6 +189,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
               onError: (e) => {
                 setMode(null);
                 setError(e.display);
+                if (e.display.kind === "forbidden" || e.display.kind === "conflict") void invalidate("/v1/activations", "/v1/contracts/{id}/revisions", "/v1/capabilities");
               },
             },
           );
@@ -174,7 +198,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
         <Field id="run-goal" label="Goal" error={formError}>
           <textarea id="run-goal" className={inputCls} rows={2} maxLength={4000} value={goal} onChange={(e) => setGoal(e.target.value)} />
         </Field>
-        <Field id="run-inputs" label="Inputs (JSON)">
+        <Field id="run-inputs" label="Inputs (JSON)" error={inputsError}>
           <textarea id="run-inputs" className={`${inputCls} mono`} rows={3} value={inputs} onChange={(e) => setInputs(e.target.value)} />
         </Field>
       </ConfirmDialog>
