@@ -98,9 +98,9 @@ def seed_tenant(conn: psycopg.Connection, label: str, provisioned: SimpleNamespa
     s.prompt, s.profile, s.policy, s.privacy = u(), u(), u(), u()
     ver = dict(tenant_id=t, name="v", version_no=1, author=s.maker, lifecycle="APPROVED")
     ins(conn, "prompt_versions", id=s.prompt, fingerprint=h(), template_ref=s.template, variables_schema={}, **ver)
-    ins(conn, "model_profiles", id=s.profile, fingerprint=h(), provider="test", model_id="m", capabilities={},
+    ins(conn, "model_profiles", id=s.profile, fingerprint=h(), provider="test", model_id="m", capabilities={"structured_output": True},
         context_limit_tokens=1000, max_output_tokens=100, tokenizer_strategy="approx", cost_state="UNKNOWN",
-        allowed_destination_class="internal", secret_ref={"provider": "none"}, **ver)
+        allowed_destination_class="INTERNAL", secret_ref={"provider": "none"}, **ver)
     ins(conn, "policy_versions", id=s.policy, fingerprint=h(), rules={}, **ver)
     ins(conn, "privacy_versions", id=s.privacy, fingerprint=h(), classification_rules={}, recognizer_config={},
         destination_allowlist=[], **ver)

@@ -11079,7 +11079,7 @@
         ],
         "x-relayforge-id": "API-031",
         "x-permission": "profile:write",
-        "x-idempotency-and-cas": "IK",
+        "x-idempotency-and-cas": "IK, base version as explicit field",
         "x-audit-event": "model_profile.created",
         "x-tier": "L1",
         "x-added-route": false,
@@ -11206,7 +11206,7 @@
             }
           },
           "409": {
-            "description": "Codes: DUPLICATE_NAME",
+            "description": "Codes: DUPLICATE_NAME, REVISION_CONFLICT",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/X-Request-ID"
@@ -11229,7 +11229,8 @@
               }
             },
             "x-error-codes": [
-              "DUPLICATE_NAME"
+              "DUPLICATE_NAME",
+              "REVISION_CONFLICT"
             ]
           },
           "422": {
@@ -12517,7 +12518,7 @@
         ],
         "x-relayforge-id": "API-033",
         "x-permission": "profile:write",
-        "x-idempotency-and-cas": "IK",
+        "x-idempotency-and-cas": "IK, base version as explicit field",
         "x-audit-event": "prompt_version.created",
         "x-tier": "L1",
         "x-added-route": false,
@@ -12642,6 +12643,34 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Codes: DUPLICATE_NAME, REVISION_CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "DUPLICATE_NAME",
+              "REVISION_CONFLICT"
+            ]
           },
           "422": {
             "description": "Error",
@@ -23072,7 +23101,7 @@
   },
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "c54e66e5ccae0d89a7399eddf4197bd13ef10e2db2bcd803da5325c5fc970649"
+    "sha256": "933dac5edbc90602194eeb87e85b72e376e985c3b4c7d15a84e14893410d645b"
   },
   "x-relayforge-error-catalogue": [
     {

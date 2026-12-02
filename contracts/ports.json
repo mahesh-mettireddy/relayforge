@@ -1,7 +1,7 @@
 {
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "c54e66e5ccae0d89a7399eddf4197bd13ef10e2db2bcd803da5325c5fc970649"
+    "sha256": "933dac5edbc90602194eeb87e85b72e376e985c3b4c7d15a84e14893410d645b"
   },
   "ports": [
     {
