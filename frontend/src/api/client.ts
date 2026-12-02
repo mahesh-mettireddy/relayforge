@@ -22,7 +22,14 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export function readCsrfToken(cookie: string = typeof document === "undefined" ? "" : document.cookie): string | undefined {
   for (const part of cookie.split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === CSRF_COOKIE) return decodeURIComponent(rest.join("="));
+    if (name === CSRF_COOKIE) {
+      try {
+        return decodeURIComponent(rest.join("=")) || undefined;
+      } catch {
+        // A malformed value is treated as absent. No header is sent rather than a corrupted one.
+        return undefined;
+      }
+    }
   }
   return undefined;
 }

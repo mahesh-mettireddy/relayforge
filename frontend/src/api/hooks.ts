@@ -50,14 +50,17 @@ export type ApiMutationOptions<D, V> = Omit<UseMutationOptions<D, ApiError, V>, 
 
 /** Mutation helper. CSRF is added by the client. Errors map to ApiError. Callers invalidate scoped keys on success. */
 export function useApiMutation<D, V = void>({ mutator, ...rest }: ApiMutationOptions<D, V>): UseMutationResult<D, ApiError, V> {
-  const { client, sessionScope } = useSession();
+  const { client, sessionScope, reportUnauthenticated } = useSession();
   return useMutation<D, ApiError, V>({
     ...rest,
     mutationFn: async (variables) => {
       try {
         return unwrap(await mutator(client, variables, sessionScope.signal));
       } catch (e) {
-        throw toApiError(e);
+        const err = toApiError(e);
+        // A 401 on a write means the session expired. Same handling as a read: purge state, show sign-in.
+        if (err.display.kind === "unauthenticated") reportUnauthenticated();
+        throw err;
       }
     },
   });
