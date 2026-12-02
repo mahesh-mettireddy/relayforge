@@ -1,4 +1,5 @@
 """The worker image carries the worker extra and a hash-pinned spaCy model; the api image carries neither."""
+import fnmatch
 import pathlib
 import re
 import unittest
@@ -51,6 +52,38 @@ class BackendImageTargets(unittest.TestCase):
                 self.assertRegex(block, rf"target: {target}\n", name)
             else:
                 self.assertIn("build: *backend_build", block, name)
+
+
+def dockerignored(path: str) -> bool:
+    """Docker semantics: last matching pattern wins; a pattern also matches everything under a matched directory."""
+    ignored = False
+    for raw in (ROOT / ".dockerignore").read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        negate = line.startswith("!")
+        pattern = line.lstrip("!").rstrip("/")
+        parts = path.split("/")
+        prefixes = ["/".join(parts[: i + 1]) for i in range(len(parts))]
+        if any(fnmatch.fnmatchcase(pre, pattern) for pre in prefixes):
+            ignored = not negate
+    return ignored
+
+
+class DockerignoreVsDockerfile(unittest.TestCase):
+    def test_no_context_copy_source_is_excluded(self):
+        sources = []
+        for line in DOCKERFILE.splitlines():
+            m = re.match(r"(?:COPY|ADD)\s+(.*)", line.strip())
+            if m and "--from=" not in m.group(1):
+                sources += [t for t in m.group(1).split()[:-1] if not t.startswith("--")]
+        self.assertIn("deploy/docker/spacy-model.txt", sources)
+        for src in sources:
+            self.assertFalse(dockerignored(src), f"{src} is excluded by .dockerignore")
+
+    def test_tests_and_deploy_stay_out_of_the_context(self):
+        for path in ("tests/ci/x.py", "deploy/compose/compose.yml", "scripts/ci/x.py", "docs/a.md"):
+            self.assertTrue(dockerignored(path), path)
 
 
 if __name__ == "__main__":

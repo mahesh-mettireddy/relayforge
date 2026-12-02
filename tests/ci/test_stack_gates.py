@@ -63,7 +63,7 @@ def junit(*cases):
     body = "".join(
         f'<testcase classname="{c}" name="{n}">{extra}</testcase>' for c, n, extra in cases
     )
-    return ET.fromstring(f"<testsuites><testsuite>{body}</testsuite></testsuites>")
+    return ET.fromstring(f"<testsuites><testsuite>{body}</testsuite></testsuites>")  # noqa: S314
 
 
 class PlaywrightJunitTest(unittest.TestCase):
@@ -116,7 +116,7 @@ class DexIdentityTest(unittest.TestCase):
             cfg, env = pathlib.Path(d, "dex.yaml"), pathlib.Path(d, "env")
             cfg.write_text(self.CONFIG)
             env.write_text("")
-            done = subprocess.run(
+            done = subprocess.run(  # noqa: S603  (interpreter plus a repo script, fixed args)
                 [sys.executable, str(ROOT / "scripts/ci/make_dex_identity.py"), "--config", str(cfg), "--github-env", str(env)],
                 check=True, capture_output=True, text=True,
             )
