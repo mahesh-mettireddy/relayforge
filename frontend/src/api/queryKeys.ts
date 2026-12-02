@@ -27,6 +27,7 @@ export const queryKeys = {
   workspaces: (s: Scope) => endpointKey(s, "/v1/workspaces"), // API-005
   runs: (s: Scope, query?: Record<string, unknown>) => endpointKey(s, "/v1/runs", query), // API-041
   run: (s: Scope, id: string) => endpointKey(s, "/v1/runs/{id}", { id }), // API-042
+  runCommands: (s: Scope, id: string) => endpointKey(s, "/v1/runs/{id}/commands", { id }), // API-049
   runActions: (s: Scope, id: string) => endpointKey(s, "/v1/runs/{id}/actions", { id }), // API-046
   runContext: (s: Scope, id: string) => endpointKey(s, "/v1/runs/{id}/context", { id }), // API-047
   approvals: (s: Scope, query?: Record<string, unknown>) => endpointKey(s, "/v1/approvals", query), // API-050

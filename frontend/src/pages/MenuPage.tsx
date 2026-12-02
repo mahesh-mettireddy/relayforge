@@ -1,10 +1,12 @@
 import { Link, useParams } from "react-router";
+import { EndpointCheck } from "../components/EndpointCheck";
 import { NotConnectedState } from "../components/PageState";
 import { menuById, type MenuId } from "../routes/menus";
 
 /**
- * Route placeholder for a menu whose endpoints are not bound yet. It renders breadcrumbs, one h1
- * and an honest not-connected state. It contains no data of any kind (UI-01).
+ * Page for a menu whose endpoints the API does not serve yet. It renders breadcrumbs, one h1 and an honest
+ * not-connected state, plus a check that shows the backend's real answer for the endpoint. It contains no
+ * data of any kind (UI-01).
  */
 export default function MenuPage({ id }: { id: MenuId }) {
   const menu = menuById(id);
@@ -32,6 +34,7 @@ export default function MenuPage({ id }: { id: MenuId }) {
       </nav>
       <h1 className="mt-2 mb-4 text-2xl font-semibold">{menu.label}</h1>
       <NotConnectedState purpose={menu.purpose} dataSources={menu.dataSources} tier={menu.tier} />
+      <EndpointCheck menu={id} />
     </>
   );
 }
