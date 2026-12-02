@@ -230,4 +230,7 @@ async def test_the_registered_workflow_and_activity_names_are_the_documented_one
     assert names == {
         "run.start", "run.apply_pending_commands", "run.enforce_limits", "run.settle_pause", "run.settle_cancel",
         "run.next_step", "run.execute_step", "run.begin_plan", "run.complete_plan", "run.finish",
+        # L2 (TASK-53): database state changes only, none of them sends a write
+        "run.check_approval", "run.revalidate", "run.next_action", "run.record_action_result", "run.retry_begin",
+        "run.retry_fire", "run.reconcile_state",
     }
