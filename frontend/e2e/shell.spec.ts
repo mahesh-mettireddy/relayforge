@@ -56,3 +56,74 @@ test("small viewport keeps navigation reachable", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Toggle navigation" })).toBeVisible();
 });
+
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(`${theme} theme overlays`, () => {
+    test.use({ colorScheme: theme });
+
+    test("command palette: Ctrl+K opens, filters, navigates, has no axe violations", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+      await page.keyboard.press("Control+k");
+      const dialog = page.getByRole("dialog", { name: "Command palette" });
+      await expect(dialog).toBeVisible();
+      await expect(page.getByRole("combobox", { name: "Go to" })).toBeFocused();
+      const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      expect(results.violations).toEqual([]);
+      await page.keyboard.type("run");
+      await expect(dialog.getByRole("option")).toHaveCount(1);
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/runs$/);
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("heading", { level: 1, name: "Run Explorer" })).toBeVisible();
+    });
+
+    test("help dialog: ? opens, lists shortcuts, Escape closes, has no axe violations", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+      await page.keyboard.press("Shift+?");
+      const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText("g then a")).toBeVisible();
+      const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      expect(results.violations).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    });
+  });
+}
+
+test("g then a/r/o navigates and keeps Tab inside an open dialog", async ({ page }) => {
+  await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await expect(page).toHaveURL(/\/approvals$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("r");
+  await expect(page).toHaveURL(/\/runs$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("o");
+  await expect(page).toHaveURL(/\/$/);
+  await page.keyboard.press("Shift+?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  }
+});
+
+test("single-character shortcuts can be turned off", async ({ page }) => {
+  await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await page.keyboard.press("Shift+?");
+  await page.getByRole("checkbox", { name: "Enable single-character shortcuts" }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await expect(page).toHaveURL(/\/$/);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+});
