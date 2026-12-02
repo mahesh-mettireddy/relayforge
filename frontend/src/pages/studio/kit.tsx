@@ -174,16 +174,17 @@ export interface ListOptions {
   extra?: Record<string, string | number | undefined>;
   enabled?: boolean;
   limit?: number;
+  pathParams?: Record<string, string>;
 }
 
 /** GET list endpoint with cursor paging. The key carries the path and parameters only. */
-export function useListQuery(path: string, { extra = {}, enabled = true, limit = 25 }: ListOptions = {}) {
+export function useListQuery(path: string, { extra = {}, enabled = true, limit = 25, pathParams }: ListOptions = {}) {
   const cur = useCursor();
   const query = Object.fromEntries(Object.entries({ limit, ...extra, cursor: cur.cursor }).filter(([, v]) => v !== undefined && v !== ""));
   const q = useApiQuery<Page>({
-    key: ["GET", path, query],
+    key: ["GET", path, { ...pathParams, ...query }],
     enabled,
-    fetcher: (c, signal) => raw(c).GET(path, { params: { query }, signal }) as Promise<Fetched<Page>>,
+    fetcher: (c, signal) => raw(c).GET(path, { params: { query, ...(pathParams ? { path: pathParams } : {}) }, signal }) as Promise<Fetched<Page>>,
   });
   return { q, cur };
 }
