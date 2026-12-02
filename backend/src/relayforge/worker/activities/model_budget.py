@@ -34,3 +34,14 @@ class PgModelBudget:
                 return Reservation.RESERVED if ok else Reservation.REFUSED
 
         return await asyncio.to_thread(work)
+
+    async def settle_tokens(
+        self, ctx: TenantContext, run_id: uuid.UUID, key: str, actual: int | None
+    ) -> None:
+        def work() -> None:
+            with psycopg.connect(self._dsn) as conn, tenant_transaction(conn, ctx.tenant_id):
+                run_db.settle_budget(
+                    conn, ctx.tenant_id, run_id, TOKENS, key, actual or 0, unknown=actual is None
+                )
+
+        await asyncio.to_thread(work)

@@ -35,6 +35,7 @@ from relayforge.application.context import (
     ContextBudgetError,
     ContextBuildError,
     ContextEngine,
+    ContextSources,
     ContextStore,
     MandatoryContextMissing,
     ModelBudget,
@@ -43,7 +44,7 @@ from relayforge.application.context import (
 )
 from relayforge.application.context.wire import gateway_request
 from relayforge.application.ports.core import ModelGateway, PrivacyFilter
-from relayforge.application.ports.types import ModelRequest
+from relayforge.application.ports.types import ModelRequest, ModelResult
 from relayforge.domain.ids import PrincipalId, RunId, TenantContext, TenantId
 from relayforge.domain.proposal import Clarify, Finish, ProposeAction, Replan
 from relayforge.domain.values import UsageState
@@ -124,34 +125,49 @@ class PlannerActivities:
             inp.request_id,
             inp.trace_id,
         )
-        run_id, step_id = UUID(inp.run_id), UUID(inp.step_id)
+        result, _ = await self.plan(ctx, UUID(inp.run_id), UUID(inp.step_id))
+        return result
+
+    async def plan(
+        self,
+        ctx: TenantContext,
+        run_id: UUID,
+        step_id: UUID,
+        augment: Callable[[ContextSources], ContextSources] | None = None,
+    ) -> tuple[PlannerResult, ModelResult | None]:
+        """The whole S5 to S7 pipeline. `augment` may add advisory content to the loaded sources before the
+        build (TASK-55 adds the verified unmatched set as history). Everything after it, privacy filter,
+        budget, dependency vector, stale checks and the reservation, is the same for every caller. The model
+        result is returned only to trusted callers in this process and never as an activity result."""
         try:
             sources = await self._store.load_sources(ctx, run_id, step_id)
+            if augment is not None:
+                sources = augment(sources)
             built = await self._engine.build(ctx, sources)
         except ContextBudgetError as e:
-            return PlannerResult(CONTEXT_BUDGET_EXCEEDED, detail=tuple(f"{i}:{n}" for i, n in e.items))
+            return PlannerResult(CONTEXT_BUDGET_EXCEEDED, detail=tuple(f"{i}:{n}" for i, n in e.items)), None
         except MandatoryContextMissing as e:
-            return PlannerResult(CONTEXT_INCOMPLETE, detail=e.missing)
+            return PlannerResult(CONTEXT_INCOMPLETE, detail=e.missing), None
         except PrivacyBlockedError as e:
-            return PlannerResult(PRIVACY_BLOCKED, detail=(e.reason,))
+            return PlannerResult(PRIVACY_BLOCKED, detail=(e.reason,)), None
         except ContextBuildError as e:
-            return PlannerResult(CONTEXT_INCOMPLETE, detail=(str(e),))
+            return PlannerResult(CONTEXT_INCOMPLETE, detail=(str(e),)), None
 
         envelope_id = await self._store.persist_envelope(ctx, built)
         before = await self._store.check_stale(ctx, envelope_id)
         if before.stale:  # never send an envelope whose sources already moved: rebuild instead
-            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, tuple(before.changed))
+            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, tuple(before.changed)), None
         reserved = built.estimated_input_tokens + built.max_output_tokens
         held = await self._budget.reserve_tokens(ctx, run_id, f"step:{step_id}", reserved)
         if held is Reservation.REFUSED:
-            return PlannerResult(BUDGET_EXHAUSTED, False, str(envelope_id), None, ("TOKENS",))
+            return PlannerResult(BUDGET_EXHAUSTED, False, str(envelope_id), None, ("TOKENS",)), None
         if held is Reservation.CHANGED:  # a retry whose context differs from the reserved one
-            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, ("TOKENS:reservation",))
+            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, ("TOKENS:reservation",)), None
         body = gateway_request(
             built,
             envelope_id=envelope_id,
             request_id=uuid.uuid4().hex,
-            trace_id=inp.trace_id,
+            trace_id=ctx.trace_id,
             deadline_ms=PROPOSAL_DEADLINE_MS,
         )
         started = self._clock()
@@ -165,7 +181,8 @@ class PlannerActivities:
 
         stale = await self._store.check_stale(ctx, envelope_id)
         if stale.stale:  # the answer, if any, is not authoritative: the workflow rebuilds the context
-            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), str(call_id), tuple(stale.changed))
+            changed = tuple(stale.changed)
+            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), str(call_id), changed), result
         failure = result.failure
         if failure is None:
             proposal = result.proposal
@@ -174,10 +191,9 @@ class PlannerActivities:
                 proposal is None or outcome is None
             ):  # ModelResult guarantees one of the two. Never turn a gap into a guess
                 raise ContextBuildError("the gateway result holds neither a known proposal nor a failure")
-            return PlannerResult(
-                outcome, False, str(envelope_id), str(call_id), proposal_id=str(proposal.proposal_id)
-            )
-        return PlannerResult(failure.code, failure.retryable, str(envelope_id), str(call_id))
+            pid = str(proposal.proposal_id)
+            return PlannerResult(outcome, False, str(envelope_id), str(call_id), proposal_id=pid), result
+        return PlannerResult(failure.code, failure.retryable, str(envelope_id), str(call_id)), result
 
 
 def planner_activity_functions(a: PlannerActivities) -> list[Callable[..., object]]:

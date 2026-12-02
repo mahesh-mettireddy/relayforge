@@ -65,3 +65,8 @@ class ModelBudget(Protocol):
     async def reserve_tokens(
         self, ctx: TenantContext, run_id: UUID, key: str, amount: int
     ) -> Reservation: ...
+
+    async def settle_tokens(self, ctx: TenantContext, run_id: UUID, key: str, actual: int | None) -> None:
+        """Settle `key` once, for a caller that has no planning round to settle it (TASK-55). `actual` None
+        means the provider did not report usage: the reserved amount is charged, never zero."""
+        ...
