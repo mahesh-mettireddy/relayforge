@@ -26,7 +26,7 @@ For the candidate head SHA, each workflow in the policy must have a run that:
 
 1. comes from `.github/workflows/<workflow>.yml` at a ref matching `trusted_refs` in the policy,
 2. has `head_sha` equal to the candidate and `status` completed,
-3. is the latest attempt as returned by the runs API (jobs are read with `filter=latest`; the gate does not compare attempts itself, and for stages without an `index` the artifact is not attempt-checked), and
+3. is the latest attempt: the verifier reads `actions/runs/<id>` and fails when the run's `run_attempt` differs from the latest attempt (jobs are read with `filter=latest`), and
 4. has `success` for every stage job. Skipped, missing, neutral, cancelled and unknown conclusions fail.
 
 Stages with a `junit` entry also need the named artifact from that same run, containing at least `min_tests` executed
@@ -73,3 +73,51 @@ or for any other SHA, fails. `ci-release` runs on tags and manual dispatch, wher
 - The release bundle is a committed file. It proves nothing until a gate-verified workflow produces it. Until then the gate fails at the bundle check, which is the safe default.
 - `min_tests` is 200 for `ci-fast/operations` (227 tests collected today). The other suites keep 1 because their real counts were not measured here, so one passing test still satisfies them (OWNER_ACTIONS.md).
 - The gate reads policy and scripts from the commit under test. It guards against accidents, not against a change that edits the gate. CODEOWNERS and a protected ref are owner actions.
+
+## Verifier hardening (task-final-sre-wave5)
+
+### Artifact download and archive limits
+
+`verify_release_gate.py` downloads `archive_download_url` without auto-redirect and follows redirects by hand
+(`fetch_archive`). Every hop must be https. The `Authorization` header is sent only to the original host and port, so a
+redirect to the blob storage host carries no token. The body is capped at 50 MiB by `Content-Length` and again while
+streaming. `read_zip_safely` validates all entries before reading and then reads each member with a bounded read:
+
+| Limit | Value |
+|---|---|
+| Entries | 50 |
+| Per entry decompressed | 20 MiB |
+| Total decompressed | 100 MiB |
+| Compression ratio per entry | 100 |
+| Rejected names | absolute, `..` segment, backslash, drive letter, duplicate |
+| Rejected entry types | symlink |
+
+A violation becomes a gate finding for that stage. It never crashes the verifier and never passes.
+
+### Binding to the latest attempt and run
+
+An artifact is accepted only when its name matches exactly, it is not expired, `workflow_run.id` equals the verified run,
+and `created_at` is not before the run's `run_started_at` (the start of the latest attempt). Artifacts of older attempts
+or older runs are rejected with a finding. The run must have `head_sha` equal to the candidate, a trusted workflow path
+and ref, status completed and the latest `run_attempt`. Job names are matched exactly.
+
+### Named test identities
+
+`docs/operations/mandatory_suites.json` may list `required_identities` (`classname::name`) per suite. The verifier copies
+them, and the manifest `min_tests` (the larger value wins), onto the policy stage that reads the same JUnit file. A missing,
+skipped or failed identity is a finding, as are zero executed tests, fewer than `min_tests`, a manifest suite that no
+stage reads, and malformed evidence (invalid XML, wrong root, DOCTYPE, UTF-16, invalid index JSON), which is now reported
+as malformed instead of as a test count shortfall.
+
+### Gate modes (`RELEASE_GATE_MODE`)
+
+| Mode | Trusted refs | Release bundle | Meaning |
+|---|---|---|---|
+| `dev-integration` | `refs/heads/*`, `refs/pull/*/merge` | not required | Check a branch or PR candidate while developing. |
+| `promotion` | same as above | not required | Prove a candidate before it merges to main. |
+| `release` (default) | policy `trusted_refs` (main, `v*` tags) | required | Authorizes a release. |
+
+The mandatory stages, their non-deferrability, SHA binding, JUnit, identity and attempt checks are identical in all modes.
+A non-release pass prints that it does not authorize a release. Because `promotion` accepts the candidate branch, main
+does not need to be green before it can receive its first candidate (no bootstrap deadlock), while `release` still
+requires main or a tag. `ci-release` keeps the default and is unchanged.

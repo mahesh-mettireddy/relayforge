@@ -103,6 +103,17 @@ def evaluate(
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 DEFAULT_TRUSTED_REFS = ("refs/heads/main", "refs/tags/v*")
+# Gate modes. The mandatory stages, non-deferrability, SHA binding, JUnit and identity checks are identical in every
+# mode. Only the ref trust and the release bundle differ, so a candidate can be proven before it reaches main (no
+# bootstrap deadlock: release mode needs main, but main only exists after promotion passed).
+MODES = ("dev-integration", "promotion", "release")
+PRE_MERGE_REFS = ("refs/heads/*", "refs/pull/*/merge")
+
+
+def refs_for_mode(mode: str, release_refs: tuple[str, ...] = DEFAULT_TRUSTED_REFS) -> tuple[str, ...]:
+    if mode not in MODES:
+        raise ValueError(f"unknown gate mode {mode!r}, expected one of {MODES}")
+    return tuple(release_refs) if mode == "release" else PRE_MERGE_REFS
 
 
 def parse_junit(data: bytes) -> dict[str, object]:
@@ -115,6 +126,8 @@ def parse_junit(data: bytes) -> dict[str, object]:
         root = ET.fromstring(data)  # noqa: S314
     except ET.ParseError as exc:
         raise ValueError(f"JUnit file is not valid XML ({exc})") from exc
+    if root.tag not in ("testsuite", "testsuites"):
+        raise ValueError(f"JUnit root element is {root.tag!r}, expected testsuite or testsuites")
     cases: list[dict[str, object]] = []
     for tc in root.iter("testcase"):
         cases.append({
@@ -130,6 +143,8 @@ def check_junit(stage: str, summary: dict[str, object] | None, spec: dict[str, o
     """Findings for one stage's JUnit evidence. spec: {"min_tests": n, "classname_prefix": "", "allow_skips": {id: why}}."""
     if summary is None:
         return [f"{stage}: JUnit evidence is absent"]
+    if summary.get("error"):
+        return [f"{stage}: malformed JUnit evidence: {summary['error']}"]
     prefix = str(spec.get("classname_prefix", ""))
     allow = {k: v for k, v in dict(spec.get("allow_skips", {})).items() if str(v).strip()}  # type: ignore[call-overload]
     cases = [c for c in summary["cases"] if not prefix or c["classname"] == prefix or str(c["classname"]).startswith(prefix + ".")]  # type: ignore[attr-defined]
@@ -142,7 +157,49 @@ def check_junit(stage: str, summary: dict[str, object] | None, spec: dict[str, o
         out.append(f"{stage}: {len(bad_skips)} skipped mandatory tests without allowlisted justification, first {bad_skips[0]}")
     if any(c["failed"] for c in cases):
         out.append(f"{stage}: failed or errored tests in JUnit evidence")
+    out += check_identities(stage, cases, spec.get("required_identities", []))
     return out
+
+
+def check_identities(stage: str, cases: list[dict[str, object]], required: object) -> list[str]:
+    """Every named identity ("classname::name") must be present, executed (not skipped) and not failed."""
+    if not isinstance(required, list) or not all(isinstance(i, str) and i for i in required):
+        return [f"{stage}: required_identities must be a list of non-empty strings"]
+    by_id: dict[str, list[dict[str, object]]] = {}
+    for c in cases:
+        by_id.setdefault(str(c["id"]), []).append(c)
+    out: list[str] = []
+    for ident in required:
+        found = by_id.get(ident)
+        if not found:
+            out.append(f"{stage}: required test identity {ident} is missing from the evidence")
+        elif all(c["skipped"] for c in found):
+            out.append(f"{stage}: required test identity {ident} was skipped")
+        elif any(c["failed"] for c in found):
+            out.append(f"{stage}: required test identity {ident} failed")
+    return out
+
+
+def apply_manifest(policy: "Policy", manifest: dict[str, object]) -> tuple["Policy", list[str]]:
+    """Copy named identities from docs/operations/mandatory_suites.json onto the policy stage with the same JUnit file."""
+    suites = manifest.get("suites")
+    if not isinstance(suites, list) or not suites:
+        return policy, ["mandatory suites manifest has no suites"]
+    stages = {k: {**v, **({"junit": dict(v["junit"])} if isinstance(v.get("junit"), dict) else {})} for k, v in policy.stages.items()}  # type: ignore[call-overload,dict-item]
+    out: list[str] = []
+    for suite in suites:
+        name = str(suite.get("name", "?")) if isinstance(suite, dict) else "?"
+        if not isinstance(suite, dict) or not suite.get("junit"):
+            out.append(f"mandatory suite {name}: malformed manifest entry")
+            continue
+        matched = [s for s in stages.values() if isinstance(s.get("junit"), dict) and s["junit"].get("file") == suite["junit"]]  # type: ignore[union-attr]
+        if not matched:
+            out.append(f"mandatory suite {name}: no policy stage reads {suite['junit']}")
+        for s in matched:
+            j = s["junit"]
+            j["required_identities"] = list(suite.get("required_identities", []))  # type: ignore[index]
+            j["min_tests"] = max(int(j.get("min_tests", 1)), int(suite.get("min_tests", 1)))  # type: ignore[index,call-overload]
+    return Policy(stages), out  # type: ignore[arg-type]
 
 
 def check_run(wf: str, run: dict[str, object] | None, head_sha: str, trusted_refs: tuple[str, ...] = DEFAULT_TRUSTED_REFS) -> list[str]:
@@ -159,7 +216,36 @@ def check_run(wf: str, run: dict[str, object] | None, head_sha: str, trusted_ref
         out.append(f"{wf}: run is for {run.get('head_sha')!r}, candidate head SHA is {head_sha}")
     if run.get("status") != "completed":
         out.append(f"{wf}: run status is {run.get('status')!r}, not completed")
+    latest = run.get("latest_attempt")
+    if latest is not None and run.get("run_attempt") != latest:
+        out.append(f"{wf}: run attempt {run.get('run_attempt')!r} is not the latest attempt {latest!r}")
     return out
+
+
+def select_artifact(
+    wf: str, run: dict[str, object], artifacts: list[dict[str, object]], name: str
+) -> tuple[dict[str, object] | None, list[str]]:
+    """Pick the artifact that belongs to this run and its latest attempt. Anything older is rejected with a finding.
+
+    run needs "id" and "run_started_at" (the start of the latest attempt, ISO 8601 UTC so strings sort). An artifact
+    needs exact name, not expired, workflow_run.id equal to run id and created_at not before run_started_at.
+    """
+    out: list[str] = []
+    good: list[dict[str, object]] = []
+    for a in artifacts:
+        if a.get("name") != name or a.get("expired"):
+            continue
+        wr = a.get("workflow_run")
+        rid = wr.get("id") if isinstance(wr, dict) else None
+        if rid != run.get("id"):
+            out.append(f"{wf}: artifact {name} belongs to run {rid!r}, not run {run.get('id')!r}")
+        elif str(a.get("created_at", "")) < str(run.get("run_started_at", "")) or not a.get("created_at"):
+            out.append(f"{wf}: artifact {name} was created before the latest attempt started (older attempt)")
+        else:
+            good.append(a)
+    if not good:
+        return None, out or [f"{wf}: artifact {name} not found for the run"]
+    return max(good, key=lambda a: str(a["created_at"])), []
 
 
 def check_evidence_index(name: str, ev: dict[str, object] | None, run: dict[str, object] | None, head_sha: str) -> list[str]:
