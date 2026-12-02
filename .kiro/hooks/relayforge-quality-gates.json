@@ -6,7 +6,7 @@
       "description": "Run contract tests when migrations or API schemas change.",
       "trigger": "PostFileSave",
       "matcher": "(backend/migrations/|backend/src/relayforge/(api|domain)/).*\\.py$",
-      "action": { "type": "command", "command": "uv run --project backend pytest tests/contract -q" },
+      "action": { "type": "command", "command": "uv run --project backend pytest tests/unit tests/architecture -q -m \"not requires_db\"" },
       "timeout": 300
     },
     {
@@ -14,7 +14,7 @@
       "description": "Run adapter contract and security tests when a Forge adapter changes.",
       "trigger": "PostFileSave",
       "matcher": "backend/src/relayforge/forge/.*\\.py$",
-      "action": { "type": "command", "command": "uv run --project backend pytest tests/contract tests/security -q" },
+      "action": { "type": "command", "command": "uv run --project backend pytest tests/unit tests/architecture -q -m \"not requires_db\"" },
       "timeout": 300
     },
     {

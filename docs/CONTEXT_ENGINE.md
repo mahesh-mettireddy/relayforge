@@ -77,7 +77,7 @@ wire format is owned by API_CONTRACTS. The semantic content is:
 ```text
 ContextEnvelope
   envelope_id              server-issued ID, immutable once stored
-  tenant_ref, run_id, run_revision, goal_revision, plan_revision, step_id, proposal_id
+  tenant_ref, run_id, control_revision, goal_revision, plan_revision, step_id, proposal_id
   model_profile_id         pinned immutable profile
   prompt_version_id        pinned immutable prompt version
   dependency_version_vector

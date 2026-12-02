@@ -93,8 +93,17 @@ jobs:
       - if: always()
         run: docker compose down -v --remove-orphans
 
+  blocked-no-credentials:
+    needs: gate
+    if: needs.gate.outputs.credentials == 'absent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: |
+          echo "BLOCKED - live-provider tests were not run because RELAYFORGE_MODEL_API_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
+
   result:
-    needs: [gate, detect, live-evals]
+    needs: [gate, detect, live-evals, blocked-no-credentials]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3

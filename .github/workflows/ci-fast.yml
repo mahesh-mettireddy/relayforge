@@ -38,7 +38,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Documentation consistency checks
-        run: python scripts/ci/check_docs.py
+        run: |
+          python scripts/ci/check_docs.py
+          python scripts/ci/gen_traceability.py --check
+          python scripts/ci/check_traceability.py
 
   backend:
     needs: detect
