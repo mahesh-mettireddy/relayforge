@@ -6,6 +6,7 @@ Expectations come from tests/security/expectations.py (written from DATA_MODEL.m
 import pytest
 from dbutil import q
 from expectations import (
+    RECOVERY_RLS_TABLES,
     SCOPE_ID_TABLES,
     SERVICE_ROLES,
     TABLE_TIERS,
@@ -73,7 +74,7 @@ def test_every_table_with_tenant_id_has_enabled_forced_rls_and_a_policy(env):
     by_name = {r[0]: r for r in rows}
     bad = [t for t, r in by_name.items() if t not in TABLES_WITHOUT_RLS and not (r[1] and r[2] and r[3] >= 1)]
     assert bad == []
-    assert sorted(t for t in by_name if t not in TABLES_WITHOUT_RLS) == sorted(TENANT_TABLES)
+    assert sorted(t for t in by_name if t not in TABLES_WITHOUT_RLS) == sorted([*TENANT_TABLES, *RECOVERY_RLS_TABLES])
     # the only tables without RLS hold no tenant data (DATA-RLS-01)
     for t in TABLES_WITHOUT_RLS & set(by_name):
         assert not by_name[t][1] and by_name[t][3] == 0
@@ -83,7 +84,7 @@ def test_tenant_id_column_exists_exactly_on_the_rls_tables(env):
     rows = _admin(env, "SELECT c.table_name FROM information_schema.columns c JOIN pg_tables t "
                        "ON t.schemaname = c.table_schema AND t.tablename = c.table_name "
                        "WHERE c.table_schema = 'public' AND c.column_name = 'tenant_id'")
-    assert {r[0] for r in rows} == (set(TENANT_TABLES) - {"tenants"}) | SCOPE_ID_TABLES
+    assert {r[0] for r in rows} == (set(TENANT_TABLES) - {"tenants"}) | SCOPE_ID_TABLES | RECOVERY_RLS_TABLES
 
 
 def test_rf_current_tenant_helper_is_stable_sql_and_fails_closed(env):

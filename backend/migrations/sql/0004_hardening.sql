@@ -157,10 +157,15 @@ CREATE TRIGGER action_proposals_freeze BEFORE UPDATE ON action_proposals
 -- Reconcile-only mode after a restore. The dispatch store reads it inside every claim transaction and fails closed
 -- while the table or the platform row is missing. Column names and the two partial unique indexes are the interface
 -- that Package A (dispatch store, tests/reliability/dispatch) asked for.
--- Privileges: rf_worker (claims) and rf_api (admission) read. rf_relay does not: it publishes outbox rows and never
--- dispatches, and DEP-RB-03 keeps it stopped during recovery. No service role writes: only the operator role rf_admin
--- enters and leaves the mode, so a compromised worker or API cannot lift the safeguard.
--- No row level security: the table holds no tenant data beyond the scope id, and the worker must read the platform row.
+-- Privileges: rf_worker (claims) and rf_api (admission) read ONLY the columns tenant_id, state and revision, and only the
+-- platform row and the row of their current tenant (row level security, policy recovery_scope). Operator identifiers,
+-- backup identifiers, reasons and report hashes are visible to rf_admin only, so one tenant never learns another
+-- tenant's recovery state or evidence (DATA-RLS-01, DATA-RLS-02, SEC least privilege). rf_relay does not read: it publishes
+-- outbox rows and never dispatches, and DEP-RB-03 keeps it stopped during recovery. No service role writes: only the
+-- operator role rf_admin enters and leaves the mode, so a compromised worker or API cannot lift the safeguard.
+-- The interface for the dispatch store is: SELECT state FROM recovery_mode WHERE tenant_id IS NULL OR tenant_id = rf_current_tenant()
+-- inside the claim transaction (the policy already applies the same filter, so an unfiltered SELECT of the granted columns
+-- returns exactly those rows). No SECURITY DEFINER function is needed (DATA-RLS-08).
 CREATE TABLE recovery_mode (
   id uuid PRIMARY KEY,
   tenant_id uuid NULL REFERENCES tenants (id),            -- NULL is the platform row
@@ -236,9 +241,21 @@ BEGIN
   RETURN NULL;
 END
 $$;
+-- Append-only, with one exception. Tenant erasure (RET-05, RET-06, DATA-RET-04) keeps the history as mandatory audit
+-- and minimises it to safe references: the free-text `reason` of that tenant's events is replaced by the marker
+-- '[erased]'. The exception needs the retention gate of 0002 (rf_admin, a RUNNING tenant_erasure job of the same
+-- tenant) and changes no other column. The platform history (tenant_id NULL) can never be redacted.
 CREATE FUNCTION rf_recovery_events_append_only() RETURNS trigger LANGUAGE plpgsql AS
 $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.tenant_id IS NOT NULL AND NEW.reason = '[erased]' AND OLD.reason IS DISTINCT FROM NEW.reason
+     AND to_jsonb(NEW) - 'reason' = to_jsonb(OLD) - 'reason'
+     AND rf_retention_delete_allowed(to_jsonb(OLD))
+     AND EXISTS (SELECT 1 FROM retention_jobs j
+                 WHERE j.id = NULLIF(current_setting('app.retention_job_id', true), '')::uuid
+                   AND j.tenant_id = OLD.tenant_id AND j.state = 'RUNNING' AND j.target_type = 'tenant_erasure') THEN
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'recovery_mode_events is append-only, % rejected', TG_OP USING ERRCODE = '23000';
 END
 $$;
@@ -257,5 +274,9 @@ INSERT INTO recovery_mode (id, tenant_id, state) VALUES (gen_random_uuid(), NULL
 
 REVOKE ALL ON recovery_mode, recovery_mode_events FROM PUBLIC;
 REVOKE ALL ON FUNCTION rf_recovery_mode_guard(), rf_recovery_mode_audit(), rf_recovery_events_append_only() FROM PUBLIC;
-GRANT SELECT ON recovery_mode TO rf_worker, rf_api;
+ALTER TABLE recovery_mode ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recovery_mode FORCE ROW LEVEL SECURITY;
+CREATE POLICY recovery_scope ON recovery_mode FOR SELECT TO rf_worker, rf_api
+  USING (tenant_id IS NULL OR tenant_id = rf_current_tenant());
+GRANT SELECT (tenant_id, state, revision) ON recovery_mode TO rf_worker, rf_api;
 -- rf_admin owns both tables. Ownership is the only write path, and the triggers above bind the owner too.

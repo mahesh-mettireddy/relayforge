@@ -90,7 +90,7 @@ def test_rls_is_fully_removed_by_the_downgrade_and_restored_by_the_upgrade(scrat
         assert c.execute("SELECT count(*) FROM pg_class WHERE relrowsecurity OR relforcerowsecurity").fetchone() == (0,)
     upgrade(scratch)
     with psycopg.connect(scratch) as c:
-        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (60,)
+        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (61,)
 
 
 def test_migration_refuses_to_run_as_any_user_other_than_rf_admin(env, scratch):
