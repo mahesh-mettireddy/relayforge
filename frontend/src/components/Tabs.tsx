@@ -15,7 +15,7 @@ export function Tabs({ items, label, defaultId, value, onValueChange }: { items:
       {...(value !== undefined ? { value } : { defaultValue: defaultId ?? first })}
       {...(onValueChange ? { onValueChange } : {})}
     >
-      <RadixTabs.List aria-label={label} className="flex gap-1 border-b border-line">
+      <RadixTabs.List aria-label={label} className="flex flex-wrap gap-1 border-b border-line">
         {items.map((t) => (
           <RadixTabs.Trigger
             key={t.id}

@@ -19,7 +19,7 @@ Run 46872505117, job `e2e`, step "Start the stack (every required service must b
 | 7 | SPA fallback | See "SPA routes and the fallback" below. |
 | 8 | Caching | `/assets/*`: `Cache-Control: public, max-age=31536000, immutable` (names contain a content hash). `index.html` and the fallback response: `Cache-Control: no-cache` (revalidate every load, so a new deploy is picked up at once). API, auth and health responses already send `no-store` from the backend, the proxy must not override it. |
 | 9 | Health check | Existing `GET /healthz` on Caddy (200, edge only). For a `frontend` container probe `GET /index.html` expecting 200 and `Content-Type: text/html`. The probe must not depend on the API. |
-| 10 | CSP | See "CSP" below. |
+| 10 | CSP | See "CSP" below. Strict `style-src 'self'` passes. |
 
 Secure context requirement: the app uses `crypto.subtle` (SHA-256 intent fingerprint) and the session cookies are `__Host-` prefixed with `Secure` (`backend/.../auth/router.py:23-25`, `secure=True`). Browsers accept Secure cookies and `crypto.subtle` on `https://` and on `http://localhost`. The CI URL `http://localhost:8080` works. An HTTP-only demo on any other host name (for example `http://192.168.1.5:8080` or `http://relayforge.test:8080`) will not store the cookies, so login will loop and `crypto.subtle` is undefined. Report: demos on a non-localhost origin need TLS (DEPLOYMENT.md open issue 11).
 
@@ -44,23 +44,24 @@ FastAPI docs are disabled (`docs_url=None`, `openapi_url=None`), so the client r
 
 ## CSP
 
-Current edge header: `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`. There is no `script-src`, `style-src`, `img-src`, `font-src` or `connect-src`, so each falls back to `'self'`.
+Policy the frontend now runs under with zero violations (one line, exact):
 
-Evidence (`frontend/e2e/csp.spec.ts`, Chromium, production build served by `vite preview` with that exact header, set in `frontend/vite.config.ts` `preview.headers`):
+```
+default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+```
+
+**The earlier `style-src-elem` exception no longer applies.** Radix Dialog, Popover, Select and Dropdown Menu pulled in `react-remove-scroll`, which appended an inline `<style>` element on every modal open. The frontend now aliases that package to `frontend/src/shims/react-remove-scroll.tsx` (`vite.config.ts` `resolve.alias`, also applied in vitest by inlining `@radix-ui/*`). The shim renders the same element Radix expects and locks body scroll with the class `rf-scroll-locked`, defined in the bundled stylesheet (`src/styles/index.css`) and toggled by `src/components/useScrollLock.ts` (counted, so nested modals keep the lock until the last one closes). Focus trap, Escape, background `aria-hidden` and focus restore (`useRestoreFocus`) are Radix behaviour and are unchanged. No nonce and no hash are needed, so the static nginx and Caddy setup works as is.
+
+**Note for SRE:** `deploy/caddy/Caddyfile` line 10 can drop `'unsafe-inline'` from `style-src`. The string above is the exact value to send. `frontend/vite.config.ts` (`INGRESS_CSP`, sent by `vite preview`) already sends it, and `e2e/csp.spec.ts` asserts the header equals it. The frontend does not edit `deploy/`; the Caddyfile on `origin/feat/operational-readiness` (71779a0) differs from this string only by `'unsafe-inline'` in `style-src`.
+
+Evidence (`frontend/e2e/csp.spec.ts`, Chromium, production build served by `vite preview` with that header):
 
 - `dist/index.html` has no inline script or inline style, one module script and one stylesheet from `/assets`.
-- No `eval` or `new Function` in `dist/assets/*.js`. No external origin is fetched (the only `http(s)://` strings in the bundles are XML namespaces, error-message links and comments). No web fonts, no `data:` or `blob:` URL is needed.
-- 20 routes (all menus, every detail route, an unknown path) plus the command palette and the shortcuts dialog produce no `securitypolicyviolation` event and no CSP console error, with one exception below.
-- `connect-src 'self'` covers the same-origin REST and SSE calls. React `style={{...}}` props are set through CSSOM and are not blocked.
-
-**One violation, needs a decision.** `style-src-elem` blocks an inline `<style>` element that `react-remove-scroll` (a dependency of `@radix-ui/react-dialog` and the dropdown menu, via `react-style-singleton`) appends to `<head>` whenever a modal opens. Reproduced on `/approvals/a1` (Drawer). Console text: "Applying inline style violates the following Content Security Policy directive 'default-src 'self''". Effect: the modal opens and works, but the body scroll lock is not applied (`getComputedStyle(document.body).overflow` stays `visible`). No script is affected. The injected CSS contains scrollbar-gap pixel values, so a `sha256-` hash would change per browser and per scrollbar width, and Caddy cannot add a per-request nonce without templating. Options for the owner:
-
-1. Keep the policy as is and accept the lost scroll lock (current behaviour, test documents it).
-2. Add `style-src 'self' 'unsafe-inline'`. This only relaxes inline style, `script-src` stays `'self'`, and `frame-ancestors 'none'` stays. This is the smallest relaxation that restores the behaviour. Not applied: a CSP change is SRE and security owned (SEC-55, SEC-97).
-
-The frontend does not need `script-src 'unsafe-inline'`, `'unsafe-eval'`, or any external origin.
-
-Mutation proof: adding `<script>window.__m=1</script>` to `frontend/index.html` makes `npx playwright test csp` fail with `script-src-elem blocked inline at http://127.0.0.1:4173/`. Removing it restores the pass. Only `style-src-elem` violations are allow-listed in the test.
+- 20 routes (all menus, detail routes, an unknown path), the command palette and the shortcuts dialog, two drawers (`/workflows` New contract, `/connectors` Register connector) and the approval review drawer on `/approvals/a1` produce no `securitypolicyviolation` event and no CSP console error. The test has no exception list.
+- While a drawer is open the test asserts `body.rf-scroll-locked`, computed `overflow: hidden`, Tab stays inside the dialog, Escape closes it, the lock is released and focus returns to the opener.
+- Recharts, `@xyflow/react`, motion and Tailwind produced no violation on the routes that render them (`/operations`, `/mission`, `/context`). React `style={{...}}` props are set through CSSOM and are not blocked.
+- Mutation proof, run for this change: with the alias disabled, `npx playwright test csp` fails with `style-src-elem blocked inline`. With it restored, 3 of 3 pass. Vitest mutations S1 to S3 in `scripts/mutation-check.mjs` cover the class toggle, nesting and "no inline style element".
+- Earlier proof still holds: an inline `<script>` added to `index.html` fails with `script-src-elem`.
 
 ## Recommendation: how to serve the build
 
@@ -115,4 +116,16 @@ Then `E2E_BASE_URL=http://localhost:8080 npx playwright test` (stack projects) f
 - **`capability_ids` on the activation list is unconfirmed.** API-070 lists `effective_status` and the stale reason, and `capability_ids` is documented only as a POST input (API-071). The backend tree has no `/activations` route to check, and `captures.json` has no activation entry. The gate stays fail-closed: if the list omits `capability_ids`, live is disabled with the reason "does not report its approved capability set". This is intentional and is not relaxed on a guess. Action for the backend owner: confirm that `GET /v1/activations` returns `capability_ids`, or document another read path, then capture a real activation in `captures.json`.
 - **Secure-context refusal text** is now rendered by every mutation surface through `secureContextText` (`src/api/errors.ts`), not only Workflow Studio.
 - **Mixed activation states** are all named in the live-disabled reason instead of describing only the first item.
-- **`style-src-elem` exception** is unchanged. Resolving it needs a deploy-side decision (nonce or replacing the scroll lock), which is outside frontend ownership. The test filter only ignores that one directive and is listed in options 1 to 3 above.
+- **`style-src-elem` exception** is resolved in the frontend, see "CSP" above.
+
+## Finalization review (frontend)
+
+All results below come from commands run on this branch. Nothing here was run against the Compose stack or a live backend.
+
+- **Production assets.** `npm run check:assets` (`scripts/check-assets.mjs`) scans `dist/` for private keys, bearer tokens, AWS key ids, JWTs, client secrets, password assignments and credentials in URLs, for test fixture strings (including every UUID in `src/testing/realBackend/captures.json`), for source maps, and for absolute or localhost URLs. Result on the current build: 41 files, no findings. Seeded checks on temp copies of `dist/`: an `AKIA...` key, a fixture identity string, a `sourceMappingURL` comment and a `.map` file each make it exit 1. The only absolute URLs in the bundles are documentation, attribution and namespace strings from libraries (listed in the script allowlist), none is fetched. There are no source maps.
+- **Same-origin routing.** All API calls go through `createApiClient` with `baseUrl ""` and `credentials: "same-origin"`; the only other paths are the `/auth/login` link and `/health/ready`, `/health/detail`. No absolute API URL exists in `dist/`. Compared read-only with `origin/feat/operational-readiness`: Caddy sends `/v1/*`, `/auth/*`, `/health/*` to the API with SSE buffering off and everything else to nginx, and nginx returns 404 for `/v1`, `/auth`, `/health`, `/dex` instead of the SPA shell, with `try_files $uri /index.html` for app routes. This matches what the frontend needs. No mismatch found. The frontend never calls `/dex/*` itself (the login link goes through `/auth/login`). The only difference to the frontend's own header is `'unsafe-inline'`, covered above.
+- **Cache isolation.** `src/session/cacheIsolation.test.tsx` proves query keys carry workspace and principal ids, and that the cache holds nothing of the old session after a confirmed workspace switch (including a workspace A response that arrives after the switch), a principal change and session expiry. Existing tests already cover logout, stream closing and pending intent keys. **One real leak was found and fixed:** when the identity re-read (`GET /v1/me`) returned 401, the status became unauthenticated but the query cache of the expired session was kept in memory. `SessionProvider` now calls `sessionScope.reset()` on that path (mutation I4 proves the test fails without it). The data was not rendered, because queries are disabled when unauthenticated.
+- **SHA-256 fingerprinting.** No change to `src/api/idempotency.ts` or `errors.ts`. Its tests pass (part of the 403) and mutation C4 (fail closed without SubtleCrypto) is still caught.
+- **Regression mutations.** `npm run mutation-check` reports 28 of 28 detected (the existing 20 plus S1 to S3 for scroll lock and I1 to I5 for cache isolation). Report: `regression-revert-proof.md`.
+- **Accessibility and responsive.** `e2e/a11y.spec.ts` runs axe (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) for all 13 menus in the empty state (identity and empty lists only, as in `e2e/fixtures.ts`; no data is invented) and the error state (every data endpoint answers 500), plus the two drawers, the approval review drawer, the command palette and the help dialog, in light and dark themes at 1280, 768 and 375 px. 178 tests, zero axe violations of any impact, and no horizontal page overflow. Overflow found and fixed: Run Explorer filter inputs at 768 px (`w-full min-w-0`), Documentation grid column and long unbroken code and path strings at 768 and 375 px, and tab lists on Governance and Settings at 375 px (`flex-wrap`). Populated states with real data were not exercised in the browser because no real backend data was available; those render paths are covered by the vitest page tests only.
+- **Totals.** Vitest 403 passed (396 before), Playwright shell project 218 passed (37 shell, 3 csp, 178 a11y), typecheck, lint, `gen:api` with no drift in `src/api/generated`, build and `check:assets` pass. `origin/chore/ci-strategy` is still at b690bdd, so there was nothing to merge.

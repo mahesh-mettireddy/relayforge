@@ -13,6 +13,10 @@ Scope: the 13 approved menus of the RelayForge console in `frontend/`, plus this
 
 None of these is VERIFIED. Every test in this record runs against synthetic fixtures (Vitest fake backend under `src/testing`, Playwright route interception under `e2e/fixtures.ts`). No run against a real backend, the Compose stack, `ci-browser` or `ci-release` has happened. See [endpoint-dependencies.md](endpoint-dependencies.md).
 
+## Live acceptance preparation (task-frontend-finalization FEAT-002)
+
+Candidate SHA: not published. Live specs are in `frontend/e2e/stack/auth.*.spec.ts` and are not mocked: no `page.route`, no `fixtures.ts`, no recorded replay. Nothing ran against a live stack, so no menu is INTEGRATION_VERIFIED. Runbook, env vars and the behavior to operation id table: [live-acceptance-runbook.md](live-acceptance-runbook.md). Status per menu: [menu-status.md](menu-status.md). Comments to post: [pr28-finalization-comments.md](pr28-finalization-comments.md). Measured: vitest 403 passed, Playwright shell project 218 passed, `npx playwright test --list` with E2E_BASE_URL, E2E_USER and E2E_PASSWORD set enumerates 72 `stack-auth` tests in 7 files plus 4 `stack` (anonymous) tests in 1 file (76 in 8 files together). None ran against a stack.
+
 ## Verification status (FEAT-003 of task-product-experience-2)
 
 Measured in a local sandbox run, Node 22.23.4, branch `feat/product-experience`. Nothing below ran against a real backend.
@@ -208,4 +212,4 @@ Independent Goldfish review status: PENDING_INDEPENDENT_REVIEW. No independent r
 
 ## Final integration status
 
-Base SHA b690bdd, combined candidate SHA NONE yet. Menu statuses are in [menu-status.md](menu-status.md): all 13 menus are IMPLEMENTED and REVIEW_PENDING, none is INTEGRATION_VERIFIED, because no real browser run against a combined backend exists. Latest local run: vitest 394 passed, Playwright 37 passed, 0 failed, 0 skipped. The candidate request is Comment B in [pr28-acceptance-comments.md](pr28-acceptance-comments.md). Elephant-Goldfish review: REVIEW_PENDING (no review artifact). Review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`.
+Base SHA b690bdd, combined candidate SHA NONE yet. Menu statuses are in [menu-status.md](menu-status.md): all 13 menus are IMPLEMENTED and REVIEW_PENDING, none is INTEGRATION_VERIFIED, because no real browser run against a combined backend exists. Test counts are not tracked here (see CI output). The candidate request is Comment B in [pr28-acceptance-comments.md](pr28-acceptance-comments.md). Elephant-Goldfish review: REVIEW_PENDING (no review artifact). Review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`.

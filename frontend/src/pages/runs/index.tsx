@@ -79,7 +79,7 @@ function RunList() {
     },
   });
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-  const field = "min-h-8 rounded-md border border-line bg-surface px-2";
+  const field = "min-h-8 rounded-md border border-line bg-surface px-2 w-full min-w-0";
   return (
     <>
       <PageHeader title="Run Explorer" description="Search and inspect runs. Filters and paging run on the server." />

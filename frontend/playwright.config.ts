@@ -14,7 +14,11 @@ const desktop = { ...devices["Desktop Chrome"] };
 export default defineConfig({
   testDir: "e2e",
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["junit", { outputFile: "test-results/junit.xml" }], ["html"]] : "list",
+  // The live guard fails a stack-auth run in which no test passed, so all-skipped is never green.
+  reporter: [
+    ...(process.env.CI ? ([["junit", { outputFile: "test-results/junit.xml" }], ["html"]] as const) : ([["list"]] as const)),
+    ...(baseURL && hasLogin ? ([["./e2e/support/liveGuard.ts"]] as const) : []),
+  ],
   use: {
     baseURL: baseURL ?? "http://127.0.0.1:4173",
     ignoreHTTPSErrors: Boolean(baseURL),
@@ -26,7 +30,7 @@ export default defineConfig({
         { name: "stack", testMatch: /stack[\\/](?!auth\.).*\.spec\.ts$/, use: desktop },
         ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\..*\.spec\.ts$/, use: desktop }] : []),
       ]
-    : [{ name: "chromium", testMatch: /(shell|csp)\.spec\.ts$/, use: desktop }],
+    : [{ name: "chromium", testMatch: /[\\/]e2e[\\/](shell|csp|a11y)\.spec\.ts$/, use: desktop }],
   webServer: baseURL
     ? undefined
     : {

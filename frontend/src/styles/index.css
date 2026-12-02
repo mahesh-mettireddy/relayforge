@@ -117,3 +117,11 @@ main,
     scroll-behavior: auto !important;
   }
 }
+
+/* Body scroll lock while a modal is open (src/components/useScrollLock.ts). Replaces the inline <style> that
+   react-remove-scroll injected, which a static style-src 'self' policy blocks. */
+body.rf-scroll-locked {
+  overflow: hidden;
+  /* Replaces the width of the scrollbar that overflow: hidden removes (set by useScrollLock). */
+  padding-right: var(--rf-scrollbar-gap, 0px);
+}

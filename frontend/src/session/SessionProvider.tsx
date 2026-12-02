@@ -166,6 +166,8 @@ export function SessionProvider({
         if (stale()) return;
         const display = toApiError(e).display;
         identityKey.current = undefined;
+        // Session expiry found on an identity re-read: nothing cached for the old session may remain.
+        if (display.kind === "unauthenticated") sessionScope.reset();
         const status: SessionStatus =
           display.kind === "unauthenticated" ? "unauthenticated" : display.kind === "unavailable" ? "unavailable" : "error";
         setState({ status, error: display, workspaces: [], workspacesUnavailable: false });
@@ -238,6 +240,25 @@ export function SessionProvider({
   useEffect(() => {
     reportUnauthenticatedRef.current = reportUnauthenticated;
   }, [reportUnauthenticated]);
+
+  // Central 401 handling. Any query or mutation that fails as unauthenticated purges the session, whichever hook or
+  // component issued it and whether or not an observer is still mounted (useApiQuery's effect only covers mounted ones).
+  useEffect(() => {
+    const onError = (error: unknown) => {
+      // Deferred: the purge clears the very cache that is notifying us.
+      if (toApiError(error).display.kind === "unauthenticated") queueMicrotask(() => reportUnauthenticatedRef.current());
+    };
+    const unsubQueries = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "error") onError(event.action.error);
+    });
+    const unsubMutations = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "error") onError(event.action.error);
+    });
+    return () => {
+      unsubQueries();
+      unsubMutations();
+    };
+  }, [queryClient]);
 
   const [signOutState, setSignOutState] = useState<"idle" | "pending" | "failed">("idle");
   const signOut = useCallback(async () => {

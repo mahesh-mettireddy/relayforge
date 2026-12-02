@@ -14,7 +14,10 @@
     "lint": "eslint .",
     "test": "vitest",
     "gen:api": "node scripts/gen-api.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "check:assets": "node scripts/check-assets.mjs",
+    "check:ingress-csp": "node scripts/check-ingress-csp.mjs",
+    "mutation-check": "node scripts/mutation-check.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
