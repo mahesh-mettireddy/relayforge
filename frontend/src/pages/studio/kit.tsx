@@ -336,3 +336,49 @@ export function dropSecrets(value: unknown): unknown {
   };
   return walk(value);
 }
+
+export interface DiffLine {
+  kind: "same" | "added" | "removed";
+  text: string;
+}
+/** Line diff by longest common subsequence. Used for text views only, the server stays authoritative for hashes and compatibility. */
+export function textDiff(before: string, after: string): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      out.push({ kind: "same", text: a[i]! });
+      i++;
+      j++;
+    } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) out.push({ kind: "removed", text: a[i++]! });
+    else out.push({ kind: "added", text: b[j++]! });
+  }
+  while (i < a.length) out.push({ kind: "removed", text: a[i++]! });
+  while (j < b.length) out.push({ kind: "added", text: b[j++]! });
+  return out;
+}
+
+/** Diff lines carry text markers (+, -) so meaning never depends on colour. */
+export function DiffView({ lines, label }: { lines: readonly DiffLine[]; label: string }) {
+  const changed = lines.filter((l) => l.kind !== "same").length;
+  return (
+    <div>
+      <p className="text-sm text-muted">{changed === 0 ? "No differences." : `${changed} changed lines.`}</p>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable (WCAG 2.1.1) */}
+      <pre role="region" aria-label={label} tabIndex={0} className="mono max-h-96 overflow-auto rounded-md border border-line bg-raised p-3 text-xs">
+        {lines.map((l, i) => (
+          <div key={i} data-diff={l.kind}>
+            <span aria-hidden="true">{l.kind === "added" ? "+ " : l.kind === "removed" ? "- " : "  "}</span>
+            <span className="sr-only">{l.kind === "added" ? "added: " : l.kind === "removed" ? "removed: " : "unchanged: "}</span>
+            {l.text}
+          </div>
+        ))}
+      </pre>
+    </div>
+  );
+}

@@ -60,9 +60,8 @@ function VersionTable({ kind, onSelect }: { kind: Kind; onSelect: (r: Rec) => vo
         header: "Name",
         accessorFn: (r) => text(r, "name") ?? text(r, "id"),
         cell: ({ row }) => (
-          <button type="button" className="font-medium underline" onClick={() => onSelect(row.original)}>
+          <button type="button" className="font-medium underline" aria-label={`${text(row.original, "name") ?? text(row.original, "id") ?? "UNKNOWN"} version ${text(row.original, "version_no") ?? "UNKNOWN"}`} onClick={() => onSelect(row.original)}>
             {text(row.original, "name") ?? text(row.original, "id") ?? "UNKNOWN"}
-            <span className="sr-only"> version {text(row.original, "version_no")}</span>
           </button>
         ),
       },
