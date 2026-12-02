@@ -6,7 +6,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 POLICY = json.loads((ROOT / "docs/evidence/release_policy.json").read_text(encoding="utf-8"))
-GATE_WORKFLOWS = ("ci-fast", "ci-integration", "ci-security", "ci-browser", "ci-reliability", "ci-eval", "spk-03-rls", "ci-release")
+GATE_WORKFLOWS = ("ci-fast", "ci-integration", "ci-security", "ci-browser", "ci-reliability", "ci-eval", "spk-03-rls", "ci-release", "ci-t06", "ci-supply-chain")
 
 
 def jobs_of(wf: str) -> list[str]:

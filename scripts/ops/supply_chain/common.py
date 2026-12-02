@@ -17,7 +17,7 @@ PINNED_TOOLS = {
     "syft": "1.18.1",
     "cyclonedx-py": "6.1.1",  # PyPI package cyclonedx-bom
     "pip-audit": "2.7.3",
-    "trivy": "0.58.1",
+    "trivy": "0.70.0",
     "grype": "0.86.1",
     "gitleaks": "8.30.1",  # same pin as .github/workflows/ci-security.yml
 }

@@ -1,4 +1,5 @@
 """Fixtures for the backup and restore tests. Unit tests use FakeRunner, so no PostgreSQL or openssl is needed."""
+import os
 import pathlib
 import secrets
 import sys
@@ -10,6 +11,11 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 
 import ops_common  # noqa: E402
 from ops_common import Result, Runner  # noqa: E402
+
+# The live T06 suite (tests/operations/live) needs the production Postgres init path and runs only in
+# .github/workflows/ci-t06.yml, which sets RF_T06_LIVE=1. Elsewhere it is not collected, so the ci-fast operations
+# gate sees no skipped tests. tests/operations/test_t06_prod_workflow.py checks the wiring.
+collect_ignore = [] if os.environ.get("RF_T06_LIVE") == "1" else ["live"]
 
 KEY_TEXT = "KEYMATERIAL-" + "k" * 40
 # Generated per test session so no literal credential is committed.

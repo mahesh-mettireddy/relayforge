@@ -285,6 +285,13 @@
     "ci-eval/gate": "credential presence probe, outputs only",
     "ci-eval/blocked-no-credentials": "reports BLOCKED, read by release_gate.evaluate",
     "ci-eval/result": "summary of the eval stages",
-    "ci-release/verify": "the gate itself"
+    "ci-release/verify": "the gate itself",
+    "ci-t06/production-roles": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/images": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/python-audit": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/npm-audit": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/secrets": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/licences": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)",
+    "ci-supply-chain/evidence": "evidence job, not release-mandatory until a green CI run on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md)"
   }
 }

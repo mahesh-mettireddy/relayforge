@@ -1,0 +1,91 @@
+"""Prove that a scanner executed, and read its verdict, from the report file it wrote.
+
+Usage: verify_scan_report.py <kind> <report> [--subject NAME] [--min N]
+kinds: trivy (JSON image report), cyclonedx (SBOM), pip-audit (JSON), npm-audit (JSON), gitleaks (JSON array).
+Exit 0: the tool ran and found nothing. 1: it ran and reported findings. 2: no usable report, so the tool did not
+run (missing file, empty file, wrong shape, too few packages). Exit 2 fails the job like exit 1 and says why.
+No severity filter and no ignore list: every vulnerability or leak counts.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+
+def _load(path: str):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise LookupError(f"{path}: no usable report ({exc.__class__.__name__})") from exc
+
+
+def trivy(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    if not isinstance(data, dict) or "SchemaVersion" not in data or "ArtifactName" not in data:
+        raise LookupError("not a trivy image report")
+    if subject and subject not in data["ArtifactName"]:
+        raise LookupError(f"report is for {data['ArtifactName']}, expected {subject}")
+    if "Metadata" not in data or "OS" not in data.get("Metadata", {}):
+        raise LookupError("trivy detected no operating system, so no package scan happened")
+    results = data.get("Results") or []
+    if not any(r.get("Class") == "os-pkgs" or r.get("Type") for r in results):
+        raise LookupError("trivy produced no scan results")
+    vulns = [v for r in results for v in (r.get("Vulnerabilities") or [])]
+    return len(vulns), f"{data['ArtifactName']}: {len(results)} targets, {len(vulns)} vulnerabilities"
+
+
+def cyclonedx(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    if not isinstance(data, dict) or data.get("bomFormat") != "CycloneDX":
+        raise LookupError("not a CycloneDX document")
+    comps = data.get("components") or []
+    if len(comps) < minimum:
+        raise LookupError(f"SBOM has {len(comps)} components, at least {minimum} expected")
+    return 0, f"CycloneDX {data.get('specVersion')}: {len(comps)} components"
+
+
+def pip_audit(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    deps = data.get("dependencies") if isinstance(data, dict) else None
+    if not deps or len(deps) < minimum:
+        raise LookupError(f"pip-audit checked {len(deps or [])} packages, at least {minimum} expected")
+    n = sum(len(d.get("vulns", [])) for d in deps)
+    return n, f"pip-audit: {len(deps)} packages, {n} vulnerabilities"
+
+
+def npm_audit(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    meta = data.get("metadata") if isinstance(data, dict) else None
+    vulns = (meta or {}).get("vulnerabilities")
+    total = ((meta or {}).get("dependencies") or {}).get("total", 0)
+    if vulns is None or total < minimum:
+        raise LookupError(f"npm audit did not report on the dependency tree (dependencies={total}, need {minimum})")
+    n = sum(v for k, v in vulns.items() if k != "total")
+    return n, f"npm audit: {total} dependencies, {n} vulnerabilities"
+
+
+def gitleaks(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    if not isinstance(data, list):
+        raise LookupError("gitleaks report is not a JSON array")
+    return len(data), f"gitleaks: {len(data)} leaks"
+
+
+KINDS = {"trivy": trivy, "cyclonedx": cyclonedx, "pip-audit": pip_audit, "npm-audit": npm_audit, "gitleaks": gitleaks}
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("kind", choices=sorted(KINDS))
+    ap.add_argument("report")
+    ap.add_argument("--subject")
+    ap.add_argument("--min", type=int, default=1)
+    a = ap.parse_args(argv)
+    try:
+        count, line = KINDS[a.kind](_load(a.report), a.subject, a.min)
+    except LookupError as exc:
+        print(f"NOT RUN: {exc}")
+        return 2
+    print(line)
+    return 1 if count else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
