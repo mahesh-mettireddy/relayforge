@@ -1,0 +1,11 @@
+# Build context for the example images. Only what each Dockerfile COPYs is needed.
+tests
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+baseline
+db
+pytest.ini
+requirements-dev.txt
+README.md
