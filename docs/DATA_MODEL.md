@@ -607,7 +607,7 @@ INDEX (state, next_attempt_at, ordinal) WHERE state <> 'DELIVERED'     -- relay 
 INDEX (tenant_id, run_id, ordinal)
 ```
 `START_VALIDATION` and `START_EVAL_RUN` let the API accept connector validation and evaluation runs without calling Temporal or running any adapter (D-A03). `START_RECONCILIATION` starts a reconciliation workflow under a distinct workflow ID (D-A18).
-**DATA-T32 `reconciliations`** (A) (`ret:business`, CONFIDENTIAL, T12). Authorized reconciliation requests for an action (H§10 `POST /v1/actions/{id}/reconcile`). Lifecycle: LLD section 3.3 (STM-Q).
+**DATA-T32 `reconciliations`** (A) (`ret:business`, CONFIDENTIAL, T12). Authorized reconciliation requests for an action (H§10 `POST /v1/actions/{id}/reconcile`). Lifecycle: `PERSISTED`, `DELIVERED`, then `APPLIED` (with a `resolution_basis`) or `REJECTED` (with a reason code), the same two-acknowledgement pattern as `commands` (LLD OBX-I-08). The reconciliation workflow applies it (LLD REC-03, REC-06). LLD has no separate STM-Q table (A2-18).
 ```text
 reconciliations ( [STD], action_id uuid NOT NULL, run_id uuid NOT NULL, request_no integer NOT NULL CHECK (request_no >= 1),
   resolution text NOT NULL CHECK (resolution IN ('VERIFY_NOW','CONFIRM_SUCCESS','CONFIRM_NO_EFFECT','MARK_FAILED')),
