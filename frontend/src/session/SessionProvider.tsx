@@ -166,6 +166,8 @@ export function SessionProvider({
         if (stale()) return;
         const display = toApiError(e).display;
         identityKey.current = undefined;
+        // Session expiry found on an identity re-read: nothing cached for the old session may remain.
+        if (display.kind === "unauthenticated") sessionScope.reset();
         const status: SessionStatus =
           display.kind === "unauthenticated" ? "unauthenticated" : display.kind === "unavailable" ? "unavailable" : "error";
         setState({ status, error: display, workspaces: [], workspacesUnavailable: false });

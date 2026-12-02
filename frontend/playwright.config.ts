@@ -26,7 +26,7 @@ export default defineConfig({
         { name: "stack", testMatch: /stack[\\/](?!auth\.).*\.spec\.ts$/, use: desktop },
         ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\..*\.spec\.ts$/, use: desktop }] : []),
       ]
-    : [{ name: "chromium", testMatch: /(shell|csp)\.spec\.ts$/, use: desktop }],
+    : [{ name: "chromium", testMatch: /(shell|csp|a11y)\.spec\.ts$/, use: desktop }],
   webServer: baseURL
     ? undefined
     : {

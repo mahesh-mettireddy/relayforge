@@ -54,7 +54,7 @@ function Article({ doc }: { doc: DocMeta }) {
   }, [doc.slug]);
   if (state?.slug !== doc.slug) return <LoadingState label="Loading article" />;
   return (
-    <article aria-labelledby="doc-title" className="max-w-3xl space-y-3 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:mt-4 [&_h4]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:my-2 [&_code]:mono">
+    <article aria-labelledby="doc-title" className="max-w-3xl [overflow-wrap:anywhere] space-y-3 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:mt-4 [&_h4]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:my-2 [&_code]:mono">
       <h2 id="doc-title" className="text-xl font-semibold">
         {doc.title}
       </h2>
@@ -92,8 +92,8 @@ export default function DocsPage() {
         description="Static extracts of the approved project documents. Limitations are stated in text. Nothing here is a control."
         breadcrumbs={[{ label: "RelayForge", to: "/" }, { label: "Documentation" }]}
       />
-      <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-        <nav aria-label="Documentation contents">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+        <nav aria-label="Documentation contents" className="min-w-0">
           <label htmlFor="docs-search" className="block text-sm font-medium">
             Search titles and headings
           </label>
