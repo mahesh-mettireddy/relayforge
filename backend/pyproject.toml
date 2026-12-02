@@ -5,8 +5,11 @@ description = "RelayForge backend: governed AI workflows against SQL, file, REST
 requires-python = ">=3.11"
 dependencies = [
   "alembic>=1.13",
+  "fastapi>=0.115",
+  "httpx>=0.27",
   "psycopg[binary]>=3.2",
   "pydantic>=2.8,<3",
+  "pyjwt[crypto]>=2.9",
   "sqlalchemy>=2.0",
 ]
 
