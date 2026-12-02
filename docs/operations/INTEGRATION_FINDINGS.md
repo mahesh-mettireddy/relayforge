@@ -84,21 +84,31 @@ Behavior on `postgres:16.6`, Compose startup, GitHub Actions behavior of the pat
 | Gap | Needed product behavior |
 |---|---|
 | Frontend in the stack | `ci-browser/e2e` requires a `frontend` Compose service (or the API serving the built app) behind caddy on port 8080. Neither exists, so that job fails by design until the frontend owner adds it. |
-| Seeded login principal | Open interface request, see "CI identity provisioning" below. `scripts/ci/check_ci_identity.py` fails closed until it is met. |
+| Seeded login principal | Done: `scripts/ci/provision_ci_identity.py` runs the backend provisioning entry point, see "CI identity provisioning" below. `scripts/ci/check_ci_identity.py` stays the fail-closed verifier. |
 | Approval flow | An approval command through the API and the workflow wait and resume. |
 | Dispatch | Outbox relay starting a workflow on Temporal from an admitted run, observed end to end. |
 | Recovery | Killing the worker or relay mid-run and observing reconciliation. |
 | Example services in the browser stack | `examples/compose.demo.yml` empties `dex_config.yaml` in the examples job, so it is not combined with the login stack. The examples run in `ci-integration/examples`. |
 
-## CI identity provisioning (interface request)
+## CI identity provisioning
 
-Owner: principal engineer (backend). Status: OPEN. Blocks `ci-browser/e2e` and `ci-integration/integration`.
+Status: wired. Blocked `ci-browser/e2e` and `ci-integration/integration` until the backend added the entry point.
 
-Finding. The Dex identity `ci-user@example.test` is created per run by `scripts/ci/make_dex_identity.py`. The API maps a verified token to a workspace only through `principals` (matched on issuer and subject under `identity_transaction`) joined to an ACTIVE row in `memberships`, with permissions from `grants` (`infrastructure/identity/sessions.py`, `api/auth/router.py` `/v1/me`). Neither the backend nor `origin/feat/runtime-composition` or `origin/feat/db-rfb-hardening` exposes a supported way to create a tenant, principal, membership or grant (no CLI, no `__main__`, no admin endpoint). Those tables are under FORCE ROW LEVEL SECURITY and the runtime roles cannot write them outside a tenant context. CI therefore cannot provision the identity without ad hoc privileged SQL, which is not allowed.
+Entry point used: `python -m relayforge.entrypoints.provisioning ensure-member --profile ci --issuer http://localhost:8080/dex --dex-user-id <uuid> --email ci-user@example.test --workspace ci-workspace --role operator`. `scripts/ci/provision_ci_identity.py` runs it with `docker compose run --rm --no-deps` on the `migrate` service (image `relayforge-api`, secret `pg_admin`, network `data`) with `--entrypoint /bin/sh -ec`. The wrapper exports `RELAYFORGE_MIGRATE_DSN` from `/run/secrets/pg_admin` inside the container exactly like the `migrate` service, so the entry point connects as `rf_admin` and no password is in argv, the Compose model or the log. The guards are set per call: `RELAYFORGE_PROVISIONING_PROFILE=ci` (must equal `--profile`), `RELAYFORGE_PROVISIONING_ISSUERS=http://localhost:8080/dex` (exact issuer allowlist) and `RELAYFORGE_ENV=ci` (anything but production). Exit 0 is done, 2 is refused. The call is idempotent and prints only IDs.
 
-Requested interface. One supported entry point, for example `python -m relayforge.provisioning ensure-member`, run through the `api` image on the control network with the migration or admin DSN, that is idempotent and takes: issuer (the Dex issuer `http://localhost:8080/dex`), subject (the Dex `userID`), email, workspace slug, role key. It creates the tenant if absent, the principal, an ACTIVE membership and the grants that role implies, writes an audit row, and prints only IDs. The Dex `userID` is a random UUID per run and is not exposed today. `make_dex_identity.py` can write it to `GITHUB_ENV` as `E2E_SUBJECT` once the interface needs it. The Dex subject claim is the protobuf encoding of the user ID and the connector ID, so the entry point or the request should state which value it expects.
+Subject mapping: `make_dex_identity.py` writes the random Dex `userID` to `GITHUB_ENV` as `E2E_DEX_USER_ID` (not secret). The entry point computes the token `sub` from it with `dex_subject(userID, connector "local")`, the protobuf encoding Dex uses for the password database, so CI never handles the encoded value.
 
-Gate behavior until then. `scripts/ci/check_ci_identity.py` logs in through the gateway and requires `GET /v1/me` to return 200 with a principal, a workspace, roles and permissions. It runs after the stack is up and before Playwright in `ci-browser/e2e`, and before the stack suite in `ci-integration/integration`. Both jobs fail until the entry point exists. When it exists, add `scripts/ci/provision_ci_identity.py` that calls it and run it between stack start and the pre-flight.
+Order in both jobs: stack start, verify, Provision the CI identity (supported entry point), `check_ci_identity.py`, then the tests. The provisioning step has no `if:`, `continue-on-error` or `|| true`. `check_ci_identity.py` is unchanged: it logs in through the gateway and requires `GET /v1/me` to return 200 with a principal, workspace, roles and permissions. A failed provisioning step fails the job before the verifier.
+
+## T06 and recovery_mode_events
+
+`test_forced_rls_on_every_tenant_table` failed on `recovery_mode_events`, which migration 0004 creates with a `tenant_id` column and no RLS by design (`0004_hardening.sql`: `REVOKE ALL ... FROM PUBLIC`, rf_admin owns it; `tests/security/expectations.py` lists it in `TABLES_WITHOUT_RLS`). The test now exempts exactly that table (`RLS_EXEMPT`) and the new `test_recovery_mode_events_is_owner_only` asserts the premise: owner `rf_admin`, no privilege of any kind for `rf_api`, `rf_worker`, `rf_relay`, `rf_grader` (table and column level), PUBLIC absent from the ACL, no column ACLs. `rf_backup` holds SELECT only, through the 0003 default privileges that let a dump read every public table. That differs from "rf_admin only" in the migration comment, which concerns service roles. `alembic_version` and `security_audit_events` are not exempted, they did not fail. With 0004 present all `rf_backup` checks execute (pending list empty). `ci-t06.yml` now requires 19 executed live tests.
+
+## Not SRE-owned, reported to the principal
+
+- Frontend contract drift: the frontend still uses the old membership route and lacks the new error codes (`/v1/memberships` and related codes).
+- `docs/REQUIREMENTS_TRACEABILITY.md` is out of date, regenerate with `scripts/ci/gen_traceability.py`.
+- `ci-supply-chain`: api and worker report 60 and caddy 2 CRITICAL/HIGH findings with no upstream fix. Pending owner decision, the gate is not relaxed.
 
 ## Supply-chain gate decisions (needs owner confirmation)
 
@@ -120,8 +130,3 @@ Source: Trivy reports from run 46883907513. SRE-owned base image fixes are in `d
 | F-IMG-4 | frontend, `frontend/package-lock.json` | none | none | none | none | The frontend runtime image ships only static files. No request. |
 
 Verification still pending: the rebuilt images have not been scanned. Compare the next `ci-supply-chain` reports against this list, in particular the caddy gobinary class.
-
-
-## No provisioning entry point in #35, #36, #37 (FEAT-003)
-
-The heads `7e0e63a` (#35), `6901915` (#36) and `dd44973` (#37) contain only the OIDC modules under `infrastructure/identity` and the entrypoints `api`, `migrate`, `relay`, `retention` and `worker`. None of them provisions tenants, users or a CI identity. `scripts/ci/check_ci_identity.py` therefore stays fail-closed and unchanged, and `ci-browser` and `ci-integration` are not rewired. Rewiring waits for a provisioning entry point from the principal engineer.

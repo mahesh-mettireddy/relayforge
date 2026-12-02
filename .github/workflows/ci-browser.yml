@@ -105,9 +105,10 @@ jobs:
           # Temporal must answer a real gRPC health RPC over the control network, not only accept TCP.
           docker run --rm --network relayforge_control --entrypoint temporal temporalio/admin-tools:1.26.2 \
             operator cluster health --address temporal:7233
+      - name: Provision the CI identity (supported entry point)
+        run: python3 scripts/ci/provision_ci_identity.py
       - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
-        # Fails closed. No provisioning entry point exists yet (docs/operations/INTEGRATION_FINDINGS.md), so this
-        # step fails until the backend owner provides one. It is never skipped and never softened.
+        # Fails closed. Verifies the identity created by the provisioning step above. Never skipped, never softened.
         run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
