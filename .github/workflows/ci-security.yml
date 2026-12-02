@@ -58,7 +58,7 @@ jobs:
         if: needs.detect.outputs.has_backend == 'true'
       - if: needs.detect.outputs.has_backend == 'true'
         working-directory: backend
-        run: uv export --frozen --no-hashes -o ../audit-requirements.txt && uvx pip-audit -r ../audit-requirements.txt --no-deps
+        run: uv export --frozen --no-hashes --extra worker -o ../audit-requirements.txt && uvx pip-audit -r ../audit-requirements.txt --no-deps
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: needs.detect.outputs.has_frontend == 'true' || needs.detect.outputs.has_gateway == 'true'
         with:
@@ -103,7 +103,7 @@ jobs:
         run: |
           export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:5432/postgres"
           uv sync --frozen
-          uv run pytest ../tests/security -rA -q --junitxml=../t06-junit.xml
+          uv run pytest ../tests/security --ignore=../tests/security/privacy -rA -q --junitxml=../t06-junit.xml
       - name: No skipped tests and a minimum test count (a missing database must never read as a pass)
         run: |
           python3 - <<'PY'
@@ -165,7 +165,8 @@ jobs:
         run: |
           export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55432/postgres"
           uv sync --frozen
-          uv run pytest ../tests/security -m "not live_provider" -rs -q --junitxml=../security-junit.xml
+          # T08 privacy canaries need Presidio and the spaCy model: they run (and must not skip) in the privacy-canaries job.
+          uv run pytest ../tests/security --ignore=../tests/security/privacy -m "not live_provider" -rs -q --junitxml=../security-junit.xml
       - name: Collected tests must run (no skips, at least one test)
         run: |
           python3 - <<'PY'
@@ -199,3 +200,61 @@ jobs:
         run: |
           docker rm -f rf-scratch-pg || true
           docker compose down -v --remove-orphans
+
+  # T08 PII canaries (TASK-24). Real Presidio and the pinned spaCy model, no compose stack, no secrets.
+  privacy-canaries:
+    needs: detect
+    if: needs.detect.outputs.has_backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SPACY_MODEL_WHEEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+      T08_REPORT: ${{ github.workspace }}/t08-privacy-report.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install worker extras and the spaCy model (build-time install, tests never download)
+        working-directory: backend
+        run: |
+          uv sync --frozen --extra worker
+          uv pip install "$SPACY_MODEL_WHEEL"
+      - name: T08 privacy canaries
+        working-directory: backend
+        run: uv run --frozen --extra worker pytest ../tests/security/privacy -rA -q --junitxml=../t08-junit.xml
+      - name: Recall report
+        if: always()
+        run: |
+          [ -f t08-privacy-report.json ] && { echo '```json'; cat t08-privacy-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Model removed, startup must fail closed
+        working-directory: backend
+        run: |
+          uv pip uninstall en_core_web_sm
+          if uv run --frozen --extra worker python -c "from relayforge.infrastructure.privacy import PresidioPrivacyFilter as P; P.create()"; then
+            echo "filter started without the model" >&2; exit 1
+          fi
+          uv run --frozen --extra worker python - <<'PY'
+          from relayforge.infrastructure.privacy import ModelAbsentError, PresidioPrivacyFilter
+          try:
+              PresidioPrivacyFilter.create()
+          except ModelAbsentError as e:
+              print("fail closed for the right reason:", e)
+          else:
+              raise SystemExit("no ModelAbsentError")
+          PY
+      - name: Failure annotations (readable without authentication)
+        if: always()
+        run: python scripts/ci/junit_annotations.py t08-junit.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: t08-privacy-evidence
+          path: |
+            t08-junit.xml
+            t08-privacy-report.json
+          retention-days: 7
+          if-no-files-found: ignore
