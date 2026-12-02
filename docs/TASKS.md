@@ -8,7 +8,8 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 ## 1. Rules for parallel work
 
-- Contract freeze comes first. After `TASK-05` the OpenAPI, ports (PORT-01..38) and DATA_MODEL names are frozen. A change needs an ADR and a note in the affected tasks.
+- Contract freeze comes first. After `TASK-05` the OpenAPI, ports (PORT-01..38) and DATA_MODEL names are frozen. A change needs an ADR and a note in the affected tasks. While TASK-04 is pending the freeze is provisional: development branches may build on it, rework risk is accepted by the engineering owner, and nothing built on it is promoted to `main` before TASK-04 is DONE.
+- Minimum authorization in L1: every read path needs identity, tenant scope, default-deny policy (TASK-31) and privacy validation (TASK-24). Authorization is not postponed to L2.
 - Review gate: security-sensitive modules (auth, RLS, policy, approvals, executor, privacy, adapters) are not promoted to `main` until their review is recorded as done (REVIEWS.md) and their security gate test is VERIFIED. If no independent reviewer exists, the review stays `PENDING_INDEPENDENT_REVIEW`. Author-side checks do not replace it.
 - Isolated, non-production spikes (`spikes/`) and independent foundations (CI, config, scaffolding) may proceed before documentation review is complete. They are not imported by production code.
 - One owner per migration and per shared schema. Two tasks never edit the same migration at once.
@@ -19,10 +20,10 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 | Wave | Tasks | Gate to leave the wave |
 |---|---|---|
-| W0 Documentation and CI baseline | TASK-01..06 | `ci-fast` docs job green, SPK-03 green, review records current |
+| W0 Documentation and CI baseline | TASK-01..06, TASK-56 | `ci-fast` docs job green, SPK-03 green, review records current |
 | W1 Spikes and foundations | TASK-07..16 | SPK results recorded. `ci-fast` green for backend, gateway |
-| W2 L1 Shadow (Connect, Validate, Shadow) | TASK-17..30 | T01, T02, T03, T06, T08, T11, T16, T21, T23 green in CI |
-| W3 L2 Governed write (Activate, Execute, Verify) | TASK-31..42 | T09, T10, T12, T13, T14, T15, T17, T22 green. Write capability registered only after the ADR-22 list is VERIFIED |
+| W2 L1 Shadow (Connect, Validate, Shadow) | TASK-17..30, TASK-31, TASK-33, TASK-55 | T01, T02, T03, T06, T08, T11, T16, T21, T23 green in CI |
+| W3 L2 Governed write (Activate, Execute, Verify) | TASK-32, TASK-34..42, TASK-53 | T09, T10, T12, T13, T14, T15, T17, T22 green. Write capability registered only after the ADR-22 list is VERIFIED |
 | W4 L3 Breadth and release | TASK-43..52 | T18..T20, T24..T28 green, `ci-release` green |
 
 ## 3. Tasks
@@ -34,11 +35,12 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | ID | Task | Tier | Depends | Exit test | Status |
 |---|---|---|---|---|---|
 | TASK-01 | CA-3 corrections across LLD, DATA_MODEL, API_CONTRACTS (A2) | L1 | none | `ci-fast` docs job | VERIFIED for checks (docs job green). Independent review PENDING (TASK-04) |
-| TASK-02 | SPK-03 RLS and relay isolation on PostgreSQL 16 (`spikes/spk03-rls`) | L1 | TASK-01 | `spk-03-rls` | VERIFIED: 37 passed, 0 failed, 0 skipped, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893) |
+| TASK-02 | SPK-03 RLS and relay isolation on PostgreSQL 16 (`spikes/spk03-rls`). Spike only | L1 | TASK-01 | `spk-03-rls` | VERIFIED as a spike: 37 passed, 0 failed, 0 skipped, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893). Does not close A2 |
 | TASK-03 | Traceability generator, status overrides, release gate | L1 | none | `ci-fast`, `ci-release` | IN_PROGRESS |
 | TASK-04 | Round A verification review (3 fresh-context reviewers) | L1 | TASK-01 | REVIEWS.md | BLOCKED (no independent reviewer available) |
-| TASK-05 | Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names | L1 | TASK-01, TASK-04 | `ci-fast` | NOT_STARTED |
-| TASK-06 | Bootstrap `main` from the verified baseline via pull request | L1 | TASK-01, TASK-02, TASK-03 | branch protection check | NOT_STARTED |
+| TASK-05 | Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names. Provisional freeze on development branches while TASK-04 is pending (section 1) | L1 | TASK-01 | `ci-fast` | IN_PROGRESS (provisional) |
+| TASK-06 | Bootstrap `main` from the verified baseline via pull request | L1 | TASK-01, TASK-02, TASK-03, TASK-04, TASK-05, TASK-56 | branch protection and `ci-release` | BLOCKED until TASK-04 (independent review) is DONE and TASK-56 closes A2 |
+| TASK-56 | A2 closure: T06 passes on the production migrations and the independent review of DATA_MODEL, LLD relay sections and the grant matrix is recorded | L1 | TASK-18, TASK-04 | `ci-security` (T06) and REVIEWS.md | NOT_STARTED. A2 stays OPEN until this is VERIFIED |
 
 ### W1 Spikes and foundations
 
@@ -62,15 +64,16 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | TASK-17 | Domain model and ports (pure Python) | L1 | TASK-05, TASK-14 | `ci-fast` (T01) | NOT_STARTED |
 | TASK-18 | Migrations, roles, grants, RLS from DATA_MODEL | L1 | TASK-02, TASK-17 | `ci-security` (T06) | NOT_STARTED |
 | TASK-19 | Identity: Dex, JWKS validation, session, CSRF | L1 | TASK-16, TASK-18 | `ci-security` (T22) | NOT_STARTED |
-| TASK-20 | API: admission, idempotency, runs, commands, SSE | L1 | TASK-18, TASK-19 | `ci-integration` (T11, T20) | NOT_STARTED |
+| TASK-20 | API: admission, idempotency, runs, commands, SSE | L1 | TASK-18, TASK-19, TASK-31 | `ci-integration` (T11, T20) | NOT_STARTED |
 | TASK-21 | Outbox relay and reconciliation workflows | L1 | TASK-07, TASK-18 | `ci-reliability` (T15) | NOT_STARTED |
-| TASK-22 | Forge registry, SQL, file, REST, MCP read adapters, SecretResolver | L1 | TASK-10, TASK-18 | `ci-security` (T21) | NOT_STARTED |
+| TASK-22 | Forge registry, SQL, file, REST, MCP read adapters, SecretResolver | L1 | TASK-10, TASK-18, TASK-31, TASK-24 | `ci-security` (T21) | NOT_STARTED |
 | TASK-23 | Connector validation workflow and SHADOW_READY | L1 | TASK-21, TASK-22 | `ci-integration` | NOT_STARTED |
 | TASK-24 | Privacy filter (Presidio) and canary suite | L1 | TASK-09 | `ci-security` (T08) | NOT_STARTED |
-| TASK-25 | Context engine and planner activity | L1 | TASK-17, TASK-24 | `ci-integration` | NOT_STARTED |
+| TASK-25 | Context engine and planner activity | L1 | TASK-17, TASK-24, TASK-31 | `ci-integration` | NOT_STARTED |
 | TASK-26 | Pi gateway proposal path and typed `MODEL_UNAVAILABLE` | L1 | TASK-08, TASK-15 | `ci-integration` (T04, T19) | NOT_STARTED |
-| TASK-27 | `compute.match_records` and the shadow workflow with baseline compare | L1 | TASK-22, TASK-25 | `ci-integration` (T03, T16) | NOT_STARTED |
-| TASK-28 | Evidence engine, evaluation runs and grading | L1 | TASK-27 | `ci-integration` (T23) | NOT_STARTED |
+| TASK-27 | `compute.match_records` and the deterministic shadow comparison against the baseline (no model call) | L1 | TASK-22, TASK-25, TASK-31 | `ci-integration` (T03, T16) | NOT_STARTED |
+| TASK-55 | AI-assisted shadow workflow: Pi explains the verified unmatched set and proposes the next capability. Needs the real Pi integration and a provider key | L1 | TASK-26, TASK-08, TASK-27, TASK-25 | `ci-eval` (live) else BLOCKED | BLOCKED until the key exists |
+| TASK-28 | Evidence engine, evaluation runs and grading | L1 | TASK-27 | `ci-integration` (T23). AI-run evaluation is added by TASK-55 | NOT_STARTED |
 | TASK-29 | Frontend shell, generated client, auth, read views for the 13 menus | L1 | TASK-05, TASK-20 | `ci-fast` frontend, `ci-browser` | NOT_STARTED |
 | TASK-30 | Example environment (synthetic data, ticket service, MCP server, baseline script) | L1 | TASK-16 | `ci-integration` | NOT_STARTED |
 
@@ -78,9 +81,10 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 | ID | Task | Tier | Depends | Exit test | Status |
 |---|---|---|---|---|---|
-| TASK-31 | Policy evaluator (deterministic, default deny) with property tests | L2 | TASK-17 | `ci-fast` (T09) | NOT_STARTED |
+| TASK-31 | Policy evaluator: deterministic, default deny, hard deny wins. Covers read capabilities from L1 (identity, tenant scope, capability, destination, data class). Property tests | L1 | TASK-17 | `ci-fast` (T07, T09) | NOT_STARTED |
 | TASK-32 | Approval store and canonical action hash | L2 | TASK-31, TASK-18 | `ci-security` (T09, T10) | NOT_STARTED |
-| TASK-33 | Run workflow: states, apply_pending_commands, budgets | L2 | TASK-21, TASK-25 | `ci-reliability` (T05, T14) | NOT_STARTED |
+| TASK-33 | Run workflow core: statuses, safe boundaries, `apply_pending_commands`, budgets, pause and cancel, read-only steps | L1 | TASK-21, TASK-25 | `ci-reliability` (T05, T14) | NOT_STARTED |
+| TASK-53 | Run workflow L2 extensions: AWAITING_APPROVAL, dispatch states, NEEDS_RECONCILIATION paths | L2 | TASK-33, TASK-34 | `ci-reliability` (T05, T12, T14) | NOT_STARTED |
 | TASK-34 | Executor: intent, DSP-03 claim, fencing, receipts, audit | L2 | TASK-32, TASK-33 | `ci-reliability` (T12, T13) | NOT_STARTED |
 | TASK-35 | Verifier and reconciliation (lookup, quarantine, attestation rules) | L2 | TASK-34 | `ci-reliability` (T12) | NOT_STARTED |
 | TASK-36 | Write adapter for the ticket service (idempotent) | L2 | TASK-22, TASK-34 | `ci-integration` | NOT_STARTED |
@@ -108,7 +112,7 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 ## 4. Checkpoints
 
-1. After TASK-02: A2 can be closed only if `spk-03-rls` is green on the committed commit and the run is linked in the status overrides. Until then the A2 blocker stays OPEN.
+1. A2 closes only at TASK-56: T06 green on the production migrations (TASK-18) and the independent review recorded in REVIEWS.md. A green spike (TASK-02) is design evidence and never closes A2.
 2. After TASK-05: contract freeze announced in `docs/reviews/STATUS.md`.
 3. After TASK-27: first demonstrable path, Connect then Shadow with no write (L1).
 4. After TASK-41: the write capability may be registered only if T09, T12, T13, T14, T16, T17 and T22 are VERIFIED.

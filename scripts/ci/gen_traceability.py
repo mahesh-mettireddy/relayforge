@@ -9,6 +9,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from trace_rules import derive  # noqa: E402
+
 DOCS = pathlib.Path("docs")
 OUT = DOCS / "REQUIREMENTS_TRACEABILITY.md"
 OVERRIDES = DOCS / "evidence" / "status_overrides.csv"
@@ -50,7 +53,8 @@ def main() -> int:
             tier = next((x for x in c if x in {"L1", "L2", "L3", "P1", "P2"}), "unassigned")
             text = re.sub(r"[`|]", "", c[1] if len(c[1]) > 14 else c[2])[:80]
             status, ev = ov.get(c[0], ("NOT_STARTED", ""))
-            rows.append((c[0], name + ".md", tier, ", ".join(tests) or "none declared", status, ev or "-", text))
+            task, tier, tests_s = derive(c[0], tier, ", ".join(tests) or "none declared")
+            rows.append((c[0], name + ".md", tier, tests_s, status, ev or "-", text, task))
     seen, uniq = set(), []
     for r in rows:
         if r[0] not in seen:
@@ -65,10 +69,10 @@ def main() -> int:
         "",
         "Status counts: " + ", ".join(f"{k} {v}" for k, v in counts.items()) + f". Total {len(uniq)}.",
         "",
-        "| ID | Design source | Tier | Tests | Status | Evidence | Summary |",
-        "|---|---|---|---|---|---|---|",
+        "| ID | Design source | Tier | Tests | Status | Evidence | Summary | Task |",
+        "|---|---|---|---|---|---|---|---|",
     ]
-    lines += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[6 - 1]} | {r[6]} |" for r in uniq]
+    lines += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5]} | {r[6]} | {r[7]} |" for r in uniq]
     text = "\n".join(lines) + "\n"
     if "--check" in sys.argv:
         cur = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
