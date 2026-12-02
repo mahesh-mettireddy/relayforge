@@ -1,6 +1,6 @@
 # PR #28 finalization comments
 
-Drafts only. Nothing was posted. Candidate SHA: not published.
+Drafts only. Nothing was posted. Candidate SHA: not published. Superseded by `pr28-quality-checkpoint-comments.md` (stale: Comment B point 4 and the CI identity blocker, which `origin/feat/operational-readiness` 36652f0 has since addressed).
 
 ## Comment A: PR #28 state, evidence and blockers
 
