@@ -1,0 +1,308 @@
+{
+  "x-relayforge-source": {
+    "file": "docs/API_CONTRACTS.md",
+    "sha256": "494158bc840fdc5925458be5cf1448e3f06bb066679f654e22350819fc05ff6d"
+  },
+  "ports": [
+    {
+      "id": "PORT-01",
+      "name": "RunStore",
+      "methods": [
+        "admit_run",
+        "load_run",
+        "apply_transition",
+        "accept_command",
+        "apply_command",
+        "read_snapshot",
+        "list_events"
+      ]
+    },
+    {
+      "id": "PORT-02",
+      "name": "WorkflowScheduler",
+      "methods": [
+        "start_run",
+        "deliver_signal",
+        "query_status"
+      ]
+    },
+    {
+      "id": "PORT-03",
+      "name": "Planner",
+      "methods": [
+        "next_step"
+      ]
+    },
+    {
+      "id": "PORT-04",
+      "name": "ModelGateway",
+      "methods": [
+        "propose"
+      ]
+    },
+    {
+      "id": "PORT-05",
+      "name": "ContextBuilder",
+      "methods": [
+        "build"
+      ]
+    },
+    {
+      "id": "PORT-06",
+      "name": "PolicyEvaluator",
+      "methods": [
+        "evaluate"
+      ]
+    },
+    {
+      "id": "PORT-07",
+      "name": "PrivacyFilter",
+      "methods": [
+        "filter"
+      ]
+    },
+    {
+      "id": "PORT-08",
+      "name": "ApprovalStore",
+      "methods": [
+        "request",
+        "decide",
+        "expire",
+        "revoke",
+        "consume",
+        "effective_status"
+      ]
+    },
+    {
+      "id": "PORT-09",
+      "name": "CapabilityRegistry",
+      "methods": [
+        "discover",
+        "get",
+        "check_fingerprint"
+      ]
+    },
+    {
+      "id": "PORT-10",
+      "name": "ReadAdapter",
+      "methods": [
+        "validate_input",
+        "read"
+      ]
+    },
+    {
+      "id": "PORT-11",
+      "name": "WriteAdapter",
+      "methods": [
+        "guarantees",
+        "validate",
+        "dispatch"
+      ]
+    },
+    {
+      "id": "PORT-12",
+      "name": "ArtifactStore",
+      "methods": [
+        "put",
+        "get",
+        "stat",
+        "delete"
+      ]
+    },
+    {
+      "id": "PORT-13",
+      "name": "EvidenceEngine",
+      "methods": [
+        "grade",
+        "build_report",
+        "publish_activation",
+        "revoke_activation",
+        "effective_activation"
+      ]
+    },
+    {
+      "id": "PORT-14",
+      "name": "AuditSink",
+      "methods": [
+        "record"
+      ]
+    },
+    {
+      "id": "PORT-15",
+      "name": "TelemetryPort",
+      "methods": [
+        "span",
+        "counter",
+        "record_usage"
+      ]
+    },
+    {
+      "id": "PORT-16",
+      "name": "AdapterDescriptor",
+      "kind": "dataclass",
+      "fields": [
+        "adapter_id",
+        "adapter_version",
+        "capability_id",
+        "capability_key",
+        "capability_version",
+        "input_schema",
+        "output_schema",
+        "effect_class",
+        "side_effect_semantics",
+        "resource_resolver",
+        "data_classification",
+        "credential_requirements",
+        "egress_requirements",
+        "permission_scopes",
+        "idempotency_support",
+        "reconcile_support",
+        "absence_is_authoritative",
+        "external_fencing",
+        "verification_capability_id",
+        "verification_guarantee",
+        "expected_invariant",
+        "credential_class",
+        "freshness",
+        "concurrency_limit",
+        "timeout_ms",
+        "retry_policy",
+        "health_method",
+        "validation_method",
+        "signature"
+      ]
+    },
+    {
+      "id": "PORT-17",
+      "name": "DiscoveryPort",
+      "methods": [
+        "list_descriptors"
+      ]
+    },
+    {
+      "id": "PORT-18",
+      "name": "ValidationPort",
+      "methods": [
+        "validate"
+      ]
+    },
+    {
+      "id": "PORT-19",
+      "name": "HealthPort",
+      "methods": [
+        "probe"
+      ]
+    },
+    {
+      "id": "PORT-20",
+      "name": "ReconcilePort",
+      "methods": [
+        "lookup"
+      ]
+    },
+    {
+      "id": "PORT-26",
+      "name": "UnitOfWork",
+      "methods": [
+        "__aenter__",
+        "__aexit__"
+      ]
+    },
+    {
+      "id": "PORT-27",
+      "name": "DispatchClaimStore",
+      "methods": [
+        "claim"
+      ]
+    },
+    {
+      "id": "PORT-28",
+      "name": "ResourceReservationStore",
+      "methods": [
+        "acquire",
+        "release"
+      ]
+    },
+    {
+      "id": "PORT-29",
+      "name": "BudgetLedger",
+      "methods": [
+        "reserve",
+        "settle"
+      ]
+    },
+    {
+      "id": "PORT-30",
+      "name": "OutboxRelayStore",
+      "methods": [
+        "claim_batch",
+        "acknowledge"
+      ]
+    },
+    {
+      "id": "PORT-31",
+      "name": "IdempotencyStore",
+      "methods": [
+        "begin"
+      ]
+    },
+    {
+      "id": "PORT-32",
+      "name": "EntityStore",
+      "methods": [
+        "update"
+      ]
+    },
+    {
+      "id": "PORT-33",
+      "name": "CommandInbox",
+      "methods": [
+        "accept",
+        "apply_pending"
+      ]
+    },
+    {
+      "id": "PORT-34",
+      "name": "Verifier",
+      "methods": [
+        "verify"
+      ]
+    },
+    {
+      "id": "PORT-35",
+      "name": "SecretResolver",
+      "methods": [
+        "resolve"
+      ]
+    },
+    {
+      "id": "PORT-36",
+      "name": "RunAdmission",
+      "methods": [
+        "admit_run"
+      ]
+    },
+    {
+      "id": "PORT-37",
+      "name": "RunTransitions",
+      "methods": [
+        "apply_transition"
+      ]
+    },
+    {
+      "id": "PORT-38",
+      "name": "RunProjectionReader",
+      "methods": [
+        "read_snapshot",
+        "list_events"
+      ]
+    }
+  ],
+  "requirement_ids": [
+    "PORT-21",
+    "PORT-22",
+    "PORT-23",
+    "PORT-24",
+    "PORT-25"
+  ]
+}

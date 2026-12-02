@@ -1,0 +1,926 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RelayForge internal reasoning gateway",
+    "version": "1.0.0-provisional",
+    "description": "Trusted worker to gateway only. Not routable from browsers or public networks. Generated from docs/API_CONTRACTS.md section 7 and 8."
+  },
+  "security": [
+    {
+      "serviceAuth": []
+    }
+  ],
+  "paths": {
+    "/internal/v1/proposals": {
+      "post": {
+        "operationId": "api_g_02",
+        "summary": "POST /internal/v1/proposals",
+        "tags": [
+          "gateway"
+        ],
+        "x-relayforge-id": "API-G-02",
+        "x-permission": "proposals:generate",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal or typed failure, always with usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "SERVICE_AUTH_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OVERLOADED or SERVICE_UNAVAILABLE, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "scoped short-lived signed service token (audience gateway). mTLS is the alternative, chosen at deployment (SECURITY.md)."
+      }
+    },
+    "schemas": {
+      "Count": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "state"
+        ],
+        "properties": {
+          "value": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ESTIMATED",
+              "ACTUAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "description": "value is null if and only if state is UNKNOWN"
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "request_id",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "AUTH_REQUIRED",
+              "AUTH_INVALID",
+              "AUTH_EXPIRED",
+              "SESSION_REVOKED",
+              "CSRF_FAILED",
+              "ORIGIN_NOT_ALLOWED",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "SELF_APPROVAL_FORBIDDEN",
+              "WORKSPACE_NOT_PERMITTED",
+              "SERVICE_AUTH_FAILED",
+              "VALIDATION_FAILED",
+              "BAD_REQUEST",
+              "UNSUPPORTED_MEDIA_TYPE",
+              "PAYLOAD_TOO_LARGE",
+              "IDEMPOTENCY_KEY_REQUIRED",
+              "CURSOR_INVALID",
+              "IDEMPOTENCY_KEY_REUSED",
+              "IDEMPOTENCY_IN_PROGRESS",
+              "REVISION_CONFLICT",
+              "PRECONDITION_FAILED",
+              "PRECONDITION_REQUIRED",
+              "STATE_CONFLICT",
+              "RUN_TERMINAL",
+              "RESOURCE_CONFLICT",
+              "DUPLICATE_NAME",
+              "BUDGET_EXHAUSTED",
+              "BUDGET_CEILING_EXCEEDED",
+              "QUOTA_EXCEEDED",
+              "POLICY_DENIED",
+              "PRIVACY_BLOCKED",
+              "CAPABILITY_NOT_ALLOWED",
+              "MODE_FORBIDS_WRITE",
+              "APPROVAL_STALE",
+              "APPROVAL_EXPIRED",
+              "APPROVAL_NOT_PENDING",
+              "APPROVAL_HASH_MISMATCH",
+              "ACTIVATION_STALE",
+              "ACTIVATION_REQUIRED",
+              "ACTIVATION_EXPIRED",
+              "EVIDENCE_INCOMPLETE",
+              "MODEL_UNSUPPORTED",
+              "MODEL_UNAVAILABLE",
+              "MODEL_OUTPUT_INVALID",
+              "MODEL_TIMEOUT",
+              "CONTEXT_BUDGET_EXCEEDED",
+              "CONNECTOR_UNAVAILABLE",
+              "CONNECTOR_NOT_VALIDATED",
+              "CAPABILITY_VERSION_MISMATCH",
+              "OUTCOME_UNKNOWN",
+              "RECONCILIATION_NOT_ALLOWED",
+              "RATE_LIMITED",
+              "OVERLOADED",
+              "SERVICE_UNAVAILABLE",
+              "SELF_ATTESTATION_FORBIDDEN",
+              "AUDIT_UNAVAILABLE",
+              "STREAM_CURSOR_EXPIRED",
+              "STREAM_CURSOR_AHEAD",
+              "STREAM_LIMIT_EXCEEDED",
+              "INTERNAL_ERROR",
+              "NOT_IMPLEMENTED"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "field_errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorFieldError"
+            }
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      },
+      "ErrorFieldError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Link": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string"
+          }
+        }
+      },
+      "Proposal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "kind",
+              "proposal_id",
+              "run_id",
+              "plan_revision",
+              "step_id",
+              "capability_id",
+              "capability_version",
+              "arguments",
+              "expected_resource_revision",
+              "desired_outcome",
+              "justification",
+              "evidence_refs"
+            ],
+            "properties": {
+              "schema_version": {
+                "const": 1
+              },
+              "kind": {
+                "const": "propose_action"
+              },
+              "proposal_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "run_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "plan_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "step_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "capability_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "capability_version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "arguments": {
+                "type": "object",
+                "maxProperties": 50
+              },
+              "expected_resource_revision": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "desired_outcome": {
+                "$ref": "#/components/schemas/Proposal_short_text"
+              },
+              "justification": {
+                "$ref": "#/components/schemas/Proposal_short_text"
+              },
+              "evidence_refs": {
+                "$ref": "#/components/schemas/Proposal_evidence_refs"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "kind",
+              "proposal_id",
+              "run_id",
+              "plan_revision",
+              "step_id",
+              "question",
+              "options",
+              "justification"
+            ],
+            "properties": {
+              "schema_version": {
+                "const": 1
+              },
+              "kind": {
+                "const": "clarify"
+              },
+              "proposal_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "run_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "plan_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "step_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "question": {
+                "$ref": "#/components/schemas/Proposal_short_text"
+              },
+              "options": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "justification": {
+                "$ref": "#/components/schemas/Proposal_short_text"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "kind",
+              "proposal_id",
+              "run_id",
+              "plan_revision",
+              "step_id",
+              "summary",
+              "claimed_outcomes",
+              "evidence_refs"
+            ],
+            "properties": {
+              "schema_version": {
+                "const": 1
+              },
+              "kind": {
+                "const": "finish"
+              },
+              "proposal_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "run_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "plan_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "step_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "claimed_outcomes": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "assertion_id"
+                  ],
+                  "properties": {
+                    "assertion_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  }
+                }
+              },
+              "evidence_refs": {
+                "$ref": "#/components/schemas/Proposal_evidence_refs"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "kind",
+              "proposal_id",
+              "run_id",
+              "plan_revision",
+              "step_id",
+              "reason",
+              "requested_changes"
+            ],
+            "properties": {
+              "schema_version": {
+                "const": 1
+              },
+              "kind": {
+                "const": "replan"
+              },
+              "proposal_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "run_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "plan_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "step_id": {
+                "$ref": "#/components/schemas/Proposal_uuid"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/Proposal_short_text"
+              },
+              "requested_changes": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "x-relayforge-jsonschema-id": "relayforge.proposal.v1"
+      },
+      "ProposalRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "correlation",
+          "schema_id",
+          "schema_version",
+          "model_profile",
+          "context",
+          "budget"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "correlation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_id",
+              "step_id",
+              "plan_revision",
+              "trace_id"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "step_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "plan_revision": {
+                "type": "integer"
+              },
+              "trace_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          "schema_id": {
+            "const": "relayforge.proposal"
+          },
+          "schema_version": {
+            "const": 1
+          },
+          "model_profile": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "profile_id",
+              "fingerprint"
+            ],
+            "properties": {
+              "profile_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fingerprint": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "envelope_id",
+              "envelope_hash",
+              "dependency_vector_hash",
+              "destination_class",
+              "allowed_capabilities",
+              "sections"
+            ],
+            "properties": {
+              "envelope_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "envelope_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "dependency_vector_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "destination_class": {
+                "type": "string",
+                "enum": [
+                  "PUBLIC",
+                  "INTERNAL",
+                  "CONFIDENTIAL",
+                  "RESTRICTED"
+                ]
+              },
+              "allowed_capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "capability_id",
+                    "capability_version",
+                    "name",
+                    "input_schema"
+                  ],
+                  "properties": {
+                    "capability_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "capability_version": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "input_schema": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "untrusted",
+                    "text"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "TRUSTED_INSTRUCTIONS",
+                        "TASK_STATE",
+                        "TOOL_SCHEMAS",
+                        "EVIDENCE",
+                        "HISTORY"
+                      ]
+                    },
+                    "untrusted": {
+                      "type": "boolean"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "budget": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "max_input_tokens",
+              "max_output_tokens",
+              "deadline_ms"
+            ],
+            "properties": {
+              "max_input_tokens": {
+                "type": "integer"
+              },
+              "max_output_tokens": {
+                "type": "integer"
+              },
+              "deadline_ms": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "ProposalResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "status",
+          "proposal",
+          "failure",
+          "usage",
+          "provider"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "FAILED"
+            ]
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "retryable",
+                  "safe_message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "MODEL_UNSUPPORTED",
+                      "MODEL_OUTPUT_INVALID",
+                      "CONTEXT_BUDGET_EXCEEDED",
+                      "MODEL_TIMEOUT",
+                      "MODEL_UNAVAILABLE",
+                      "MODEL_RATE_LIMITED",
+                      "PROVIDER_ERROR"
+                    ]
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  },
+                  "safe_message": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "provider": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model_id_reported"
+            ],
+            "properties": {
+              "model_id_reported": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "description": "proposal is present iff status is OK. failure is present iff status is FAILED."
+      },
+      "Proposal_common": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "kind",
+          "proposal_id",
+          "run_id",
+          "plan_revision",
+          "step_id"
+        ],
+        "properties": {
+          "schema_version": {
+            "const": 1
+          },
+          "proposal_id": {
+            "$ref": "#/components/schemas/Proposal_uuid"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/Proposal_uuid"
+          },
+          "plan_revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "step_id": {
+            "$ref": "#/components/schemas/Proposal_uuid"
+          }
+        }
+      },
+      "Proposal_evidence_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id"
+        ],
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/components/schemas/Proposal_uuid"
+          },
+          "locator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
+      "Proposal_evidence_refs": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "$ref": "#/components/schemas/Proposal_evidence_ref"
+        }
+      },
+      "Proposal_short_text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "Proposal_uuid": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "Usage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "cost",
+          "latency_ms"
+        ],
+        "properties": {
+          "input_tokens": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "output_tokens": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "cached_tokens": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "reasoning_tokens": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "cost": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "amount",
+              "currency",
+              "state"
+            ],
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "currency": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ESTIMATED",
+                  "ACTUAL",
+                  "UNKNOWN"
+                ]
+              }
+            }
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "x-relayforge-source": {
+    "file": "docs/API_CONTRACTS.md",
+    "sha256": "494158bc840fdc5925458be5cf1448e3f06bb066679f654e22350819fc05ff6d"
+  }
+}
