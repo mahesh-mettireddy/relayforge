@@ -267,8 +267,8 @@ class TicketAdapter:
         status, body = await asyncio.to_thread(self._http, "GET", "/tickets?" + q, self._read)
         if status != 200:
             return VerificationResult(VerificationOutcome.UNKNOWN)
-        if not body["items"]:
-            return VerificationResult(VerificationOutcome.VERIFIED_NO_EFFECT, {"items": 0})
+        if not body["items"]:  # the write was reported done: a missing ticket is a discrepancy
+            return VerificationResult(VerificationOutcome.DISCREPANCY, {"items": 0})
         item = body["items"][0]
         wanted = request.expected_invariant["arguments"]
         if all(item.get(k) == v for k, v in wanted.items()):
