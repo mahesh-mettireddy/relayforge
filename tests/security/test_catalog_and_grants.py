@@ -5,7 +5,14 @@ Expectations come from tests/security/expectations.py (written from DATA_MODEL.m
 """
 import pytest
 from dbutil import q
-from expectations import SERVICE_ROLES, TABLE_TIERS, TABLES_WITHOUT_RLS, TENANT_TABLES, expected_grants
+from expectations import (
+    SCOPE_ID_TABLES,
+    SERVICE_ROLES,
+    TABLE_TIERS,
+    TABLES_WITHOUT_RLS,
+    TENANT_TABLES,
+    expected_grants,
+)
 
 
 def _admin(env, query, params=None):
@@ -50,7 +57,7 @@ def test_every_table_is_in_the_tier_catalog_and_nothing_else(env):
     rows = _admin(env, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     actual = {r[0] for r in rows}
     assert actual - {"alembic_version"} == set(TABLE_TIERS)
-    assert len(TABLE_TIERS) == 60  # DATA-T01..T60
+    assert len(TABLE_TIERS) == 63  # DATA-T01..T60, budget_reservations (T61), recovery_mode and its events (revision 0004)
     assert all(t in {"L1", "L2", "L3", "P1", "P2"} for t in TABLE_TIERS.values())
 
 
@@ -76,7 +83,7 @@ def test_tenant_id_column_exists_exactly_on_the_rls_tables(env):
     rows = _admin(env, "SELECT c.table_name FROM information_schema.columns c JOIN pg_tables t "
                        "ON t.schemaname = c.table_schema AND t.tablename = c.table_name "
                        "WHERE c.table_schema = 'public' AND c.column_name = 'tenant_id'")
-    assert {r[0] for r in rows} == set(TENANT_TABLES) - {"tenants"}
+    assert {r[0] for r in rows} == (set(TENANT_TABLES) - {"tenants"}) | SCOPE_ID_TABLES
 
 
 def test_rf_current_tenant_helper_is_stable_sql_and_fails_closed(env):
@@ -243,7 +250,7 @@ def test_retention_jobs_and_security_audit_events_are_not_readable_by_service_ro
 
 def test_service_roles_can_read_the_schema_version_but_not_change_it(env):
     for role in SERVICE_ROLES:
-        assert q(env.dsn[role], "SELECT version_num FROM alembic_version")[0][0] == "0003_rls_roles_grants"
+        assert q(env.dsn[role], "SELECT version_num FROM alembic_version")[0][0] == "0004_hardening"
         assert _admin(env, "SELECT has_table_privilege(%s, 'alembic_version', 'UPDATE')", (role,))[0][0] is False
 
 

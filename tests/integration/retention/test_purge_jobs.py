@@ -314,8 +314,9 @@ def test_erasure_needs_deleting_tenant_and_a_ready_export_and_keeps_held_data(en
     admin_exec(env.dsn["rf_admin"], "UPDATE audit_exports SET state = 'READY' WHERE tenant_id = %s AND id = %s",
                (fresh.tenant, export_id))
     out = runner.run(fresh.tenant, job.job_id)
-    # the two artifacts of the seed are erased as well
-    assert (out.state, out.rows_affected, out.skipped_legal_hold) == ("VERIFIED", 3, 1)
+    # the two artifacts of the seed are erased as well; erasure never reports VERIFIED (B-11)
+    assert (out.state, out.skipped_legal_hold) == ("PARTIAL", 1)
+    assert out.scope is not None and "audit_events" in out.scope["retained"] and "temporal_history" in out.scope["external_not_covered"]
     states = dict(admin_exec(env.dsn["rf_admin"], "SELECT id, state FROM artifacts WHERE tenant_id = %s", (fresh.tenant,)))
     assert states[plain] == "DELETED" and states[held] == "ACTIVE" and states[export_artifact] == "ACTIVE"
     assert audit_types(env, fresh, job.job_id).count("retention.job.failed") == 2
