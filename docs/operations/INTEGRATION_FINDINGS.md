@@ -105,5 +105,19 @@ Gate behavior until then. `scripts/ci/check_ci_identity.py` logs in through the 
 | ID | Finding | Decision and follow-up |
 |---|---|---|
 | F-SC-1 | SEC-69 says findings "above the agreed threshold" fail the build, and TEST_STRATEGY asks for "no unreviewed critical vulnerability". No document, `release_policy.json` or `ci-security` setting defines the Trivy threshold (`ci-security` uses `npm audit --audit-level=high`). | `ci-supply-chain` fails on CRITICAL and HIGH image findings, fixed or unfixed, no ignore file, no per-CVE ignores. The full all-severity report is still uploaded. The owner must confirm the threshold. |
-| F-SC-2 | Run 46883024529: frontend 104, caddy 210 and gateway 231 Trivy findings at all severities. The CRITICAL/HIGH counts are not known until the next run. | Base image pins (nginx, caddy, node) were not bumped: newer patched digests cannot be verified offline. Re-pin in the existing style once the digests are verified, if the next run still reports CRITICAL or HIGH. |
+| F-SC-2 | Run 46883024529: frontend 104, caddy 210 and gateway 231 Trivy findings at all severities. The CRITICAL/HIGH counts are not known until the next run. | Superseded by FEAT-001 of task-final-sre-wave5: bases are re-pinned by digest, see `IMAGE_VULNERABILITY_REMEDIATION.md`. |
 | F-SC-3 | `types-protobuf` is a declared runtime dependency of `temporalio` 1.9.0 (stubs only) and reached the images despite `--no-dev`. | `deploy/docker/backend.Dockerfile` uninstalls it from the venv in the api and worker builds. The content check still rejects any `types_*` distribution. |
+
+## Image vulnerability upgrade requests (other owners)
+
+Source: Trivy reports from run 46883907513. SRE-owned base image fixes are in `docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md`. These items need a lockfile change by the owner. SRE did not edit any lockfile.
+
+| ID | Owner and file | Package | Installed | Fixed in | Finding ids | Request |
+|---|---|---|---|---|---|---|
+| F-IMG-1 | backend, `backend/uv.lock` | `temporalio` (wheel bundling `temporalio/bridge/Cargo.lock`, seen in api and worker) | 1.9.0 | A release whose bridge uses pyo3 >= 0.29.0, quinn-proto >= 0.11.15, rustls-webpki >= 0.103.13, zip >= 9.0.5 | pyo3 0.20.3: GHSA-36hh-v3qg-5jq4. quinn-proto 0.11.9: CVE-2026-31812, GHSA-4w2j-m93h-cj5j. rustls-webpki 0.102.8: GHSA-82j2-j2ch-gfr8. zip 2.2.2: CVE-2025-29787, CVE-2026-115905, CVE-2026-115909. | Upgrade `temporalio` to the newest release, re-lock with `uv lock`, run the backend and workflow tests, and confirm the Cargo.lock in the wheel no longer lists those versions. If no release fixes all seven, record the residual in the remediation doc. |
+| F-IMG-2 | SRE and backend | Debian base | see remediation doc | not fixed by Debian | 96 findings, 9 source packages | No lockfile action. Rebase on the next Debian 12 point release or evaluate Debian 13 (trixie) slim with the backend tests. |
+| F-IMG-3 | gateway, `reasoning-worker/package-lock.json` | none | none | none | none | The scan found no CRITICAL or HIGH finding in the application `node_modules`. All 68 node-pkg findings were in npm bundled with the base image, now removed from the runtime stage. No request. |
+| F-IMG-4 | frontend, `frontend/package-lock.json` | none | none | none | none | The frontend runtime image ships only static files. No request. |
+
+Verification still pending: the rebuilt images have not been scanned. Compare the next `ci-supply-chain` reports against this list, in particular the caddy gobinary class.
+

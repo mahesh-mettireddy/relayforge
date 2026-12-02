@@ -1,0 +1,47 @@
+"""Every image in deploy/docker/*.Dockerfile is pinned by digest, and the Trivy gate has no ignore mechanism."""
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DOCKERFILES = sorted((ROOT / "deploy/docker").glob("*.Dockerfile"))
+PINNED = re.compile(r"^\S+:\S+@sha256:[0-9a-f]{64}$")
+
+
+def external_images(text: str) -> list[str]:
+    stages = set(re.findall(r"(?mi)^FROM \S+ AS (\S+)", text))
+    refs = re.findall(r"(?m)^FROM (\S+)", text) + re.findall(r"(?m)^COPY --from=(\S+)", text)
+    return [r for r in refs if r not in stages]
+
+
+class ImagePins(unittest.TestCase):
+    def test_dockerfiles_found(self):
+        self.assertEqual({p.name for p in DOCKERFILES},
+                         {"backend.Dockerfile", "caddy.Dockerfile", "frontend.Dockerfile", "gateway.Dockerfile"})
+
+    def test_every_from_and_copy_from_is_tag_at_digest(self):
+        for path in DOCKERFILES:
+            refs = external_images(path.read_text())
+            self.assertTrue(refs, path.name)
+            for ref in refs:
+                with self.subTest(file=path.name, ref=ref):
+                    self.assertRegex(ref, PINNED)
+
+    def test_no_eosl_bases(self):
+        text = "".join(p.read_text() for p in DOCKERFILES)
+        for old in ("alpine3.20", "alpine3.22", "1.27.3-alpine", "caddy:2.9.1", "22.19.0"):
+            self.assertNotIn(old, text)
+
+    def test_gateway_runtime_has_no_npm(self):
+        runtime = (ROOT / "deploy/docker/gateway.Dockerfile").read_text().split("\nFROM ")[-1]
+        self.assertIn("rm -rf /usr/local/lib/node_modules/npm", runtime)
+        self.assertIn("/usr/local/bin/npx", runtime)
+
+    def test_no_trivy_ignore_files(self):
+        ignored = [p for p in ROOT.rglob("*") if p.name in (".trivyignore", ".trivyignore.yaml", "trivy.yaml")
+                   and not any(part in (".venv", "node_modules", ".git") for part in p.parts)]
+        self.assertEqual(ignored, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
