@@ -1,10 +1,11 @@
 """Client for the Pi gateway (PORT-04, SEC-91). Worker side only.
 
 One POST to `/internal/v1/proposals` with a 60 second service token. The result is a typed ModelResult.
-A failure is returned as a failure with unknown usage. Nothing is fabricated. A response that is not a well
-formed typed failure becomes `GATEWAY_PROTOCOL_ERROR`, and a transport error becomes `GATEWAY_UNREACHABLE`.
-Parsing a real proposal is TASK-26, so a response that claims a proposal is a protocol error here rather than
-a guess. Usage is `actual` only when the gateway reports a number for it.
+A failure is returned as a failure. Nothing is fabricated. A response that is neither a well formed typed
+failure nor a proposal that passes strict parsing (`domain.proposal.parse_proposal`, bound to the run, step,
+plan revision and allowed capabilities of the request) becomes `GATEWAY_PROTOCOL_ERROR`, and a transport error
+becomes `GATEWAY_UNREACHABLE`. Usage is `actual` only when the gateway reports a number for it, also when the
+response is rejected: the provider was billed either way.
 """
 
 from __future__ import annotations
@@ -17,9 +18,11 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from relayforge.application.ports.types import ModelFailure, ModelRequest, ModelResult
 from relayforge.domain.ids import TenantContext
+from relayforge.domain.proposal import parse_proposal
 from relayforge.domain.values import Usage, UsageState
 from relayforge.infrastructure.service_tokens import issue_service_token
 
@@ -44,8 +47,20 @@ def unknown_usage() -> Usage:
     return Usage(None, u, None, u, None, None, u)
 
 
-def _failure(code: str, retryable: bool) -> ModelResult:
-    return ModelResult(usage=unknown_usage(), failure=ModelFailure(code, retryable))
+def _failure(code: str, retryable: bool, usage: Usage | None = None) -> ModelResult:
+    return ModelResult(usage=usage or unknown_usage(), failure=ModelFailure(code, retryable))
+
+
+def _expected(envelope: Any) -> tuple[UUID, UUID, int, dict[UUID, int]]:
+    """Run, step, plan revision and allowed capabilities taken from the request this client itself sent."""
+    cor, ctx = envelope["correlation"], envelope["context"]
+    allowed: dict[UUID, int] = {}
+    for c in ctx["allowed_capabilities"]:
+        try:
+            allowed[UUID(c["capability_id"])] = int(c["capability_version"])
+        except ValueError:  # a capability id that is not a UUID can never be proposed
+            continue
+    return UUID(cor["run_id"]), UUID(cor["step_id"]), int(cor["plan_revision"]), allowed
 
 
 def _usage(doc: Any) -> Usage:
@@ -90,9 +105,9 @@ class PiGatewayClient:
             self._secret, subject=self._subject, issuer=self._issuer, jti=uuid.uuid4().hex,
             issued_at=int(self._clock()),
         )  # fmt: skip
-        return await asyncio.to_thread(self._post, body, token)
+        return await asyncio.to_thread(self._post, body, token, request.envelope)
 
-    def _post(self, body: bytes, token: str) -> ModelResult:
+    def _post(self, body: bytes, token: str, envelope: Any) -> ModelResult:
         cls = http.client.HTTPSConnection if self._scheme == "https" else http.client.HTTPConnection
         conn = cls(self._host, self._port, timeout=self._timeout)
         try:
@@ -113,14 +128,34 @@ class PiGatewayClient:
             return _failure(*_HTTP_FAILURES[status])
         if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
             return _failure("GATEWAY_PROTOCOL_ERROR", status >= 500)
+        usage = unknown_usage()
         try:
             doc = json.loads(raw)
+            if not isinstance(doc, dict):
+                return _failure("GATEWAY_PROTOCOL_ERROR", False)
+            usage = _usage(doc.get("usage"))
+            if doc["status"] == "OK":
+                if doc.get("failure") is not None or doc.get("proposal") is None:
+                    return _failure("GATEWAY_PROTOCOL_ERROR", False, usage)
+                run_id, step_id, rev, allowed = _expected(envelope)
+                proposal = parse_proposal(
+                    doc["proposal"],
+                    run_id=run_id,
+                    step_id=step_id,
+                    plan_revision=rev,
+                    allowed_capabilities=allowed,
+                )
+                return ModelResult(usage=usage, proposal=proposal)
             failure = doc["failure"]
             if doc["status"] != "FAILED" or doc.get("proposal") is not None or not isinstance(failure, dict):
-                return _failure("GATEWAY_PROTOCOL_ERROR", False)
+                return _failure("GATEWAY_PROTOCOL_ERROR", False, usage)
             code, retryable = failure["code"], failure["retryable"]
             if code not in _FAILURE_CODES or not isinstance(retryable, bool):
-                return _failure("GATEWAY_PROTOCOL_ERROR", False)
-            return ModelResult(usage=_usage(doc.get("usage")), failure=ModelFailure(code, retryable))
-        except (ValueError, KeyError, TypeError):
-            return _failure("GATEWAY_PROTOCOL_ERROR", False)
+                return _failure("GATEWAY_PROTOCOL_ERROR", False, usage)
+            return ModelResult(usage=usage, failure=ModelFailure(code, retryable))
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+        ):  # includes ProposalInvalid. The usage reported so far is kept
+            return _failure("GATEWAY_PROTOCOL_ERROR", False, usage)

@@ -28,6 +28,7 @@ from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.registry import build_registry
 
@@ -38,8 +39,9 @@ def registry(gate: GateResult | None = None):  # type: ignore[no-untyped-def]
     return build_registry(
         reconcile=ReconcileActivities("dsn", None, ReconcileConfig("q")),  # type: ignore[arg-type]
         run=RunActivities("dsn"),
-        planner=PlannerActivities(object(), object(), object()),  # type: ignore[arg-type]
+        planner=PlannerActivities(object(), object(), object(), budget=object()),  # type: ignore[arg-type]
         shadow=ShadowActivities(object(), object(), object()),  # type: ignore[arg-type]
+        shadow_explain=ShadowExplainActivities("dsn", object(), object()),  # type: ignore[arg-type]
         validation=ValidationActivities("dsn", object()),  # type: ignore[arg-type]
         eval_run=EvalActivities(object(), object(), object()),  # type: ignore[arg-type]
         activation=ActivationSweepActivities(object(), list),

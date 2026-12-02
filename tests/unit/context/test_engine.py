@@ -227,13 +227,27 @@ def test_retrieval_decisions_and_sanitization_counters_are_recorded_as_notes():
 
 def test_capabilities_are_listed_in_the_gateway_shape_and_trusted():
     c = CapabilitySource(uuid4(), "orders.read", 1, {"input_schema": {"type": "object"}}, b"\x01" * 32)
-    built = build(sources([fact("A")], capabilities=[c]))
+    deps = [DependencyRef("POLICY", str(uuid4()), 5, 2), DependencyRef("CAPABILITY", str(c.capability_id), 1, 2)]
+    built = build(sources([fact("A")], capabilities=[c], dependencies=deps))
     assert built.allowed_capabilities[0] == {
         "capability_id": str(c.capability_id), "capability_version": 1, "name": "orders.read",
         "input_schema": {"type": "object"},
     }  # fmt: skip
     assert built.selected_capability_ids == (str(c.capability_id),)
     assert "orders.read" in section(built, "TOOL_SCHEMAS").text
+
+
+def test_a_capability_without_a_dependency_version_fails_closed():
+    """Dependency vector completeness: an unversioned capability could be revoked without making the envelope
+    stale, so the build stops before any envelope or gateway call exists."""
+    c = CapabilitySource(uuid4(), "orders.read", 1, {"input_schema": {"type": "object"}}, b"\x01" * 32)
+    with pytest.raises(MandatoryContextMissing) as e:
+        build(sources([fact("A")], capabilities=[c]))
+    assert e.value.missing == (f"dependency:CAPABILITY:{c.capability_id}",)
+    deps = [DependencyRef("CAPABILITY", str(c.capability_id), 1, 1)]
+    assert build(sources([fact("A")], capabilities=[c], dependencies=deps)).dependency_vector["entries"][0] == {
+        "dep_type": "CAPABILITY", "dep_id": str(c.capability_id), "revision_no": 1,
+    }  # fmt: skip
 
 
 def test_unknown_destination_class_blocks():

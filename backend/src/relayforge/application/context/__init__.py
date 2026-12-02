@@ -8,7 +8,7 @@ from relayforge.application.context.errors import (
     PrivacyBlockedError,
 )
 from relayforge.application.context.model import BuiltContext, ContextSources
-from relayforge.application.context.ports import ContextStore, StaleReport
+from relayforge.application.context.ports import ContextStore, ModelBudget, Reservation, StaleReport
 
 __all__ = [
     "BuiltContext",
@@ -18,6 +18,8 @@ __all__ = [
     "ContextSources",
     "ContextStore",
     "MandatoryContextMissing",
+    "ModelBudget",
     "PrivacyBlockedError",
+    "Reservation",
     "StaleReport",
 ]

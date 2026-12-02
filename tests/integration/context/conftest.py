@@ -96,6 +96,7 @@ def connect(env):  # type: ignore[no-untyped-def]
         async with await psycopg.AsyncConnection.connect(env.dsn["rf_worker"]) as c:
             yield c
 
+    _conn.dsn = env.dsn["rf_worker"]  # type: ignore[attr-defined]
     return _conn
 
 
@@ -112,6 +113,10 @@ def scenario(env):  # type: ignore[no-untyped-def]
         allowlist: dict | None = None,
         capability: bool = True,
         mandatory: tuple[str, ...] = (),
+        token_limit: int | None = 1_000_000,
+        capability_versioned: bool = True,
+        planned: bool = True,
+        all_budgets: bool = False,
     ) -> SimpleNamespace:
         with psycopg.connect(env.dsn["rf_admin"]) as c:
             s = seed_tenant(c, "ctx")
@@ -144,7 +149,8 @@ def scenario(env):  # type: ignore[no-untyped-def]
                     descriptor_hash=h(), effect_class="READ", risk_class="LOW", idempotency_support="NONE",
                     reconcile_support="NONE", external_fencing="NONE", credential_class="READ")
                 ins(c, "contract_revision_capabilities", tenant_id=t, contract_revision_id=crev, capability_id=cap)
-                ins(c, "dependency_versions", tenant_id=t, dep_type="CAPABILITY", dep_id=cap, current_revision_no=1, state="CURRENT")
+                if capability_versioned:
+                    ins(c, "dependency_versions", tenant_id=t, dep_type="CAPABILITY", dep_id=cap, current_revision_no=1, state="CURRENT")
             ins(c, "dependency_versions", tenant_id=t, dep_type="POLICY", dep_id=policy, current_revision_no=1, state="CURRENT")
             ins(c, "dependency_versions", tenant_id=t, dep_type="CONTRACT", dep_id=contract, current_revision_no=1, state="CURRENT")
             ids: dict[str, uuid.UUID] = {}
@@ -161,8 +167,20 @@ def scenario(env):  # type: ignore[no-untyped-def]
                         verification_state="VERIFIED", lifecycle="CURRENT")
             run, step = u(), u()
             ins(c, "runs", tenant_id=t, id=run, workflow_id=f"rf-run-{t}-{run}", contract_revision_id=crev, mode="shadow",
-                status="PLANNING", goal="Find the invoices that have no matching payment", submission_operation="POST /v1/runs",
-                submission_key=f"{s.maker}:ctx-{run}", request_hash=h(), requested_by=s.maker, current_plan_revision=1)
+                status="PLANNING" if planned else "QUEUED", goal="Find the invoices that have no matching payment",
+                submission_operation="POST /v1/runs", submission_key=f"{s.maker}:ctx-{run}", request_hash=h(),
+                requested_by=s.maker, current_plan_revision=1 if planned else None, command_seq_next=1)
+            if token_limit is not None:  # the planner reserves tokens before every call; no row refuses it
+                ins(c, "run_budgets", tenant_id=t, run_id=run, kind="TOKENS", limit_value=token_limit, ceiling=token_limit)
+            if all_budgets:  # what the run workflow reserves besides tokens
+                for kind, limit in (("COST", 1000), ("WALL_TIME_MS", 3_600_000), ("STEPS", 100), ("MODEL_CALLS", 10),
+                                    ("TOOL_CALLS", 100), ("RETRIES", 10), ("OUTPUT_BYTES", 1_000_000)):
+                    ins(c, "run_budgets", tenant_id=t, run_id=run, kind=kind, limit_value=limit, ceiling=limit * 2,
+                        currency="USD" if kind == "COST" else None)
+            if not planned:  # the run workflow writes the plan revision and the PLAN step itself
+                c.commit()
+                return SimpleNamespace(tenant=t, run=run, step=None, entities=ids, capability=cap, policy=policy,
+                                       profile=profile, contract=contract, maker=s.maker)
             ins(c, "plan_revisions", tenant_id=t, id=u(), run_id=run, revision_no=1, goal_revision=1, plan={}, plan_hash=h(),
                 created_by_kind="PLANNER")
             sp = dict(spec or {})

@@ -38,6 +38,7 @@ export const settings = (over: Partial<Settings> = {}): Settings => ({
   maxAggregateChars: 3000,
   limits: { maxCapabilities: 8, maxSections: 8, maxSectionChars: 1000, maxAggregateChars: 3000 },
   maxConcurrent: 4,
+  replayCacheCapacity: 100,
   requestTimeoutMs: 5000,
   headersTimeoutMs: 2000,
   socketTimeoutMs: 6000,
@@ -48,7 +49,7 @@ const hex = (c: string) => c.repeat(64);
 export function requestBody(extra: Record<string, unknown> = {}) {
   return {
     request_id: "req-1",
-    correlation: { run_id: "run-1", step_id: "step-1", plan_revision: 1, trace_id: null },
+    correlation: { run_id: "11111111-1111-4111-8111-111111111111", step_id: "22222222-2222-4222-8222-222222222222", plan_revision: 1, trace_id: null },
     schema_id: "relayforge.proposal",
     schema_version: 1,
     model_profile: { profile_id: "prof-1", fingerprint: hex("a") },

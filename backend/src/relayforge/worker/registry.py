@@ -25,6 +25,10 @@ from relayforge.worker.activities.planner import PlannerActivities, planner_acti
 from relayforge.worker.activities.reconcile import ReconcileActivities
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
 from relayforge.worker.activities.shadow import ShadowActivities, shadow_activity_functions
+from relayforge.worker.activities.shadow_explain import (
+    ShadowExplainActivities,
+    shadow_explain_activity_functions,
+)
 from relayforge.worker.activities.validation import ValidationActivities, validation_activity_functions
 from relayforge.worker.workflows.action_reconciliation import WORKFLOWS as ACTION_RECONCILIATION_WORKFLOWS
 from relayforge.worker.workflows.activation_sweep import WORKFLOWS as ACTIVATION_SWEEP_WORKFLOWS
@@ -46,6 +50,7 @@ def build_registry(
     run: RunActivities,
     planner: PlannerActivities,
     shadow: ShadowActivities,
+    shadow_explain: ShadowExplainActivities,
     validation: ValidationActivities,
     eval_run: EvalActivities,
     activation: ActivationSweepActivities,
@@ -75,6 +80,7 @@ def build_registry(
             *run_activity_functions(run),
             *planner_activity_functions(planner),
             *shadow_activity_functions(shadow),
+            *shadow_explain_activity_functions(shadow_explain),
             *validation_activity_functions(validation),
             *eval_activity_functions(eval_run),
             *activation_sweep_functions(activation),

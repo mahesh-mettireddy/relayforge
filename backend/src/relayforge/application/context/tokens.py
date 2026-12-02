@@ -1,10 +1,14 @@
 """Token estimation (CONTEXT_ENGINE section 14, SPK-07).
 
-The estimate is local, deterministic and documented. It is a conservative upper bound, not a provider count:
-`RF_UTF8_BYTES_DIV3_V1` charges one token per 3 UTF-8 bytes (rounded up). English prose averages about 4 bytes
-per token, so the estimate over-counts on purpose and the safety margin absorbs the rest. The estimator error
-against provider-reported counts is measured from the ledger once a real provider reports usage. Until then no
-actual figure exists and none is invented.
+The estimate is local, deterministic and documented. It is a heuristic, not a provider count, and it is
+not a guaranteed upper bound: `RF_UTF8_BYTES_DIV3_V1` charges one token per 3 UTF-8 bytes (rounded up).
+English prose averages about 4 bytes per token, so it usually over-counts. Text a tokenizer splits finely
+(digits, symbols, dense JSON, some scripts) and the provider's own message framing can need more tokens
+than the estimate. The safety margin of the allocation covers part of that, and a call is settled from
+provider-reported usage, or at the reserved amount when usage is unknown. The error against provider counts
+is measured by `scripts/eval/token_calibration` in the trusted ci-eval job
+(docs/evidence/token-calibration.md). Until a real provider reports usage no actual figure exists and none
+is invented.
 """
 
 from __future__ import annotations
