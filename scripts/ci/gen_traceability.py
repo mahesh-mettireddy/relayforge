@@ -17,7 +17,7 @@ OUT = DOCS / "REQUIREMENTS_TRACEABILITY.md"
 OVERRIDES = DOCS / "evidence" / "status_overrides.csv"
 STATUSES = {"NOT_STARTED", "IN_PROGRESS", "VERIFIED", "FAILED", "BLOCKED", "DEFERRED"}
 ID_RE = re.compile(r"^(?:[A-Z]{2,6})(?:-[A-Z]{1,3})?-\d{1,3}[a-z]?(?:\.\d+)?$")
-SKIP_PREFIX = ("COMP-", "ADR-", "SPK-", "THR-", "ERR-", "DATA-T", "OI-", "A-", "UI-M", "T0", "T1", "T2")
+SKIP_PREFIX = ("COMP-", "ADR-", "GAP-", "SPK-", "THR-", "ERR-", "DATA-T", "OI-", "A-", "UI-M", "T0", "T1", "T2")
 SOURCES = ["README", "PRD", "FRD", "SRD", "TRD", "HLD", "LLD", "DATA_MODEL", "API_CONTRACTS", "AGENT_HARNESS",
            "CONTEXT_ENGINE", "SECURITY", "UI_UX_SPEC", "EVALUATION_SPEC", "TEST_STRATEGY", "DEPLOYMENT"]
 
