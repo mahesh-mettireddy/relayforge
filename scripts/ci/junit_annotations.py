@@ -34,6 +34,7 @@ def main(path: str) -> int:
             lines.append(f"| FAILED | {name} |")
     summary = f"tests={total} failed={fail} skipped={skip} passed={total - fail - skip}"
     print(summary)
+    print(f"::notice title=junit summary::{summary}")
     out = os.environ.get("GITHUB_STEP_SUMMARY")
     if out:
         with open(out, "a", encoding="utf-8") as f:
