@@ -84,6 +84,7 @@ async def test_tenant_scope_mode_refuses_that_tenant_only(
     with psycopg.connect(db.dsn["rf_admin"]) as c:
         other = seed_tenant(c, "o")
         c.commit()
+    other.dsn = db.dsn
     mine, theirs = make_scenario(admin, tenant), make_scenario(admin, other)
     enter(admin, tenant)
     with pytest.raises(RecoveryModeActive):
@@ -130,6 +131,7 @@ async def test_missing_flag_table_fails_closed(
         with psycopg.connect(bare_db.dsn["rf_admin"]) as c:
             t = seed_tenant(c, "b")
             c.commit()
+        t.dsn = bare_db.dsn
         sc = make_scenario(bare_admin, t)
         with pytest.raises(RecoveryModeUnavailable) as err:
             await executor(bare_db, adapter).dispatch(sc.ref, sc.expected)
@@ -143,6 +145,7 @@ async def _isolated_dispatch_fails_closed(env: SimpleNamespace, adapter: TicketA
         with psycopg.connect(env.dsn["rf_admin"]) as c:
             t = seed_tenant(c, "n")
             c.commit()
+        t.dsn = env.dsn
         sc = make_scenario(env_admin, t)
         with pytest.raises(RecoveryModeUnavailable):
             await executor(env, adapter).dispatch(sc.ref, sc.expected)
