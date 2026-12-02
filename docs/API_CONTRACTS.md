@@ -487,7 +487,7 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 |---|---|---|---|---|---|---|---|---|
 | API-020 | `GET /v1/contracts` | `contract:read` | `limit`, `cursor`, `q?` | `Page<Contract>` | 200 | none | none | L1 |
 | API-021 | `POST /v1/contracts` | `contract:write` | `ContractCreate` | `201 Contract` with a DRAFT revision | 201, 409 `DUPLICATE_NAME`, 422 | IK | `contract.created` | L1 |
-| API-022 (A) | `PUT /v1/contracts/{id}/draft` | `contract:write` | `ContractDraft` | `200 ContractRevision` (DRAFT) | 200, 409 `STATE_CONFLICT` (published), 412, 422 | IK, IM on draft | `contract.draft_updated` | L1 |
+| API-022 (A) | `PUT /v1/contracts/{id}/draft` | `contract:write` | `ContractDraft` | `200 ContractRevision` (DRAFT) | 200, 409 `STATE_CONFLICT` (published), 412, 422, 501 `NOT_IMPLEMENTED` (a capability would be removed, ADR-27) | IK, IM on draft | `contract.draft_updated` | L1 |
 | API-023 | `GET /v1/contracts/{id}/revisions` | `contract:read` | `limit`, `cursor` | `Page<ContractRevisionSummary>` | 200, 404 | none | none | L1 |
 | API-024 (A) | `GET /v1/contracts/{id}/revisions/{revision_id}` | `contract:read` | none | `ContractRevision` (inspect) | 200, 404 | ETag | none | L1 |
 | API-025 (A) | `GET /v1/contracts/{id}/diff?from={rev}&to={rev}` | `contract:read` | query | `ContractDiff` (compare) | 200, 404, 422 | none | none | L1 |

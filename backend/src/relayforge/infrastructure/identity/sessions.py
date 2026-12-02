@@ -213,6 +213,83 @@ class SessionService:
             ).fetchall()
         return tuple(r[0] for r in rows)
 
+    def principal_ref(self, identity: AuthenticatedIdentity) -> dict[str, Any]:
+        """PrincipalRef of the caller (API-004): id, display name and kind."""
+        with self._connect() as conn, tenant_transaction(conn, identity.tenant_id):
+            row = conn.execute(
+                "SELECT display_name, kind FROM principals WHERE tenant_id = %s AND id = %s",
+                (identity.tenant_id, identity.principal_id),
+            ).fetchone()
+        if row is None:
+            raise AuthInvalid("The session is not valid.")
+        return {"id": str(identity.principal_id), "display_name": row[0], "kind": row[1]}
+
+    def identity_key(self, identity: AuthenticatedIdentity) -> tuple[str, str]:
+        """The verified (issuer, subject) of the caller's principal."""
+        with self._connect() as conn, tenant_transaction(conn, identity.tenant_id):
+            row = conn.execute(
+                "SELECT issuer, subject FROM principals WHERE tenant_id = %s AND id = %s",
+                (identity.tenant_id, identity.principal_id),
+            ).fetchone()
+        if row is None:
+            raise AuthInvalid("The session is not valid.")
+        return str(row[0]), str(row[1])
+
+    def workspaces_of(self, identity: AuthenticatedIdentity) -> list[Workspace]:
+        """The caller's memberships: workspaces with an ACTIVE principal, membership and tenant (API-005)."""
+        issuer, subject = self.identity_key(identity)
+        return self.workspaces(issuer, subject)
+
+    def switch_workspace(
+        self, cookie_value: str | None, identity: AuthenticatedIdentity, target: UUID, request_id: str
+    ) -> tuple[IssuedSession, Workspace]:
+        """API-006: revoke the current session and create one bound to `target`, in one transaction.
+
+        The target needs an ACTIVE principal of the same verified identity, an ACTIVE membership and an ACTIVE
+        tenant. A missing target and a foreign one are the same denial, recorded in security_audit_events.
+        """
+        _, token = self._parse(cookie_value)
+        issuer, subject = self.identity_key(identity)
+        with self._connect() as conn:
+            with identity_transaction(conn, issuer, subject):
+                row = conn.execute(
+                    """SELECT p.id, t.slug, t.display_name
+                         FROM principals p JOIN tenants t ON t.id = p.tenant_id
+                        WHERE p.tenant_id = %s AND p.issuer = %s AND p.subject = %s AND p.status = 'ACTIVE'
+                          AND t.status = 'ACTIVE'
+                          AND EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = p.tenant_id
+                                       AND m.principal_id = p.id AND m.status = 'ACTIVE')""",
+                    (target, issuer, subject),
+                ).fetchone()
+                if row is not None:
+                    workspace = Workspace(target, row[0], row[1], row[2])
+                    conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(identity.tenant_id),))
+                    revoked = conn.execute(
+                        REVOKE_BY_HASH_SQL, (self._clock(), identity.tenant_id, _sha256(token))
+                    ).rowcount
+                    if revoked != 1:
+                        raise AuthInvalid("The session is not valid.")
+                    conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(target),))
+                    issued = self._insert(conn, target, workspace.principal_id)
+                    conn.execute(
+                        "INSERT INTO audit_events (tenant_id, id, event_type, actor_kind, actor_principal_id,"
+                        " decision, rule_ids, request_id, data)"
+                        " SELECT %s, %s, 'session.workspace_switched', p.kind, p.id, 'ALLOW', %s, %s, %s"
+                        " FROM principals p WHERE p.tenant_id = %s AND p.id = %s",
+                        (
+                            target, uuid.uuid4(), ["identity:session"], request_id,
+                            Jsonb({"from_workspace_id": str(identity.tenant_id)}), target,
+                            workspace.principal_id,
+                        ),
+                    )
+        if row is None:
+            self.audit(
+                "WORKSPACE_NOT_PERMITTED", issuer=issuer, subject=subject, workspace=str(target),
+                reason="SESSION_SWITCH", request_id=request_id,
+            )
+            raise WorkspaceNotPermitted()
+        return issued, workspace
+
     def rotate(self, cookie_value: str | None) -> IssuedSession:
         """Replace a session and revoke the old one in one transaction (fixation, privilege change)."""
         identity, _ = self.authenticate(cookie_value)

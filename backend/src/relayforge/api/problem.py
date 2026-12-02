@@ -18,7 +18,7 @@ from psycopg_pool import PoolTimeout
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from relayforge.api.auth.errors import request_id
-from relayforge.infrastructure.db.run_store import RunError
+from relayforge.infrastructure.db.mutations import StoreError
 
 log = logging.getLogger("relayforge.api")
 
@@ -40,6 +40,10 @@ STATUS_FOR_CODE: dict[str, int] = {
     "REVISION_CONFLICT": 409,
     "RUN_TERMINAL": 409,
     "STATE_CONFLICT": 409,
+    "DUPLICATE_NAME": 409,
+    "PRECONDITION_FAILED": 412,
+    "PRECONDITION_REQUIRED": 428,
+    "NOT_IMPLEMENTED": 501,
     "ACTIVATION_REQUIRED": 409,
     "ACTIVATION_STALE": 409,
     "STREAM_CURSOR_AHEAD": 409,
@@ -124,7 +128,7 @@ def envelope(
 
 def install_error_handlers(app: FastAPI) -> None:
     async def api_error(request: Request, exc: Exception) -> JSONResponse:
-        assert isinstance(exc, ApiError | RunError)  # noqa: S101
+        assert isinstance(exc, ApiError | StoreError)  # noqa: S101
         return envelope(request, exc.code, exc.message, details=exc.details, field_errors=exc.field_errors)
 
     async def validation(request: Request, exc: Exception) -> JSONResponse:
@@ -138,6 +142,10 @@ def install_error_handlers(app: FastAPI) -> None:
                         request, "IDEMPOTENCY_KEY_REQUIRED", "The Idempotency-Key header is required."
                     )
                 return envelope(request, "BAD_REQUEST", "The Idempotency-Key header is not valid.")
+        for err in errors:
+            loc = err.get("loc", ())
+            if len(loc) == 2 and loc[0] == "header" and str(loc[1]).lower() == "if-match":
+                return envelope(request, "PRECONDITION_REQUIRED", "The If-Match header is required.")
         for err in errors:
             loc = err.get("loc", ())
             if len(loc) == 2 and loc[0] == "header" and str(loc[1]).lower() == "last-event-id":
@@ -163,7 +171,7 @@ def install_error_handlers(app: FastAPI) -> None:
         return envelope(request, "INTERNAL_ERROR", "An internal error occurred.")
 
     app.add_exception_handler(ApiError, api_error)
-    app.add_exception_handler(RunError, api_error)
+    app.add_exception_handler(StoreError, api_error)
     app.add_exception_handler(RequestValidationError, validation)
     app.add_exception_handler(PoolTimeout, unavailable)
     app.add_exception_handler(OperationalError, unavailable)
