@@ -1,0 +1,20 @@
+{
+  "tenant_id": "00000000-0000-4000-8000-0000000000d1",
+  "capability_id": "00000000-0000-4000-8000-00000000c044",
+  "capability_key": "reference-rates.read",
+  "adapter_id": "mcp.example-reference-rates",
+  "url": "http://example-mcp:8000/mcp",
+  "token_secret_ref": "example_mcp_token",
+  "tools": {
+    "get_reference_rate": "83f37a902fbf4f5296b55890e0f85a60618557f7886d4469cb1950566d1c920a"
+  },
+  "destination": "mcp:example-reference-rates",
+  "data_classification": "INTERNAL",
+  "egress_networks": [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16"
+  ],
+  "allow_plain_http": true,
+  "timeout_ms": 10000
+}
