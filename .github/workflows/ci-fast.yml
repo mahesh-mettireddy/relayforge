@@ -60,9 +60,9 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - name: Sync locked dependencies
+      - name: Sync locked dependencies (with the worker extra, so worker-only code such as Forge MCP is type checked)
         working-directory: backend
-        run: uv sync --frozen
+        run: uv sync --frozen --extra worker
       - name: Lint, types, architecture contracts, unit tests
         working-directory: backend
         run: |

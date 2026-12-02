@@ -11,6 +11,7 @@
     "ci-security/dependency-audit": { "mandatory": true, "deferrable": false, "category": "security" },
     "ci-security/tenant-isolation": { "mandatory": true, "deferrable": false, "category": "tenant-isolation" },
     "ci-security/privacy-canaries": { "mandatory": true, "deferrable": false, "category": "privacy" },
+    "ci-security/forge-adapters": { "mandatory": true, "deferrable": false, "category": "egress-connector-security" },
     "ci-security/security-suite": { "mandatory": true, "deferrable": false, "category": "tenant-isolation-privacy-authorization-audit" },
     "ci-browser/e2e": { "mandatory": true, "deferrable": false, "category": "browser" },
     "ci-reliability/chaos": { "mandatory": true, "deferrable": false, "category": "approval-idempotency-reconciliation-recovery" },
