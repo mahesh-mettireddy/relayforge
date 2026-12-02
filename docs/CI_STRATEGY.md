@@ -38,7 +38,7 @@ Work happens on development branches and pull requests. `main` is protected by t
 
 ## 6. Failure handling
 
-On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI (`gh`) is not installed on the development host. Until it is, logs are read from the Actions web interface or the REST API.
+On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI is installed on the development host and authenticated (keyring session, scopes epo, ead:org, gist). Use `gh run list`, `gh run view <id> --log-failed` and `gh run download <id>`. If `gh` is not on PATH in a shell, add `C:\Program Files\GitHub CLI`. `scripts/ci/junit_annotations.py` also publishes test failures as annotations for unauthenticated REST reads.
 
 ## 7. Known limits
 

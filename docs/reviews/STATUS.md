@@ -14,4 +14,4 @@ Evidence is linked to CI runs on branch `chore/ci-strategy`. `main` has no commi
 | `.kiro/specs` | Three specs written (l1-shadow-workflow, l2-governed-write, l3-breadth-release). Steering (5) and hooks (5, light local checks only) exist |
 | CI | Seven workflows plus `spk-03-rls`. Stage jobs for backend, integration, security suite, browser, reliability and live evaluations are NOT_STARTED because their code does not exist yet. The release gate classifies VERIFIED, FAILED, BLOCKED, NOT_STARTED and DEFERRED and fails on anything but VERIFIED or approved DEFERRED |
 | SPK-01..02, 04..08 | Not run. SPK-01 and SPK-07 are BLOCKED until `RELAYFORGE_MODEL_API_KEY` exists in the `model-eval` environment |
-| GitHub CLI | Not installed. Failures are read through the REST API and `::error` annotations from `scripts/ci/junit_annotations.py` |
+| GitHub CLI | Installed and authenticated. The earlier gitleaks action failure (run 46747076929) produced a SARIF with 0 results, so it was an action problem and not a leak. The pinned CLI replacement passes |
