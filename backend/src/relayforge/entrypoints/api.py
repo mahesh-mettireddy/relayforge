@@ -30,6 +30,8 @@ from dataclasses import dataclass
 import psycopg
 from fastapi import Depends, FastAPI
 
+from relayforge.api.artifacts import build_artifacts_router
+from relayforge.api.audit import build_audit_router
 from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
 from relayforge.api.auth.router import Authenticator, build_router
 from relayforge.api.connectors import build_connectors_router
@@ -57,6 +59,7 @@ from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.approval_api_store import ApprovalApiStore
 from relayforge.infrastructure.db.artifact_store import ArtifactStore
+from relayforge.infrastructure.db.audit_store import AuditStore
 from relayforge.infrastructure.db.connector_store import ConnectorStore
 from relayforge.infrastructure.db.contract_store import ContractStore
 from relayforge.infrastructure.db.eval_api_store import EvalApiStore, EvalSettings
@@ -198,6 +201,7 @@ def create_app(
     policies, privacy = PolicyStore(pool.connection), PrivacyStore(pool.connection)
     profiles, prompts = ModelProfileStore(pool.connection), PromptVersionStore(pool.connection)
     run_reads, artifacts = RunReadStore(pool.connection), ArtifactStore(pool.connection)
+    audit = AuditStore(pool.connection)
     approvals = ApprovalApiStore(pool.connection, PgApprovalStore(_async_connection(settings.dsn)))
     evaluations = EvalApiStore(
         pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
@@ -252,6 +256,8 @@ def create_app(
     app.include_router(build_policies_router(auth, policies, privacy))
     app.include_router(build_profiles_router(auth, profiles, prompts))
     app.include_router(build_run_reads_router(auth, run_reads, artifacts))
+    app.include_router(build_artifacts_router(auth, artifacts))
+    app.include_router(build_audit_router(auth, audit))
     app.include_router(build_approvals_router(auth, approvals))
     app.include_router(build_evaluations_router(auth, evaluations))
     app.include_router(build_activations_router(auth, activations))
