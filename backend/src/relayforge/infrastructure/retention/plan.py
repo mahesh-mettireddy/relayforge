@@ -69,6 +69,9 @@ ERASURE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("artifacts", ("artifact_blobs",)),  # blob bytes go, the metadata row stays as DELETED (DATA-ART-05)
 )
 ERASURE_PURGED: tuple[str, ...] = tuple(t for _, tables in ERASURE_STEPS for t in tables)
+# Retained tables whose free text the job minimises (a subset of ERASURE_RETAINED): table to column.
+ERASURE_SCRUBBED: dict[str, str] = {"recovery_mode": "reason", "recovery_mode_events": "reason"}
+SCRUB_MARKER = "[erased]"
 
 _AUDIT = "Mandatory audit evidence (RET-06). Minimised to IDs and codes. Removed only by the audit purge."
 _FK_DECISIONS = (
@@ -81,7 +84,18 @@ _EVIDENCE = (
 )
 _RUN = "Run, plan and budget records are referenced by retained approvals and audit. Goals stay (open item)."
 
+_RECOVERY = (
+    "Operational safety and audit record of restores (DEPLOYMENT DEP-RB-03 step 4, RET-06, DATA-RET-04). "
+    "Kept through erasure: deleting it could lift a reconcile-only safeguard or hide who restored what. "
+    "The free text `reason` of the tenant's rows is replaced by the marker '[erased]' (minimised to safe "
+    "references). Operator identifiers and backup IDs stay as actor references of the audit trail. "
+    "The platform row (no tenant) is never touched. Doc gap: no document names recovery_mode, so the "
+    "conservative option was chosen (keep everything, redact free text only)."
+)
+
 ERASURE_RETAINED: dict[str, str] = {
+    "recovery_mode": _RECOVERY,
+    "recovery_mode_events": _RECOVERY,
     "tenants": "The tenant record, in DELETING state, proves that erasure ran. Removed separately.",
     "audit_events": _AUDIT,
     "approval_decisions": _AUDIT,
@@ -243,6 +257,7 @@ def erasure_scope() -> dict[str, Any]:
     return {
         "scope": "DATABASE_CONTENT",
         "purged": list(ERASURE_PURGED),
+        "scrubbed": sorted(ERASURE_SCRUBBED),
         "retained": sorted(ERASURE_RETAINED),
         "external_not_covered": sorted(EXTERNAL_LIMITS),
     }

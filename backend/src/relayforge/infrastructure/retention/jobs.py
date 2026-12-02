@@ -29,8 +29,10 @@ from psycopg.types.json import Jsonb
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 from relayforge.infrastructure.retention.plan import (
     BATCH_SIZE,
+    ERASURE_SCRUBBED,
     ERASURE_STEPS,
     MAX_ATTEMPTS,
+    SCRUB_MARKER,
     TERMINAL_RUN_STATUSES,
     JobSpec,
     RetentionError,
@@ -505,7 +507,26 @@ class RetentionRunner:
                 n = self._erase_table(conn, tenant_id, step, table, criteria)
                 if n:
                     return n
-        return 0
+        return self._scrub_recovery_reasons(conn, tenant_id)
+
+    @staticmethod
+    def _scrub_recovery_reasons(conn: "psycopg.Connection[TupleRow]", tenant_id: UUID) -> int:
+        """Minimise the free text of the tenant's recovery records (RET-06, DATA-RET-04).
+
+        The rows stay, so the audit history remains countable and append-only, and a RECONCILE_ONLY
+        tenant stays blocked. Events go first, so the REVISE event that the row update writes already
+        carries the marker. The platform row and its events have no tenant and are never matched. Rows
+        already carrying the marker are not counted again.
+        """
+        total = 0
+        for table in ("recovery_mode_events", "recovery_mode"):
+            column = ERASURE_SCRUBBED[table]
+            total += conn.execute(
+                f"UPDATE {table} SET {column} = %(m)s WHERE tenant_id = %(t)s "  # noqa: S608 constants of this module
+                f"AND {column} IS NOT NULL AND {column} <> %(m)s",
+                {"t": tenant_id, "m": SCRUB_MARKER},
+            ).rowcount
+        return total
 
     def _erase_table(
         self,
@@ -595,6 +616,13 @@ class RetentionRunner:
                     query = f"SELECT count(*) FROM {table} WHERE tenant_id = %s"  # noqa: S608
                     row = conn.execute(query, (tenant_id,)).fetchone()
                 total += int(row[0]) if row else 0
+        for table, column in ERASURE_SCRUBBED.items():
+            query = (
+                f"SELECT count(*) FROM {table} WHERE tenant_id = %s AND {column} IS NOT NULL "  # noqa: S608
+                f"AND {column} <> %s"
+            )
+            row = conn.execute(query, (tenant_id, SCRUB_MARKER)).fetchone()
+            total += int(row[0]) if row else 0
         return total
 
     @staticmethod
