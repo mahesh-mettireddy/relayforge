@@ -17886,6 +17886,71 @@
           "revision_id"
         ]
       },
+      "ContextBudgetView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "context_limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output_reserve": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "safety_margin": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "working_input_limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "granted": {
+            "type": "object",
+            "maxProperties": 20,
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9._-]{1,100}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "context_limit",
+          "output_reserve",
+          "safety_margin",
+          "working_input_limit",
+          "granted"
+        ]
+      },
+      "ContextDependencyRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dep_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "dep_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "revision_no": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dep_type",
+          "dep_id",
+          "revision_no"
+        ]
+      },
       "ContextEnvelopeView": {
         "type": "object",
         "additionalProperties": false,
@@ -17979,6 +18044,62 @@
               }
             ]
           },
+          "dependency_revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextDependencyRef"
+            },
+            "maxItems": 1000
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextBudgetView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sanitization": {
+            "type": "object",
+            "maxProperties": 100,
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9._-]{1,100}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "destination_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Classification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimator": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextModelCall"
+            },
+            "maxItems": 20
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -17999,6 +18120,12 @@
           "input_tokens",
           "invalidated_at",
           "invalidation_reason",
+          "dependency_revisions",
+          "budget",
+          "sanitization",
+          "destination_class",
+          "estimator",
+          "model_calls",
           "created_at"
         ],
         "description": "Metadata only. Prompt text is never returned."
@@ -18033,6 +18160,71 @@
           "provenance_ref"
         ]
       },
+      "ContextModelCall": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model_profile_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PROPOSAL",
+              "FAILED",
+              "DISCARDED_STALE"
+            ]
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserved_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "model_profile_id",
+          "outcome",
+          "failure_code",
+          "reserved_tokens",
+          "usage",
+          "started_at",
+          "finished_at"
+        ]
+      },
       "ContextNote": {
         "type": "object",
         "additionalProperties": false,
@@ -18041,6 +18233,7 @@
             "type": "string",
             "enum": [
               "COMPACTION",
+              "RETRIEVAL",
               "INVALIDATION"
             ]
           },
@@ -23101,7 +23294,7 @@
   },
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "933dac5edbc90602194eeb87e85b72e376e985c3b4c7d15a84e14893410d645b"
+    "sha256": "57f29ceb67f85d8034d2a4d46d67a8a33a6f070489f03d38eb8e5fff1e4eba75"
   },
   "x-relayforge-error-catalogue": [
     {

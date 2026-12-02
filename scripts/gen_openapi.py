@@ -650,14 +650,24 @@ def resource_schemas(base: dict) -> dict:
         "kind": _enum("TRUSTED_INSTRUCTIONS", "TASK_STATE", "TOOL_SCHEMAS", "EVIDENCE", "HISTORY"),
         "item_count": _int(0), "estimated_tokens": _int(0)})
     s["ContextFactRef"] = _obj({"entity_id": ident, "revision_no": _int(1), "provenance_ref": n(_str(None, 200))})
-    s["ContextNote"] = _obj({"kind": _enum("COMPACTION", "INVALIDATION"), "code": _str(1, 100),
+    s["ContextNote"] = _obj({"kind": _enum("COMPACTION", "RETRIEVAL", "INVALIDATION"), "code": _str(1, 100),
                              "detail": n(_str(None, 300))})
+    s["ContextDependencyRef"] = _obj({"dep_type": _str(1, 50), "dep_id": _str(1, 100), "revision_no": _int(0)})
+    s["ContextBudgetView"] = _obj({"context_limit": _int(0), "output_reserve": _int(0), "safety_margin": _int(0),
+                                   "working_input_limit": _int(0), "granted": _map(_int(0), None, 20)})
+    s["ContextModelCall"] = _obj({
+        "id": ident, "model_profile_id": ident, "outcome": _enum("PROPOSAL", "FAILED", "DISCARDED_STALE"),
+        "failure_code": n(_str(None, 100)), "reserved_tokens": _int(0), "usage": ref("Usage"), "started_at": ts,
+        "finished_at": n(ts)})
     s["ContextEnvelopeView"] = _obj({
         "envelope_id": ident, "step_id": n(ident), "plan_revision_no": _int(1), "envelope_hash": hexh,
         "dependency_vector_hash": hexh, "composition": _arr(ref("ContextSectionView"), 20),
         "fact_revisions": _arr(ref("ContextFactRef"), 1000), "selected_capability_ids": _arr(ident, 200),
         "notes": _arr(ref("ContextNote"), 100), "token_budget": _int(1), "estimated_input_tokens": _int(0),
         "input_tokens": ref("Count"), "invalidated_at": n(ts), "invalidation_reason": n(_str(None, 200)),
+        "dependency_revisions": _arr(ref("ContextDependencyRef"), 1000), "budget": n(ref("ContextBudgetView")),
+        "sanitization": _map(_int(0), None, 100), "destination_class": n(ref("Classification")),
+        "estimator": n(_str(None, 64)), "model_calls": _arr(ref("ContextModelCall"), 20),
         "created_at": ts}, description="Metadata only. Prompt text is never returned.")
     s["RunContext"] = _obj({"run_id": ident, "step_id": n(ident),
                             "envelopes": _arr(ref("ContextEnvelopeView"), 100)})

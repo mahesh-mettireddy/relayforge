@@ -340,11 +340,19 @@ RunAccepted            { run_id: Id, status: "QUEUED", status_link: string, even
 CancelRequest          { expected_control_revision?: int, reason?: string(..500) }
 ContextSectionView     { kind: "TRUSTED_INSTRUCTIONS"|"TASK_STATE"|"TOOL_SCHEMAS"|"EVIDENCE"|"HISTORY", item_count: int(>=0), estimated_tokens: int(>=0) }
 ContextFactRef         { entity_id: Id, revision_no: int(>=1), provenance_ref: string(..200)|null }
-ContextNote            { kind: "COMPACTION"|"INVALIDATION", code: string(1..100), detail: string(..300)|null }
+ContextNote            { kind: "COMPACTION"|"RETRIEVAL"|"INVALIDATION", code: string(1..100), detail: string(..300)|null }   // detail holds counts and reasons, never a query text or a value
+ContextDependencyRef   { dep_type: string(1..50), dep_id: string(1..100), revision_no: int(>=0) }
+ContextBudgetView      { context_limit: int(>=0), output_reserve: int(>=0), safety_margin: int(>=0), working_input_limit: int(>=0),
+                         granted: map<string, int(>=0)> }   // the token allocation per section that the context engine granted
+ContextModelCall       { id: Id, model_profile_id: Id, outcome: "PROPOSAL"|"FAILED"|"DISCARDED_STALE", failure_code: string(..100)|null,
+                         reserved_tokens: int(>=0), usage: Usage, started_at: Ts, finished_at: Ts|null }   // usage is UNKNOWN, never zero, when the provider reported none
 ContextEnvelopeView    { envelope_id: Id, step_id: Id|null, plan_revision_no: int(>=1), envelope_hash: hex(64), dependency_vector_hash: hex(64),
                          composition: ContextSectionView[], fact_revisions: ContextFactRef[], selected_capability_ids: Id[],
                          notes: ContextNote[], token_budget: int(>=1), estimated_input_tokens: int(>=0), input_tokens: Count,
-                         invalidated_at: Ts|null, invalidation_reason: string(..200)|null, created_at: Ts }   // metadata only, never prompt text
+                         invalidated_at: Ts|null, invalidation_reason: string(..200)|null,
+                         dependency_revisions: ContextDependencyRef[], budget: ContextBudgetView|null,
+                         sanitization: map<string, int(>=0)>, destination_class: Classification|null, estimator: string(..64)|null,
+                         model_calls: ContextModelCall[], created_at: Ts }   // metadata only, never prompt text. sanitization holds counters by category.
 RunContext             { run_id: Id, step_id: Id|null, envelopes: ContextEnvelopeView[] }
 RunEventDataRunCreated       { status: "QUEUED", mode: RunMode, contract_revision_id: Id }
 RunEventDataStatusChanged    { from: RunStatus, to: RunStatus, event: string(..100), reason_code: string(..100)|null }
