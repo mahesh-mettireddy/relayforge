@@ -76,3 +76,16 @@ Not needed for the gate. Take them when the owning task is scheduled.
 ## Not verified by the reviewers
 
 Behavior on `postgres:16.6`, Compose startup, GitHub Actions behavior of the patch and of gate matching, `gitleaks` suppression, the encrypted round trip (no `openssl`), the Presidio pipeline, and any Python unit suite that needs `hypothesis` (reviewer A could not collect them). Findings that depend on these carry the reviewers' own "possible" or "likely" labels.
+
+## Stack integration gaps (tests/integration/stack)
+
+`tests/integration/stack` runs against the real Compose stack (profiles `app,demo`) and covers: service state and health, one-shot exit codes, migrations at head, runtime role privileges, FORCE ROW LEVEL SECURITY on tenant tables, unauthenticated API rejection, `/health/live` and `/health/ready`, worker pollers on namespace `default` and task queue `rf-workflow`, Dex discovery and JWKS reachable from the API. The following scenarios are not covered because the product behavior does not exist yet. They are gaps, not faked tests.
+
+| Gap | Needed product behavior |
+|---|---|
+| Frontend in the stack | `ci-browser/e2e` requires a `frontend` Compose service (or the API serving the built app) behind caddy on port 8080. Neither exists, so that job fails by design until the frontend owner adds it. |
+| Seeded login principal | The Dex test identity is created per run (`scripts/ci/make_dex_identity.py`). The API also needs a principal and membership for that issuer and subject in a seeded workspace, or `stack-auth` cannot reach Overview or runs. No seeding step exists. |
+| Approval flow | An approval command through the API and the workflow wait and resume. |
+| Dispatch | Outbox relay starting a workflow on Temporal from an admitted run, observed end to end. |
+| Recovery | Killing the worker or relay mid-run and observing reconciliation. |
+| Example services in the browser stack | `examples/compose.demo.yml` empties `dex_config.yaml` in the examples job, so it is not combined with the login stack. The examples run in `ci-integration/examples`. |

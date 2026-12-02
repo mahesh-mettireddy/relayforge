@@ -36,7 +36,7 @@
       "junit": {
         "artifact": "integration-evidence",
         "file": "integration-junit.xml",
-        "min_tests": 1,
+        "min_tests": 21,
         "classname_prefix": "",
         "allow_skips": {}
       }
@@ -244,6 +244,30 @@
       "mandatory": true,
       "deferrable": false,
       "category": "browser"
+    },
+    "ci-integration/api": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "api-evidence",
+        "file": "api-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/shadow": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "shadow-evidence",
+        "file": "shadow-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
     }
   },
   "trusted_refs": [
