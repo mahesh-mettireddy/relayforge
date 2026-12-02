@@ -70,11 +70,31 @@ jobs:
           uv run mypy
           uv run lint-imports
           uv run pytest ../tests/unit ../tests/architecture -q --junitxml=../unit-junit.xml
+      - name: Operations tooling tests (openssl round trip must run)
+        working-directory: backend
+        run: |
+          # ubuntu-24.04 runners ship openssl. Fail loudly if that ever changes, so the
+          # encrypted backup round trip (SKIPPED_NO_OPENSSL locally) is never silently skipped.
+          command -v openssl
+          uv run pytest ../tests/operations -q -rs --junitxml=../ops-junit.xml
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          skipped = [
+              c.get("name")
+              for c in ET.parse("../ops-junit.xml").getroot().iter("testcase")
+              if any("SKIPPED_NO_OPENSSL" in (s.get("message") or "") for s in c.iter("skipped"))
+          ]
+          if skipped:
+              sys.exit(f"openssl tests were skipped: {skipped}")
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: fast-backend-junit
-          path: unit-junit.xml
+          path: |
+            unit-junit.xml
+            ops-junit.xml
           retention-days: 7
           if-no-files-found: ignore
 
