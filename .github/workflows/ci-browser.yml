@@ -94,6 +94,9 @@ jobs:
             h=$(docker compose ps --format '{{.Health}}' "$s")
             [ "$h" = healthy ] || { echo "$s is not healthy: $h"; exit 1; }
           done
+          # Temporal must answer a real gRPC health RPC over the control network, not only accept TCP.
+          docker run --rm --network relayforge_control --entrypoint temporal temporalio/admin-tools:1.26.2 \
+            operator cluster health --address temporal:7233
           for s in dex caddy; do docker compose ps --status running --services | grep -qx "$s"; done
       - name: Record app-dependent scenarios as NOT_STARTED
         run: |
