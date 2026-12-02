@@ -43,11 +43,9 @@ class ImagePins(unittest.TestCase):
         self.assertEqual(len(re.findall(r"(?m)^FROM python:3\.12\.\d+-slim-trixie@sha256:", text)), 2)
         self.assertIn("--uid 10001", text)
         self.assertIn("--only-upgrade libzstd1", text)
-        # packages with no fix that are neither Essential nor depended on are purged, never the shell, apt or ca-certificates
-        self.assertRegex(text, r"apt-get purge -y mount login libncursesw6 \\\n")
-        # libssl3t64 depends on it: purging it makes apt remove apt, coreutils and libapt-pkg7.0 (run 46901646128)
-        self.assertNotRegex(re.search(r"apt-get purge[^\n]*", text).group(0), r"openssl-provider-legacy")
-        self.assertNotRegex(text, r"--allow-remove-essential|--force-depends|dpkg (-P|--purge)")
+        # Essential packages (mount, login, ncurses) cannot be purged without forcing removal (run 46902339561)
+        self.assertNotIn("apt-get purge", text)
+        self.assertNotRegex(text, r"--allow-remove-essential|--force\S*|dpkg (-P|--purge)")
         self.assertIn("--require-hashes", text)
         self.assertEqual(text.count("USER 10001"), 2)
 
