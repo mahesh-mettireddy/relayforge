@@ -59,12 +59,13 @@ def main() -> int:
     print(f"::add-mask::{password}")
     with open(args.config, encoding="utf-8") as fh:
         text = fh.read()
-    rendered = render(text, EMAIL, bcrypt_hash(password), str(uuid.uuid4()))
+    user_id = str(uuid.uuid4())
+    rendered = render(text, EMAIL, bcrypt_hash(password), user_id)
     fd = os.open(args.config, os.O_WRONLY | os.O_TRUNC)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(rendered)
     with open(args.github_env, "a", encoding="utf-8") as fh:
-        fh.write(f"E2E_USER={EMAIL}\nE2E_PASSWORD={password}\n")
+        fh.write(f"E2E_USER={EMAIL}\nE2E_PASSWORD={password}\nE2E_DEX_USER_ID={user_id}\n")
     print("dex test identity created")
     return 0
 

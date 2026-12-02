@@ -6,7 +6,7 @@ on:
   pull_request:
     paths: ["spikes/spk02-temporal/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-02-temporal.yml"]
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
     paths: ["spikes/spk02-temporal/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-02-temporal.yml"]
   workflow_dispatch:
 
@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-02-temporal-${{ github.ref }}
-  cancel-in-progress: true
+  group: spk-02-temporal-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   temporal:

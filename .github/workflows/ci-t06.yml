@@ -6,15 +6,15 @@ name: ci-t06
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-t06-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-t06-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   production-roles:
@@ -70,7 +70,7 @@ jobs:
           export RF_PG_BIN
           python -m pytest tests/operations/test_backup_restore_pg.py -rA -q -p no:cacheprovider --junitxml=t06-backup-junit.xml
       - name: Tests must have run (a missing database must never read as a pass)
-        run: python3 scripts/ci/check_junit_executed.py t06-prod-junit.xml:17 t06-backup-junit.xml:1
+        run: python3 scripts/ci/check_junit_executed.py t06-prod-junit.xml:19 t06-backup-junit.xml:1
       - name: Failure annotations (readable without authentication)
         if: always()
         run: |

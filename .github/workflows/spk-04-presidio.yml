@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ["spikes/spk04-presidio/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-04-presidio.yml"]
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
     paths: ["spikes/spk04-presidio/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-04-presidio.yml"]
   workflow_dispatch:
 
@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-04-presidio-${{ github.ref }}
-  cancel-in-progress: true
+  group: spk-04-presidio-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   SPACY_MODEL_WHEEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

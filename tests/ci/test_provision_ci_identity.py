@@ -1,0 +1,155 @@
+"""CI identity provisioning goes through the backend entry point, never ad hoc SQL, and is wired before the verifier."""
+import importlib.util
+import os
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+import uuid
+from contextlib import redirect_stdout
+from io import StringIO
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/ci" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+prov = load("provision_ci_identity")
+dex = load("make_dex_identity")
+UID = "0b0f1f6e-3c1d-4d0e-9a53-6a4a1f0f7a11"
+
+
+class BuildCommandTest(unittest.TestCase):
+    def cmd(self, **env):
+        return prov.build_command({"E2E_DEX_USER_ID": UID, **env})
+
+    def test_runs_migrate_service_without_deps_or_shell_string(self):
+        c = self.cmd()
+        self.assertEqual(c[:5], ["docker", "compose", "run", "--rm", "--no-deps"])
+        self.assertIn("migrate", c)
+        self.assertEqual(c[c.index("--entrypoint") + 1], "/bin/sh")
+        self.assertEqual(c[c.index("migrate") + 1], "-ec")
+
+    def test_guards_and_arguments(self):
+        c = self.cmd()
+        for pair in (("-e", "RELAYFORGE_PROVISIONING_PROFILE=ci"),
+                     ("-e", "RELAYFORGE_PROVISIONING_ISSUERS=http://localhost:8080/dex"),
+                     ("-e", "RELAYFORGE_ENV=ci")):
+            self.assertTrue(any(c[i:i + 2] == list(pair) for i in range(len(c) - 1)), pair)
+        tail = c[c.index("ensure-member"):]
+        self.assertEqual(tail, ["ensure-member", "--profile", "ci", "--issuer", "http://localhost:8080/dex",
+                                "--dex-user-id", UID, "--email", "ci-user@example.test",
+                                "--workspace", "ci-workspace", "--role", "operator"])
+
+    def test_issuer_override_applies_to_guard_and_flag(self):
+        c = self.cmd(DEX_ISSUER="http://localhost:9/dex")
+        self.assertIn("RELAYFORGE_PROVISIONING_ISSUERS=http://localhost:9/dex", c)
+        self.assertEqual(c[c.index("--issuer") + 1], "http://localhost:9/dex")
+
+    def test_wrapper_reads_secret_inside_the_container_and_no_password_in_argv(self):
+        c = self.cmd(E2E_PASSWORD="s3cret-value-xyz")  # noqa: S106 synthetic
+        wrapper = c[c.index("-ec") + 1]
+        self.assertIn("RELAYFORGE_MIGRATE_DSN", wrapper)
+        self.assertIn("$(cat /run/secrets/pg_admin)", wrapper)
+        self.assertIn("python -m relayforge.entrypoints.provisioning", wrapper)
+        joined = "\n".join(c)
+        self.assertNotIn("s3cret-value-xyz", joined)
+        self.assertNotRegex(joined.replace("$(cat /run/secrets/pg_admin)", ""), r"password=[^\"$]")
+        self.assertNotIn("E2E_PASSWORD", joined)
+
+    def test_rejects_missing_or_malformed_user_id(self):
+        for bad in ("", "not-a-uuid", UID.replace("-", ""), UID.upper()):
+            with self.assertRaises(SystemExit, msg=bad):
+                prov.build_command({"E2E_DEX_USER_ID": bad})
+        with self.assertRaises(SystemExit):
+            prov.build_command({})
+
+    def test_flags_are_accepted_by_the_backend_parser(self):
+        # The backend entry point exists on the integration candidate only. The feat/operational-readiness branch has no
+        # provisioning code, so the check is skipped there (and only there: the file is absent). Wherever the file is
+        # present the import must succeed. The one tolerated exception is the plain-python `ci-fast/docs` unittest run,
+        # which has no psycopg; the ci-fast backend job sets RF_REQUIRE_BACKEND=1 so the import is mandatory there.
+        entry = ROOT / "backend/src/relayforge/entrypoints/provisioning.py"
+        if not entry.exists():
+            self.skipTest("backend/src/relayforge/entrypoints/provisioning.py is not on this branch")
+        sys.path.insert(0, str(ROOT / "backend/src"))
+        try:
+            try:
+                from relayforge.entrypoints.provisioning import build_parser
+            except ModuleNotFoundError as err:
+                if err.name != "psycopg" or os.environ.get("RF_REQUIRE_BACKEND") == "1":
+                    raise
+                self.skipTest("psycopg is not installed in this interpreter (plain-python docs job)")
+        finally:
+            sys.path.remove(str(ROOT / "backend/src"))
+        c = self.cmd()
+        ns = build_parser().parse_args(c[c.index("ensure-member"):])
+        self.assertEqual((ns.profile, ns.role, ns.workspace, ns.member_dex_user_id), ("ci", "operator", "ci-workspace", UID))
+
+
+class MakeDexIdentityTest(unittest.TestCase):
+    def test_writes_user_id_equal_to_rendered_config_and_never_prints_password(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, env = pathlib.Path(d, "dex.yaml"), pathlib.Path(d, "env")
+            cfg.write_text("issuer: x\nenablePasswordDB: false\nconnectors:\n  - id: mock\nstorage:\n  type: memory\n")
+            env.write_text("")
+            out = StringIO()
+            argv, sys.argv = sys.argv, ["x", "--config", str(cfg), "--github-env", str(env)]
+            try:
+                with redirect_stdout(out):
+                    self.assertEqual(dex.main(), 0)
+            finally:
+                sys.argv = argv
+            values = dict(line.split("=", 1) for line in env.read_text().splitlines())
+            uid = values["E2E_DEX_USER_ID"]
+            self.assertEqual(str(uuid.UUID(uid)), uid)
+            self.assertIn(f"userID: {uid}", cfg.read_text())
+            password = values["E2E_PASSWORD"]
+            self.assertNotIn(password, cfg.read_text())
+            # the only line that carries the password is the mask command, which GitHub consumes
+            for line in out.getvalue().splitlines():
+                if password in line:
+                    self.assertEqual(line, f"::add-mask::{password}")
+
+
+class WorkflowOrderTest(unittest.TestCase):
+    def job(self, name, start, end):
+        t = (ROOT / ".github/workflows" / name).read_text()
+        t = t.split(start, 1)[1]
+        return t.split(end, 1)[0] if end else t
+
+    def check(self, text, later):
+        i = text.index("provision_ci_identity.py")
+        self.assertLess(text.index("compose_up.py"), i)
+        self.assertLess(text.index("verify_stack.py"), i)
+        self.assertLess(i, text.index("check_ci_identity.py"))
+        self.assertLess(i, text.index(later))
+        step = text[text.rindex("      - name:", 0, i):text.index("      - ", i)]
+        self.assertIn("Provision the CI identity (supported entry point)", step)
+        for forbidden in ("continue-on-error", "if:", "|| true", "|| echo"):
+            self.assertNotIn(forbidden, step)
+        self.assertEqual(len(re.findall(r"check_ci_identity\.py", text)), 1)
+        self.assertNotIn("No provisioning entry point", text)
+
+    def test_browser(self):
+        self.check(self.job("ci-browser.yml", "\n  e2e:\n", None), "npx playwright test")
+
+    def test_integration(self):
+        self.check(self.job("ci-integration.yml", "\n  integration:\n", "\n  examples:"), "pytest ../tests/integration/stack")
+
+    def test_ci_fast_backend_job_requires_the_backend_import(self):
+        text = (ROOT / ".github/workflows/ci-fast.yml").read_text(encoding="utf-8")
+        step = text.split("Lint, types, architecture contracts, unit tests", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn('RF_REQUIRE_BACKEND: "1"', step)
+        self.assertIn("uv run pytest ../tests/ci -q", step)
+
+
+if __name__ == "__main__":
+    unittest.main()
