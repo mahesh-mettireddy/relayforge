@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { installApiFixtures } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await installApiFixtures(page);
+});
 
 const MENUS: [string, string][] = [
   ["Overview", "/"],
@@ -27,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
         if (path !== "/") await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: label, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`${path === "/" ? "/$" : path}$`));
         await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
-        await expect(page.getByTestId("not-connected")).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
         expect(results.violations).toEqual([]);

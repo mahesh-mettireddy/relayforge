@@ -19,6 +19,26 @@ describe("toDisplayError", () => {
     expect(toDisplayError(status).kind).toBe(kind);
   });
 
+  it("passes through only field and code from field_errors", () => {
+    const body = {
+      ...syntheticProblemBody,
+      field_errors: [
+        { field: "config.url", code: "INVALID_URL", message: "internal text" },
+        { field: "<script>", code: "X", message: "m" },
+        { field: "ok", code: "bad code!", message: "m" },
+        "junk",
+      ],
+    };
+    const e = toDisplayError(422, body);
+    expect(e.fieldErrors).toEqual([{ field: "config.url", code: "INVALID_URL" }]);
+    expect(JSON.stringify(e)).not.toContain("internal text");
+  });
+
+  it("omits fieldErrors when absent or when the body is not an envelope", () => {
+    expect(toDisplayError(422, syntheticProblemBody)).not.toHaveProperty("fieldErrors");
+    expect(toDisplayError(422, { field_errors: [{ field: "a", code: "B" }] })).not.toHaveProperty("fieldErrors");
+  });
+
   it("maps a network failure", () => {
     expect(toDisplayError(null).kind).toBe("network");
   });

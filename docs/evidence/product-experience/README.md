@@ -1,0 +1,131 @@
+# Product experience frontend evidence
+
+Scope: the 13 approved menus of the RelayForge console in `frontend/`, plus this evidence record. Branch `feat/product-experience`, local only (not pushed). `docs/TASKS.md`, `contracts/`, `backend/` and CI were not edited.
+
+## Status
+
+| Task | Status |
+| --- | --- |
+| TASK-29 Frontend shell, generated client, auth, read views for the 13 menus | FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED |
+| TASK-38 Approval Inbox and Mission Control UI | FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED |
+| TASK-43 Remaining menu slices | FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED |
+| TASK-57 Context Inspector | FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED |
+
+None of these is VERIFIED. Every test in this record runs against synthetic fixtures (Vitest fake backend under `src/testing`, Playwright route interception under `e2e/fixtures.ts`). No run against a real backend, the Compose stack, `ci-browser` or `ci-release` has happened. See [endpoint-dependencies.md](endpoint-dependencies.md).
+
+## Execution plan
+
+| Wave | Feature | Owner scope (files) | Commits |
+| --- | --- | --- | --- |
+| 0 Foundation | FEAT-001 | `src/api`, `src/session`, `src/sse`, `src/layout`, `src/components`, `src/routes`, `src/theme`, `src/testing` (shared layer) | 349aad7 |
+| 1 Package A (runtime) | FEAT-002 | `src/pages/{overview,mission,runs,context}`, `src/testing/{runtimeFixtures,sseFixtures}` | a0966a3, 817cf58, 82313a9, 04b2535 |
+| 1 Package B (configuration) | FEAT-003 | `src/pages/{studio,registry,agents,governance,approvals}`, `src/testing/configPages.tsx` | f587cb1, d51d3d3, 891e792, 3da2a23, 2b59320 |
+| 1 Package C (quality, ops, docs) | FEAT-004 | `src/pages/{evaluations,operations,docs,settings}` | 364178e, 5709f2e, 46ee2ad, e93bb2a |
+| 2 Lead integration | FEAT-005 | `src/layout/*.test.tsx`, `src/api/client.*`, `e2e/`, this folder, two small page fixes (below) | the commit that adds this file |
+
+Waves 1 packages touched disjoint folders. Shared files (`menus.ts`, `router.tsx`) were not edited by packages (lazy page modules, UI-20).
+
+## Checkpoints
+
+`git log --format='%h %s' 349aad7^..HEAD` at the time of writing:
+
+```
+2b59320 feat: workflow studio with draft and published revisions, server diff, publish and run eligibility
+3da2a23 feat: governance center with policy diffs, access, activations and confirmed revocation
+04b2535 feat: Mission Control with live graph, steering, command ack vs applied, approval review and reconcile
+e93bb2a feat: evaluation lab with datasets, runs, report, activation panel and feedback review
+891e792 feat: agent profiles with immutable version workflows and reference-only credentials
+d51d3d3 feat: forge registry with protocol views, secret-reference-only forms, validation evidence and revisions
+82313a9 feat: Overview dashboard with polling and truthful unknown states
+46ee2ad feat: settings page with identity, members, quotas, retention and audit export
+817cf58 feat: Context Inspector showing sanitized metadata with unknown values
+f587cb1 feat: approval inbox with exact review, conflict handling and read-back decisions; shared config page kit
+a0966a3 feat: Run Explorer with server filters, run detail, actions, commands, artifacts and audit
+5709f2e feat: operations page with measured metrics, health and projected states
+364178e feat: documentation page with bundled static content from approved docs
+349aad7 feat: frontend foundation with session, scoped data layer, SSE client, shared components and lazy page modules
+```
+
+## Requirement coverage per menu
+
+Menu ids are from `docs/README.md` and `src/routes/menus.ts`. Cross-cutting requirements covered by the shared layer: UI-38 (display errors keep code, retryable, request id only), UI-49 (query keys scoped by tenant and principal, cache purged on workspace switch), UI-31 (keyboard shortcuts, palette, help dialog), UI-20 (code-split pages), UI-91 (field errors, see below).
+
+| Menu | Route(s) | Implementation | Unit tests |
+| --- | --- | --- | --- |
+| UI-M01 Overview | `/` | `src/pages/overview` polling tiles, UNKNOWN when unmeasured | `overview.test.tsx` |
+| UI-M02 Mission Control | `/mission`, `/runs/:id/mission` | `src/pages/mission` graph, timeline, steering, ack vs applied, approval drawer, reconcile | `mission.test.tsx` |
+| UI-M03 Workflow Studio | `/workflows`, `/workflows/:id` | `src/pages/studio` draft, published revisions, server diff, publish | `studio.test.tsx` |
+| UI-M04 Forge Registry | `/connectors`, `/connectors/:id` | `src/pages/registry` protocol views, secret references only, validation, revisions | `registry.test.tsx` |
+| UI-M05 Agent Profiles | `/agents` | `src/pages/agents` immutable versions, reference-only credentials | `agents.test.tsx` |
+| UI-M06 Governance Center | `/governance` | `src/pages/governance` policies, access grants, activations, confirmed revocation | `governance.test.tsx` |
+| UI-M07 Approval Inbox | `/approvals`, `/approvals/:id` | `src/pages/approvals` exact review, conflict handling, read-back decisions | `approvals.test.tsx` |
+| UI-M08 Run Explorer | `/runs`, `/runs/:id` | `src/pages/runs` server filters, actions, commands, artifacts, audit | `runs.test.tsx` |
+| UI-M09 Context Inspector | `/context`, `/runs/:id/context` | `src/pages/context` sanitized metadata, unknown values | `context.test.tsx` |
+| UI-M10 Evaluation Lab | `/evaluations` | `src/pages/evaluations` datasets, runs, report, activation, feedback | `index.test.tsx` |
+| UI-M11 Operations | `/operations` | `src/pages/operations` measured metrics with window and sample size | `index.test.tsx` |
+| UI-M12 Documentation | `/docs` | `src/pages/docs` bundled static content | `index.test.tsx` |
+| UI-M13 Settings | `/settings` | `src/pages/settings` identity, members, quotas, retention, audit export | `index.test.tsx` |
+
+Per-requirement endpoint detail is in [endpoint-dependencies.md](endpoint-dependencies.md).
+
+## FEAT-005 changes
+
+- `src/layout/AppShell.test.tsx`: removed the not-connected stub assertions. Now asserts one h1 per menu route, one h1 on the six parameterised routes, and sidebar navigation across all 13 menus.
+- `src/layout/crossApp.test.tsx` (new): tenant-switch cache isolation (workspace A data leaves screen and cache), responsive sidebar state at the 768px breakpoint, Tab order and aria-current, accessible dialog behaviour (label, modal, Tab trap, Escape, focus restore).
+- `src/api/client.ts`: `DisplayError.fieldErrors` carries `{field, code}` only. Field and code must match a strict character pattern, at most 50 entries, server message text is dropped. UI-91 requires showing field errors but does not say message text is safe, so it is not passed through. No page consumes it yet (so no existing test changed).
+- `src/pages/mission/index.tsx`: loading and error states of `/runs/:id/mission` rendered no h1. Added a header in those states only.
+- `src/pages/overview/index.tsx`: quick-start links and the Connectors tile pointed at `/studio` and `/registry`, which are not routes. Now `/workflows` and `/connectors`. Link target size fixed (axe target-size).
+- `e2e/shell.spec.ts`: stale not-connected assertion replaced, API fixtures installed. `e2e/fixtures.ts` and `e2e/screenshots.spec.ts` added.
+
+## Verification results
+
+All run in `frontend/` on Node 22.23.4.
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | 0 vulnerabilities |
+| `npm run gen:api && git diff --exit-code src/api/generated` | no drift |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npx vitest run` | 24 files, 296 tests passed |
+| `npm run build` (tsc, vite build, `scripts/check-dist.mjs`) | pass, "dist is free of test fixtures" |
+| `npx playwright install chromium` | succeeded (chrome headless shell 159.0.8154.6) |
+| `npx playwright test e2e/shell.spec.ts` | 35 passed |
+| `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` | 52 passed, 52 PNGs |
+
+Fixture boundary: `src/testing/boundary.test.ts` (part of the 296) and `check-dist.mjs` both pass. `e2e/` is not imported from `src/`.
+
+### Accessibility (axe)
+
+`@axe-core/playwright` (already a devDependency; `package.json` unchanged) with tags wcag2a, wcag2aa, wcag21aa, wcag22aa. Zero violations on all 13 menus in light and dark themes, and on the command palette and shortcuts dialog in both themes. Limit: pages were rendered with fixture data (empty lists and 501 responses), so populated tables, graphs, forms and drawers were not scanned. jest-axe is not installed; no axe run exists in Vitest. A first run found two real issues (target-size on the Overview links, fixed above).
+
+### Screenshots
+
+`screenshots/<menu>-<desktop|mobile>-<light|dark>.png`, 13 menus x 1440x900 and 390x844 x 2 themes = 52 files. They show the empty and unavailable states from Playwright route fixtures, which demonstrate layout and theming, not populated data or backend behaviour. Regenerate with `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` (needs `npm run build` first because the preview server serves `dist`; the Playwright config does this).
+
+### Bundle sizes
+
+Measured from `npm run build` output (Vite, minified, uncompressed / gzip):
+
+| Asset | Size | Gzip |
+| --- | --- | --- |
+| `index-*.js` (entry) | 385.95 kB | 122.59 kB |
+| `index-*.css` | 20.86 kB | 5.08 kB |
+| `operations-*.js` | 406.82 kB | 114.67 kB |
+| `mission-*.js` | 265.00 kB | 89.50 kB |
+| `docs-*.js` | 123.63 kB | 37.54 kB |
+| `mission-*.css` | 15.99 kB | 2.70 kB |
+| `dist/` total on disk | 1,621,881 bytes | n/a |
+
+No budget is defined in the repository, so no pass or fail is claimed. The Operations chunk is the largest.
+
+## Review findings
+
+Independent Goldfish review status: PENDING_INDEPENDENT_REVIEW. No independent review has been performed. The findings above were found by the implementing agents' own tests and axe.
+
+## Known gaps
+
+- No Settings logout: the session provider has no logout and `contracts/openapi.json` defines no logout endpoint (no `/auth` paths), so none was added.
+- Field errors are available on `DisplayError.fieldErrors` but forms do not yet render them per field.
+- Workspace switching for cookie sessions is not supported by any endpoint (see endpoint-dependencies.md).
+- The e2e suite does not exercise populated pages. A Compose-stack run (`E2E_BASE_URL`) is needed for that.

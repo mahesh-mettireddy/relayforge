@@ -320,7 +320,13 @@ function MissionRun({ id }: { id: string }) {
     key: runKey(id),
     fetcher: (client, signal) => client.GET("/v1/runs/{id}", { params: { path: { id } }, signal }),
   });
-  return <QueryBoundary query={query} endpoint="GET /v1/runs/{id}" label="Run">{(run) => <Mission runId={id} run={run} />}</QueryBoundary>;
+  return (
+    <>
+      {/* Loading and error states keep the page's single h1; the loaded view renders its own header. */}
+      {query.data ? null : <PageHeader title={`Mission Control ${id}`} breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: id }]} />}
+      <QueryBoundary query={query} endpoint="GET /v1/runs/{id}" label="Run">{(run) => <Mission runId={id} run={run} />}</QueryBoundary>
+    </>
+  );
 }
 
 export default function MissionPage() {

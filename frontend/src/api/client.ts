@@ -94,6 +94,32 @@ export interface DisplayError {
   /** ErrorEnvelope.request_id or the X-Request-ID response header (the header wins). */
   requestId?: string;
   retryAfterSeconds?: number;
+  /** Per-field validation failures (UI-91). Field path and machine code only; the server message text is never carried. */
+  fieldErrors?: FieldErrorCode[];
+}
+
+export interface FieldErrorCode {
+  field: string;
+  code: string;
+}
+
+const FIELD_RE = /^[A-Za-z0-9_.[\]-]{1,128}$/;
+const FIELD_CODE_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+const MAX_FIELD_ERRORS = 50;
+
+/** Extracts safe (field, code) pairs from an ErrorEnvelope body. Entries that are malformed or have unusual characters are dropped. */
+export function toFieldErrors(body: unknown): FieldErrorCode[] {
+  if (!body || typeof body !== "object") return [];
+  const raw = (body as Record<string, unknown>).field_errors;
+  if (!Array.isArray(raw)) return [];
+  const out: FieldErrorCode[] = [];
+  for (const item of raw) {
+    if (out.length >= MAX_FIELD_ERRORS) break;
+    if (!item || typeof item !== "object") continue;
+    const { field, code } = item as Record<string, unknown>;
+    if (typeof field === "string" && typeof code === "string" && FIELD_RE.test(field) && FIELD_CODE_RE.test(code)) out.push({ field, code });
+  }
+  return out;
 }
 
 /** True for a body shaped like the contract's ErrorEnvelope (required: code, message, request_id, retryable). */
@@ -110,14 +136,16 @@ export function isErrorEnvelope(body: unknown): body is ErrorEnvelope {
 
 /**
  * Maps an HTTP response to a display error. Only the envelope's code, retryable flag and request_id are
- * kept. The message, details and field_errors are never surfaced here (they may carry internal text).
+ * kept, plus field_errors reduced to field and code. The message, details and field error messages are never surfaced (they may carry internal text).
  */
 export function toDisplayError(status: number | null, body?: unknown, headers?: Headers): DisplayError {
   const envelope = isErrorEnvelope(body) ? body : undefined;
   const requestId = headers?.get("x-request-id") || envelope?.request_id || undefined;
   const retryAfter = headers?.get("retry-after");
   const retryAfterSeconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
+  const fieldErrors = envelope ? toFieldErrors(body) : [];
   const base = {
+    ...(fieldErrors.length > 0 ? { fieldErrors } : {}),
     ...(envelope ? { code: envelope.code, retryable: envelope.retryable } : {}),
     ...(requestId ? { requestId } : {}),
     ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),

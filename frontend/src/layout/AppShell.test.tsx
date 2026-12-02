@@ -41,30 +41,35 @@ describe("app shell", () => {
     ]);
   });
 
-  it.each(MENUS.map((m) => [m.label, m.path] as const))("%s route renders one h1 and an honest not-connected state", async (label, path) => {
+  it.each(MENUS.map((m) => [m.label, m.path] as const))("%s route renders exactly one h1 and is no longer the not-connected stub", async (label, path) => {
     renderAt(path);
     expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(await screen.findByTestId("not-connected")).toHaveTextContent("Not yet connected");
-    // No fabricated figures: the placeholder shows no multi-digit numbers.
-    expect(screen.getByRole("main").textContent).not.toMatch(/\b\d{2,}\b/);
-  });
-
-  it("serves the spec's parameterised routes", async () => {
-    renderAt("/runs/abc/mission");
-    expect(await screen.findByRole("heading", { level: 1, name: "Mission Control" })).toBeInTheDocument();
-    renderAt("/runs/abc/context");
-    expect(await screen.findAllByRole("heading", { level: 1, name: "Context Inspector" })).not.toHaveLength(0);
+    expect(screen.queryByTestId("not-connected")).not.toBeInTheDocument();
   });
 
   it.each([
+    ["/runs/abc", "Run abc"],
+    ["/runs/abc/mission", "Mission Control abc"],
+    ["/runs/abc/context", "Context Inspector"],
+    ["/workflows/w1", "Workflow Studio"],
     ["/connectors/c1", "Forge Registry"],
     ["/approvals/a1", "Approval Inbox"],
-    ["/workflows/w1", "Workflow Studio"],
-    ["/runs/r1", "Run Explorer"],
-  ])("resolves %s to the %s page module", async (path, label) => {
+  ])("parameterised route %s renders one h1 named %s", async (path, label) => {
     renderAt(path);
     expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("navigates to every menu through the sidebar links", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/");
+    const nav = await screen.findByRole("navigation", { name: "Primary" });
+    for (const m of MENUS) {
+      await user.click(within(nav).getByRole("link", { name: m.label }));
+      expect(router.state.location.pathname).toBe(m.path);
+      expect(await screen.findByRole("heading", { level: 1, name: m.label })).toBeInTheDocument();
+    }
   });
 
   it("shows a not-found page for unknown routes", async () => {

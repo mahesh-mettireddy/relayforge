@@ -177,7 +177,7 @@ export default function OverviewPage() {
         <Tile to="/runs" label="Active runs">{tileValue(active, countOf)}</Tile>
         <Tile to="/runs" label="Queued runs">{tileValue(queued, countOf)}</Tile>
         <Tile to="/approvals" label="Pending approvals">{tileValue(approvals, countOf)}</Tile>
-        <Tile to="/registry" label="Connectors">
+        <Tile to="/connectors" label="Connectors">
           {tileValue(connectors, (p) => {
             const states = connectorStates(p);
             return states.length === 0 && p.items.length > 0 ? `${countOf(p)}, health UNKNOWN` : `${countOf(p)}, ${states.filter((s) => s === "VALIDATED" || s === "SHADOW_READY").length} validated`;
@@ -197,8 +197,8 @@ export default function OverviewPage() {
         <section aria-label="Quick start" className="mb-6 rounded-md border border-line bg-surface p-4">
           <h2 className="text-base font-semibold">Quick start</h2>
           <ul className="mt-2 list-disc pl-5 text-sm">
-            {noConnectors ? <li><Link className="underline" to="/registry">Register and validate a connector</Link></li> : null}
-            {noRuns ? <li><Link className="underline" to="/studio">Publish a contract and start a run</Link></li> : null}
+            {noConnectors ? <li><Link className="inline-flex min-h-6 items-center underline" to="/connectors">Register and validate a connector</Link></li> : null}
+            {noRuns ? <li><Link className="inline-flex min-h-6 items-center underline" to="/workflows">Publish a contract and start a run</Link></li> : null}
           </ul>
         </section>
       ) : null}
