@@ -1,0 +1,6 @@
+# Test and lint dependencies for the example environment. Runtime pins are in mcp_server/requirements.in (hashed lock: requirements.txt).
+-r mcp_server/requirements.in
+psycopg[binary]==3.2.9
+pgserver==0.1.4
+pytest==8.4.1
+ruff==0.12.7
