@@ -15,6 +15,7 @@ import {
   buttonCls,
   ChangeError,
   deep,
+  dropSecrets,
   emptySecretRef,
   Field,
   fmtTime,
@@ -439,7 +440,7 @@ function ConnectorDetail({ id }: { id: string }) {
               <ConnectorForm
                 mode="revise"
                 initial={{
-                  config: JSON.stringify(c.config ?? latest.config ?? {}, null, 2),
+                  config: JSON.stringify(dropSecrets(c.config ?? latest.config ?? {}), null, 2),
                   scopes: strList(c.network_scopes ?? latest.network_scopes).join("\n"),
                 }}
                 submitting={revise.isPending}

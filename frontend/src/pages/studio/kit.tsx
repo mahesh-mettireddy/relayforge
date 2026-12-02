@@ -326,3 +326,13 @@ export function SecretRefFields({ id, label, value, onChange, required, error }:
     </fieldset>
   );
 }
+
+/** Copy of a value without any secret-looking entries, for prefilling an edit form. */
+export function dropSecrets(value: unknown): unknown {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(redact(v) as Rec).filter(([, x]) => x !== "[redacted]").map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return walk(value);
+}
