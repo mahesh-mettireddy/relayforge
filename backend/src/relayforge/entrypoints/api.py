@@ -28,6 +28,7 @@ from relayforge.api.auth.errors import install_error_handlers as install_auth_er
 from relayforge.api.auth.router import Authenticator, build_router
 from relayforge.api.connectors import build_connectors_router
 from relayforge.api.contracts import build_contracts_router
+from relayforge.api.grants import build_grants_router
 from relayforge.api.health import build_health_router
 from relayforge.api.problem import (
     RequestContextMiddleware,
@@ -39,6 +40,7 @@ from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
 from relayforge.infrastructure.db.connector_store import ConnectorStore
 from relayforge.infrastructure.db.contract_store import ContractStore
+from relayforge.infrastructure.db.grant_store import GrantStore
 from relayforge.infrastructure.db.pool import build_pool
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
@@ -138,6 +140,7 @@ def create_app(
     store = RunStore(pool.connection)
     contracts = ContractStore(pool.connection)
     connectors = ConnectorStore(pool.connection)
+    grants = GrantStore(pool.connection)
     reader = StreamReader(pool.connection)
     hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
 
@@ -183,6 +186,7 @@ def create_app(
     app.include_router(build_runs_router(auth, store, hub, reader))
     app.include_router(build_contracts_router(auth, contracts))
     app.include_router(build_connectors_router(auth, connectors))
+    app.include_router(build_grants_router(auth, grants))
     drop_default_validation_responses(app)
     return app
 

@@ -11,6 +11,7 @@ from api_helpers import (
     admin,
     cookies_from,
     err,
+    example,
     make_world,
     provision_member,
     schema_check,
@@ -45,6 +46,7 @@ def test_me_returns_the_typed_principal_for_bearer_and_cookie(http, env, keys) -
         assert r.status_code == 200, r.text
         body = r.json()
         schema_check("Me", body)
+        example("api_004_me", body)
         assert body["principal"]["id"] == a["principal_id"] and body["principal"]["kind"] == "HUMAN"
         assert body["workspace_id"] == a["workspace_id"] and body["roles"] == ["operator"]
         assert r.headers["cache-control"] == "no-store"
@@ -60,6 +62,7 @@ def test_workspaces_lists_only_the_callers_memberships_and_paginates(http, env) 
     assert r.status_code == 200, r.text
     page = r.json()
     schema_check("Page_Workspace", page)
+    example("api_005_workspaces", page)
     assert {w["id"] for w in page["items"]} == {a["workspace_id"], b["workspace_id"]}
     assert foreign["workspace_id"] not in json.dumps(page) and page["next_cursor"] is None
     first = http.get("/v1/workspaces", params={"limit": 1}, headers=cookie).json()
@@ -81,6 +84,7 @@ def test_switch_rotates_the_session_and_the_old_cookie_stops_working(http, env) 
     assert r.status_code == 200, r.text
     me = r.json()
     schema_check("Me", me)
+    example("api_006_switch_workspace", me)
     assert me["workspace_id"] == b["workspace_id"] and me["principal"]["id"] == b["principal_id"]
     assert r.headers["cache-control"] == "no-store"
     fresh = cookies_from(r)

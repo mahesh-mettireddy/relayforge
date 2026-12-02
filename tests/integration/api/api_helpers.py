@@ -135,3 +135,13 @@ def cookies_from(response) -> dict[str, str]:  # type: ignore[no-untyped-def]
         name, _, rest = header.partition("=")
         out[name] = rest.partition(";")[0]
     return out
+
+
+def example(name: str, payload: Any) -> None:
+    """Writes a real, schema-checked response to $RF_EXAMPLE_DIR when it is set (used to publish examples)."""
+    import os
+
+    target = os.environ.get("RF_EXAMPLE_DIR")
+    if target:
+        Path(target).mkdir(parents=True, exist_ok=True)
+        (Path(target) / f"{name}.json").write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")

@@ -8,7 +8,7 @@ import dataclasses
 import json
 import uuid
 
-from api_helpers import ORIGIN, admin, err, idem, make_world, schema_check, session_cookie
+from api_helpers import ORIGIN, admin, err, example, idem, make_world, schema_check, session_cookie
 
 from relayforge.api.auth.router import CSRF_HEADER
 from relayforge.infrastructure.outbox.relay import START_KINDS, OutboxRelay, OutboxRow, RelayConfig
@@ -60,6 +60,7 @@ def test_create_registers_a_connector_with_secret_references_only(http, env, key
     assert r.status_code == 201, r.text
     connector = r.json()
     schema_check("Connector", connector)
+    example("api_011_connector", connector)
     rev = connector["latest_revision"]
     assert connector["effective_state"] == "REGISTERED" and rev["lifecycle_state"] == "REGISTERED"
     assert connector["current_revision_id"] is None and rev["revision_no"] == 1 and connector["health"] is None
@@ -177,6 +178,7 @@ def test_new_revisions_need_if_match_and_the_latest_base(http, env, keys) -> Non
     assert replay.status_code == 201 and replay.headers["idempotent-replayed"] == "true" and replay.json() == rev
     detail = http.get(f"/v1/connectors/{c['id']}", headers=w.headers)
     schema_check("ConnectorDetail", detail.json())
+    example("api_012_connector_detail", detail.json())
     assert detail.headers["etag"] == '"2"' and [x["revision_no"] for x in detail.json()["revisions"]] == [2, 1]
     assert detail.json()["latest_revision"]["id"] == rev["id"] and detail.json()["latest_validation"] is None
     # the first revision is untouched
@@ -196,6 +198,7 @@ def test_validation_enqueues_one_outbox_row_and_reports_status(http, env, keys) 
     assert r.status_code == 202, r.text
     accepted = r.json()
     schema_check("ValidationAccepted", accepted)
+    example("api_014_validation_accepted", accepted)
     vid = accepted["validation_id"]
     assert accepted["status_link"] == f"/v1/connectors/{c['id']}/validations/{vid}"
     # the row the ValidationWorkflow's relay consumes: same shape as the START_VALIDATION row of the worker tests
@@ -234,6 +237,7 @@ def test_validation_enqueues_one_outbox_row_and_reports_status(http, env, keys) 
                        {"name": "connectivity", "passed": True, "detail": ""}]), json.dumps(["receipt_verification"]), vid))
     done = http.get(accepted["status_link"], headers=w.headers).json()
     schema_check("ValidationReport", done)
+    example("api_017_validation_report", done)
     assert done["outcome"] == "FAILED" and done["finished_at"] and done["not_tested"] == ["receipt_verification"]
     assert {(x["check_id"], x["outcome"], x["critical"]) for x in done["checks"]} == {
         ("authentication", "FAIL", True), ("connectivity", "PASS", False)}
@@ -276,6 +280,7 @@ def test_revoking_a_revision_ends_its_activations_and_bumps_the_epoch(http, env,
     assert r.status_code == 200, r.text
     rev = r.json()
     schema_check("ConnectorRevision", rev)
+    example("api_016_revoked_revision", rev)
     assert rev["lifecycle_state"] == "REVOKED" and rev["revoked_at"] and rev["revoke_reason"] == "credential leaked"
     assert admin(env, "SELECT status, revoked_by, revoke_reason FROM activations WHERE id = %s", (s.activation,)) == [
         ("REVOKED", w.principal, "CONNECTOR_REVOKED")]
@@ -320,6 +325,7 @@ def test_connector_and_capability_lists_filter_and_paginate(http, env, keys) -> 
     caps = http.get("/v1/capabilities", headers=w.headers)
     assert caps.status_code == 200, caps.text
     schema_check("Page_Capability", caps.json())
+    example("api_015_capabilities", caps.json())
     by_key = {c["capability_key"]: c for c in caps.json()["items"]}
     assert set(by_key) == {"orders.read", "orders.update"}
     assert by_key["orders.read"]["effect_class"] == "READ" and by_key["orders.read"]["validation_state"] == "REGISTERED"

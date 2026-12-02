@@ -7,7 +7,7 @@ INV-18 tenant isolation, SEC-04 CSRF.
 import copy
 import uuid
 
-from api_helpers import ORIGIN, admin, err, idem, make_world, schema_check, session_cookie
+from api_helpers import ORIGIN, admin, err, example, idem, make_world, schema_check, session_cookie
 
 from relayforge.api.auth.router import CSRF_HEADER
 
@@ -63,6 +63,7 @@ def test_create_returns_contract_with_a_draft_and_audits(http, env, keys) -> Non
     assert r.status_code == 201, r.text
     contract = r.json()
     schema_check("Contract", contract)
+    example("api_021_contract", contract)
     assert contract["draft_revision_id"] and contract["latest_published_revision_id"] is None
     assert contract["created_by"] == str(w.principal) and contract["revision"] == 1 and etag(r) == '"1"'
     # idempotent replay: same body, no second contract
@@ -197,6 +198,7 @@ def test_publish_is_gated_by_hash_validation_permission_and_cas(http, env, keys)
     assert r.status_code == 201, r.text
     published = r.json()
     schema_check("ContractRevision", published)
+    example("api_026_published_revision", published)
     assert published["state"] == "PUBLISHED" and published["validation"] is None
     assert published["content_hash"] == draft["content_hash"] and published["published_by"] == str(w.principal)
     assert published["published_at"] and published["revision"] == 2 and etag(r) == '"2"'
@@ -233,6 +235,7 @@ def test_next_revision_from_published_and_diff(http, env, keys) -> None:  # type
     assert r.status_code == 201, r.text
     nxt = r.json()
     schema_check("ContractRevision", nxt)
+    example("api_028_new_draft", nxt)
     assert nxt["state"] == "DRAFT" and nxt["revision_no"] == 2 and nxt["content_hash"] == first["content_hash"]
     assert nxt["capability_ids"] == first["capability_ids"] and nxt["validation"]["valid"] is True
     assert http.post(url, json={}, headers={**w.headers, **key, "If-Match": '"2"'}).json() == nxt
@@ -244,6 +247,7 @@ def test_next_revision_from_published_and_diff(http, env, keys) -> None:  # type
     diff = http.get(f"/v1/contracts/{c['id']}/diff", params={"from": 1, "to": 2}, headers=w.headers)
     assert diff.status_code == 200, diff.text
     schema_check("ContractDiff", diff.json())
+    example("api_025_diff", diff.json())
     assert {c_["path"]: (c_["before"], c_["after"]) for c_ in diff.json()["changes"]} == {
         "/budgets/TOKENS": (1000, 5), "/default_mode": ("shadow", "dry_run")}
     same = http.get(f"/v1/contracts/{c['id']}/diff", params={"from": 1, "to": 1}, headers=w.headers).json()
