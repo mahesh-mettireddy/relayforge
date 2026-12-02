@@ -50,6 +50,17 @@ def check(model: dict) -> list[str]:
                 bad.append(f"{s} must wait for temporal-namespace to complete")
             if not (svcs[s].get("environment") or {}).get("TEMPORAL_NAMESPACE"):
                 bad.append(f"{s} must set TEMPORAL_NAMESPACE explicitly")
+    for s, d in svcs.items():
+        oneshot = (d.get("labels") or {}).get("relayforge.lifecycle") == "oneshot"
+        if s in ("temporal-schema", "temporal-namespace", "migrate") and not oneshot:
+            bad.append(f"{s} must be labelled relayforge.lifecycle=oneshot so compose_up.py runs it outside --wait")
+        if oneshot and d.get("restart") not in ("no", None):
+            bad.append(f"{s} is a one-shot and must not restart")
+        if not oneshot and d.get("restart") in ("no", None):
+            bad.append(f"{s} is long-running and needs a restart policy, or must be labelled one-shot")
+    if "temporal-namespace" in svcs:
+        if (svcs["temporal-namespace"].get("depends_on") or {}).get("temporal", {}).get("condition") != "service_healthy":
+            bad.append("temporal-namespace must wait for temporal to be healthy")
     if "api" in svcs and set(svcs["api"].get("networks") or {}) & {"control", "model-internal", "demo"}:
         bad.append("api is on control, model-internal or demo")
     return bad

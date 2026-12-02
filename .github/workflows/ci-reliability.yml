@@ -108,7 +108,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: bash scripts/ci/make_ci_secrets.sh
-      - run: docker compose up -d --build --wait --wait-timeout 600
+      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
       - name: Chaos and concurrency suites
         working-directory: backend
         run: |
