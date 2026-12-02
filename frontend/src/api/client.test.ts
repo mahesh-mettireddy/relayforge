@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { syntheticProblemBody, syntheticScope } from "../testing/fixtures";
-import { createApiClient, toDisplayError } from "./client";
-import { scopedKey } from "./queryKeys";
+import { createApiClient, isErrorEnvelope, toDisplayError, toDisplayErrorFromResponse } from "./client";
+import { endpointKey, queryKeys, scopedKey } from "./queryKeys";
 
 describe("toDisplayError", () => {
   it.each([
@@ -10,6 +10,7 @@ describe("toDisplayError", () => {
     [404, "not_found"],
     [409, "conflict"],
     [412, "conflict"],
+    [428, "conflict"],
     [429, "rate_limited"],
     [503, "unavailable"],
     [500, "server"],
@@ -24,12 +25,37 @@ describe("toDisplayError", () => {
 
   it("exposes only request_id and retry-after, never the body", () => {
     const e = toDisplayError(429, syntheticProblemBody, new Headers({ "retry-after": "7" }));
-    expect(e).toEqual({ status: 429, kind: "rate_limited", requestId: "req-synthetic-0001", retryAfterSeconds: 7 });
+    expect(e).toEqual({
+      status: 429,
+      kind: "rate_limited",
+      code: "RATE_LIMITED",
+      retryable: true,
+      requestId: "req-synthetic-0001",
+      retryAfterSeconds: 7,
+    });
     expect(JSON.stringify(e)).not.toContain("internal detail");
   });
 
   it("prefers the x-request-id header", () => {
     expect(toDisplayError(500, syntheticProblemBody, new Headers({ "x-request-id": "hdr" })).requestId).toBe("hdr");
+  });
+});
+
+describe("ErrorEnvelope handling", () => {
+  it("accepts only a complete envelope", () => {
+    expect(isErrorEnvelope(syntheticProblemBody)).toBe(true);
+    expect(isErrorEnvelope({ code: "X", request_id: "r" })).toBe(false);
+    expect(isErrorEnvelope(null)).toBe(false);
+    expect(isErrorEnvelope("text")).toBe(false);
+  });
+
+  it("ignores a body that is not an envelope", () => {
+    expect(toDisplayError(500, { request_id: "r", detail: "x" })).toEqual({ status: 500, kind: "server" });
+  });
+
+  it("reads the X-Request-ID header and Retry-After from a Response", () => {
+    const res = new Response(null, { status: 503, headers: { "X-Request-ID": "hdr-1", "Retry-After": "3" } });
+    expect(toDisplayErrorFromResponse(res)).toEqual({ status: 503, kind: "unavailable", requestId: "hdr-1", retryAfterSeconds: 3 });
   });
 });
 
@@ -48,5 +74,19 @@ describe("scopedKey", () => {
 describe("createApiClient", () => {
   it("builds a client from the generated contract types", () => {
     expect(typeof createApiClient("http://localhost").GET).toBe("function");
+  });
+});
+
+describe("typed query keys", () => {
+  it("builds scoped keys for endpoints in the contract", () => {
+    expect(queryKeys.runs(syntheticScope, { state: "running" })).toEqual([
+      "tenant", "tenant-synthetic", "principal", "principal-synthetic", "GET", "/v1/runs", { state: "running" },
+    ]);
+    expect(queryKeys.run(syntheticScope, "r1").slice(4)).toEqual(["GET", "/v1/runs/{id}", { id: "r1" }]);
+  });
+
+  it("rejects a path that is not in the contract at compile time", () => {
+    // @ts-expect-error /v1/not-in-contract is not a GET path in contracts/openapi.json
+    expect(endpointKey(syntheticScope, "/v1/not-in-contract").slice(4)).toEqual(["GET", "/v1/not-in-contract"]);
   });
 });

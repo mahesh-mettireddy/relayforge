@@ -99,6 +99,11 @@ jobs:
           npm run typecheck
           npm test -- --run
           npm run build
+      - name: Generated API schema is in sync with contracts/openapi.json
+        working-directory: frontend
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/generated/schema.ts
 
   gateway:
     needs: detect
