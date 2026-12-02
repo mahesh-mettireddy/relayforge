@@ -1,9 +1,24 @@
-import { Menu as MenuIcon, Search } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router";
+import { Command, HelpCircle, Menu as MenuIcon, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { MENUS, type MenuDef } from "../routes/menus";
 import { useTheme, type ThemePreference } from "../theme/theme";
+import { CommandPalette } from "./CommandPalette";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { HelpDialog } from "./HelpDialog";
+
+const SINGLE_KEYS_STORAGE = "rf.single-key-shortcuts";
+/** UI-31: `g` then a letter. */
+const GO_TO: Record<string, string> = { o: "/", r: "/runs", a: "/approvals" };
+const GO_TIMEOUT_MS = 1500;
+
+function readSingleKeys(): boolean {
+  try {
+    return window.localStorage.getItem(SINGLE_KEYS_STORAGE) !== "off";
+  } catch {
+    return true;
+  }
+}
 
 function isTextTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
@@ -34,14 +49,54 @@ export function AppShell() {
   const { preference, setPreference } = useTheme();
   const [open, setOpen] = useState(() => window.matchMedia("(min-width: 768px)").matches);
 
-  // UI-31: `[` toggles the sidebar. Single-character shortcuts are inactive in text fields.
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<"palette" | "help" | null>(null);
+  const [singleKeys, setSingleKeys] = useState(readSingleKeys);
+  const pendingG = useRef<number | null>(null);
+
+  const updateSingleKeys = (v: boolean) => {
+    setSingleKeys(v);
+    try {
+      window.localStorage.setItem(SINGLE_KEYS_STORAGE, v ? "on" : "off");
+    } catch {
+      /* preference is session-only when storage is unavailable */
+    }
+  };
+
+  // UI-31: Ctrl/Cmd+K, `?`, `[` and `g` then a letter. Single-character shortcuts are inactive in
+  // text fields, while a dialog is open, and when the user has turned them off (WCAG 2.1.4).
   useEffect(() => {
+    const clearG = () => {
+      if (pendingG.current !== null) window.clearTimeout(pendingG.current);
+      pendingG.current = null;
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(e.target)) setOpen((v) => !v);
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        clearG();
+        setDialog((d) => (d === "palette" ? null : "palette"));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || isTextTarget(e.target) || dialog !== null || !singleKeys) return;
+      if (pendingG.current !== null) {
+        const path = GO_TO[e.key];
+        clearG();
+        if (path) {
+          e.preventDefault();
+          void navigate(path);
+          return;
+        }
+      }
+      if (e.key === "[") setOpen((v) => !v);
+      else if (e.key === "?") setDialog("help");
+      else if (e.key === "g") pendingG.current = window.setTimeout(clearG, GO_TIMEOUT_MS);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      clearG();
+    };
+  }, [dialog, singleKeys, navigate]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -73,12 +128,32 @@ export function AppShell() {
         </button>
         <button
           type="button"
+          onClick={() => setDialog("palette")}
+          aria-haspopup="dialog"
+          title="Command palette (Ctrl/Cmd+K)"
+          className="ml-auto inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-3"
+        >
+          <Command aria-hidden="true" size={14} />
+          <span>Command palette</span>
+        </button>
+        <button
+          type="button"
           disabled
           title="Unavailable: search is not bound yet"
-          className="ml-auto inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-3 text-muted"
+          className="inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-3 text-muted"
         >
           <Search aria-hidden="true" size={14} />
           <span>Search: Unavailable</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setDialog("help")}
+          aria-haspopup="dialog"
+          title="Keyboard shortcuts (?)"
+          className="inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-3"
+        >
+          <HelpCircle aria-hidden="true" size={14} />
+          <span>Shortcuts</span>
         </button>
         <ConnectionStatus />
         <label className="flex items-center gap-1 text-xs">
@@ -119,6 +194,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      {dialog === "palette" ? <CommandPalette onClose={() => setDialog(null)} /> : null}
+      {dialog === "help" ? <HelpDialog onClose={() => setDialog(null)} singleKeys={singleKeys} onSingleKeys={updateSingleKeys} /> : null}
     </div>
   );
 }
