@@ -37,6 +37,7 @@ from relayforge.api.auth.errors import install_error_handlers as install_auth_er
 from relayforge.api.auth.router import Authenticator, build_router
 from relayforge.api.connectors import build_connectors_router
 from relayforge.api.contracts import build_contracts_router
+from relayforge.api.feedback import build_feedback_router
 from relayforge.api.governance import (
     build_activations_router,
     build_approvals_router,
@@ -45,6 +46,7 @@ from relayforge.api.governance import (
 )
 from relayforge.api.grants import build_grants_router
 from relayforge.api.health import build_health_router
+from relayforge.api.operations import build_operations_router
 from relayforge.api.problem import (
     RequestContextMiddleware,
     drop_default_validation_responses,
@@ -65,7 +67,9 @@ from relayforge.infrastructure.db.audit_store import AuditStore
 from relayforge.infrastructure.db.connector_store import ConnectorStore
 from relayforge.infrastructure.db.contract_store import ContractStore
 from relayforge.infrastructure.db.eval_api_store import EvalApiStore, EvalSettings
+from relayforge.infrastructure.db.feedback_store import FeedbackStore
 from relayforge.infrastructure.db.grant_store import GrantStore
+from relayforge.infrastructure.db.ops_store import OpsStore
 from relayforge.infrastructure.db.policy_store import PolicyStore, PrivacyStore
 from relayforge.infrastructure.db.pool import build_pool
 from relayforge.infrastructure.db.profile_store import ModelProfileStore, PromptVersionStore
@@ -205,6 +209,7 @@ def create_app(
     run_reads, artifacts = RunReadStore(pool.connection), ArtifactStore(pool.connection)
     audit = AuditStore(pool.connection)
     administration = AdminStore(pool.connection, identity.issuer)
+    ops, feedback = OpsStore(pool.connection), FeedbackStore(pool.connection)
     approvals = ApprovalApiStore(pool.connection, PgApprovalStore(_async_connection(settings.dsn)))
     evaluations = EvalApiStore(
         pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
@@ -262,6 +267,8 @@ def create_app(
     app.include_router(build_artifacts_router(auth, artifacts))
     app.include_router(build_audit_router(auth, audit))
     app.include_router(build_administration_router(auth, administration))
+    app.include_router(build_operations_router(auth, ops))
+    app.include_router(build_feedback_router(auth, feedback))
     app.include_router(build_approvals_router(auth, approvals))
     app.include_router(build_evaluations_router(auth, evaluations))
     app.include_router(build_activations_router(auth, activations))

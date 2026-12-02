@@ -8621,7 +8621,7 @@
         },
         "responses": {
           "201": {
-            "description": "201 Feedback in review state PENDING (sanitized before storage)",
+            "description": "201 Feedback in review state PENDING (screened before storage, never stored when the text holds an identifier or a secret)",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/X-Request-ID"
@@ -8684,7 +8684,7 @@
             }
           },
           "403": {
-            "description": "Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN)",
+            "description": "Codes: PRIVACY_BLOCKED",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/X-Request-ID"
@@ -8702,7 +8702,10 @@
                   "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "PRIVACY_BLOCKED"
+            ]
           },
           "404": {
             "description": "NOT_FOUND",
@@ -8726,7 +8729,7 @@
             }
           },
           "422": {
-            "description": "Codes: PRIVACY_BLOCKED",
+            "description": "Error",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/X-Request-ID"
@@ -8745,9 +8748,7 @@
                 }
               }
             },
-            "x-error-codes": [
-              "PRIVACY_BLOCKED"
-            ]
+            "x-error-codes": []
           },
           "429": {
             "description": "RATE_LIMITED",
@@ -23294,7 +23295,7 @@
   },
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "57f29ceb67f85d8034d2a4d46d67a8a33a6f070489f03d38eb8e5fff1e4eba75"
+    "sha256": "527a691b966272c9e048e693435f9df31b26e63c3f2a5c812a93126a874bdcd7"
   },
   "x-relayforge-error-catalogue": [
     {

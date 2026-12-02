@@ -548,7 +548,7 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 | API-070 | `GET /v1/activations` | `activation:read` | `limit`, `cursor`, `status?`, `contract_id?` | `Page<Activation>` with `effective_status` and stale reason | 200 | none | none | L1 |
 | API-071 | `POST /v1/activations` | `activation:publish` | `ActivationCreate` | `201 Activation` ACTIVE with manifest hash. Requires complete current evidence and no critical failed or unknown checks. The activator is not the evaluation author. | 201, 422 `EVIDENCE_INCOMPLETE`, 409 `ACTIVATION_STALE`, 403 | IK | `activation.published` | L2 |
 | API-072 | `POST /v1/activations/{id}/revoke` | `activation:revoke` | `ReasonRequest` | `200 Activation` REVOKED, revocation epoch bumped | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `activation.revoked` | L2 |
-| API-080 | `POST /v1/feedback` | `feedback:write` | `FeedbackCreate` | `201 Feedback` in review state PENDING (sanitized before storage) | 201, 422 `PRIVACY_BLOCKED` | IK | `feedback.submitted` | L3 |
+| API-080 | `POST /v1/feedback` | `feedback:write` | `FeedbackCreate` | `201 Feedback` in review state PENDING (screened before storage, never stored when the text holds an identifier or a secret) | 201, 403 `PRIVACY_BLOCKED` (ERR-051), 422 | IK | `feedback.submitted` | L3 |
 | API-081 | `GET /v1/feedback` | `feedback:read` | `limit`, `cursor`, `review_state?` | `Page<Feedback>` | 200 | none | none | L3 |
 | API-082 | `POST /v1/feedback/{id}/review` | `feedback:review` | `FeedbackReview` | `200 Feedback` | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `feedback.reviewed` | L3 |
 
