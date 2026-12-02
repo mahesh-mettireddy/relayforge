@@ -289,7 +289,7 @@ class Typed(unittest.TestCase):
                                     f"{path}/{k}")
 
     def test_every_request_and_response_body_is_a_named_schema(self):
-        for path, method, op in ops():
+        for _path, _method, op in ops():
             bodies = []
             for media in op.get("requestBody", {}).get("content", {}).values():
                 bodies.append(media["schema"])
