@@ -18,6 +18,21 @@ def _required(env: Mapping[str, str], name: str) -> str:
     return value
 
 
+def _read_file(env: Mapping[str, str], name: str) -> bytes:
+    """Bytes of the file that setting `name` points to. Errors name the setting, never the path or content."""
+    try:
+        return Path(_required(env, name)).read_bytes()
+    except OSError as exc:
+        raise IdentityConfigError(f"{name} names a file that cannot be read: {type(exc).__name__}") from None
+
+
+def _seconds(env: Mapping[str, str], name: str, default: int) -> int:
+    try:
+        return int(env.get(name, str(default)))
+    except ValueError:
+        raise IdentityConfigError(f"{name} must be a whole number") from None
+
+
 @dataclass(frozen=True)
 class IdentitySettings:
     issuer: str
@@ -42,8 +57,8 @@ class IdentitySettings:
         if not algorithms or bad:
             raise IdentityConfigError("RF_OIDC_ALGORITHMS must list asymmetric algorithms only")
         origins = frozenset(o.strip().rstrip("/") for o in _required(env, "RF_ALLOWED_ORIGINS").split(","))
-        signing = Path(_required(env, "RF_SESSION_SIGNING_KEY_FILE")).read_bytes().strip()
-        secret = Path(_required(env, "RF_OIDC_CLIENT_SECRET_FILE")).read_text().strip()
+        signing = _read_file(env, "RF_SESSION_SIGNING_KEY_FILE").strip()
+        secret = _read_file(env, "RF_OIDC_CLIENT_SECRET_FILE").decode("utf-8", errors="replace").strip()
         if len(signing) < 32 or not secret:
             raise IdentityConfigError("signing key under 32 bytes or empty client secret")
         return cls(
@@ -57,6 +72,6 @@ class IdentitySettings:
             signing_key=signing,
             allowed_origins=origins,
             algorithms=algorithms,
-            session_idle_seconds=int(env.get("RF_SESSION_IDLE_SECONDS", "1800")),
-            session_absolute_seconds=int(env.get("RF_SESSION_ABSOLUTE_SECONDS", "28800")),
+            session_idle_seconds=_seconds(env, "RF_SESSION_IDLE_SECONDS", 1800),
+            session_absolute_seconds=_seconds(env, "RF_SESSION_ABSOLUTE_SECONDS", 28800),
         )
