@@ -69,10 +69,10 @@ def test_upgrade_downgrade_upgrade_returns_to_the_same_catalog(scratch):
     at_head = _state(scratch)
     downgrade(scratch, "0003_rls_roles_grants")
     tables, policies, _, _, version = _state(scratch)
-    assert version == [("0003_rls_roles_grants",)] and "budget_reservations" not in tables and policies > 60
+    assert version == [("0003_rls_roles_grants",)] and not tables & {"budget_reservations", "recovery_mode", "recovery_mode_events"} and policies > 60
     downgrade(scratch, "0002_integrity")
     tables, policies, _, _, version = _state(scratch)
-    assert version == [("0002_integrity",)] and policies == 0 and tables >= set(TABLE_TIERS) - {"budget_reservations"}
+    assert version == [("0002_integrity",)] and policies == 0 and tables >= set(TABLE_TIERS) - {"budget_reservations", "recovery_mode", "recovery_mode_events"}
     downgrade(scratch, "0001_tables")
     tables, _, triggers, funcs, version = _state(scratch)
     assert version == [("0001_tables",)] and triggers == 0 and funcs == 0

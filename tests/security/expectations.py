@@ -26,9 +26,13 @@ TABLE_TIERS: dict[str, str] = {
     "retention_jobs": "L3", "audit_exports": "L3", "run_clarifications": "L1", "transition_keys": "L1",
     "context_envelopes": "L1", "run_capability_revocations": "L1", "tenant_events": "L1", "reconcile_queue": "L1",
     "security_audit_events": "L1", "budget_reservations": "L1",
+    "recovery_mode": "L2", "recovery_mode_events": "L2",
 }
-TABLES_WITHOUT_RLS = {"security_audit_events", "alembic_version"}  # DATA-RLS-01
-TENANT_TABLES = sorted(t for t in TABLE_TIERS if t != "security_audit_events")  # 60, includes tenants
+# DATA-RLS-01. recovery_mode (RF-B09) holds one platform row that every claiming role must read, and its history
+# is reachable by rf_admin only. Both carry a nullable tenant_id as a scope id, not as tenant data.
+TABLES_WITHOUT_RLS = {"security_audit_events", "alembic_version", "recovery_mode", "recovery_mode_events"}
+SCOPE_ID_TABLES = {"recovery_mode", "recovery_mode_events"}  # tenant_id column without RLS
+TENANT_TABLES = sorted(t for t in TABLE_TIERS if t not in TABLES_WITHOUT_RLS)  # 60, includes tenants
 
 SERVICE_ROLES = ("rf_api", "rf_worker", "rf_relay", "rf_grader")
 
@@ -136,6 +140,10 @@ _RULES: list[tuple[str, list[str], Any, bool, Any]] = [
     ("rf_worker", ["security_audit_events"], None, True, None),
     ("rf_api", ["audit_exports"], "ALL", True, None),
     ("rf_worker", ["audit_exports"], "ALL", False, "MUTABLE"),
+    # RF-B09: the claiming worker and the admission path read the mode. The relay never dispatches and never reads it.
+    # Nobody but rf_admin writes it, so rf_worker and rf_api hold no INSERT or UPDATE. recovery_mode_events: rf_admin only.
+    ("rf_api", ["recovery_mode"], "ALL", False, None),
+    ("rf_worker", ["recovery_mode"], "ALL", False, None),
     # retention_jobs: no service role has any privilege.
 ]
 # readiness checks read the schema version

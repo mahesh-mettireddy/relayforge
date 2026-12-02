@@ -152,3 +152,110 @@ ALTER TABLE retention_jobs ADD CONSTRAINT retention_jobs_state_check
 -- What was proposed, and so what an approval binds, never changes. Only the lifecycle columns move.
 CREATE TRIGGER action_proposals_freeze BEFORE UPDATE ON action_proposals
   FOR EACH ROW EXECUTE FUNCTION rf_restrict_update('status,status_reason,resolution_basis,updated_at,revision');
+
+-- ---------------------------------------------------------------- RF-B09 recovery_mode (DEP-RB-03 step 4)
+-- Reconcile-only mode after a restore. The dispatch store reads it inside every claim transaction and fails closed
+-- while the table or the platform row is missing. Column names and the two partial unique indexes are the interface
+-- that Package A (dispatch store, tests/reliability/dispatch) asked for.
+-- Privileges: rf_worker (claims) and rf_api (admission) read. rf_relay does not: it publishes outbox rows and never
+-- dispatches, and DEP-RB-03 keeps it stopped during recovery. No service role writes: only the operator role rf_admin
+-- enters and leaves the mode, so a compromised worker or API cannot lift the safeguard.
+-- No row level security: the table holds no tenant data beyond the scope id, and the worker must read the platform row.
+CREATE TABLE recovery_mode (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NULL REFERENCES tenants (id),            -- NULL is the platform row
+  state text NOT NULL CHECK (state IN ('NORMAL','RECONCILE_ONLY')),
+  entered_at timestamptz NULL, entered_by text NULL, backup_id text NULL, reason text NULL,
+  left_at timestamptz NULL, left_authorized_by text NULL, report_sha256 bytea NULL,
+  revision bigint NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((state = 'RECONCILE_ONLY') = (entered_at IS NOT NULL AND entered_by IS NOT NULL AND backup_id IS NOT NULL)));
+CREATE UNIQUE INDEX recovery_mode_platform_uq ON recovery_mode ((true)) WHERE tenant_id IS NULL;
+CREATE UNIQUE INDEX recovery_mode_tenant_uq ON recovery_mode (tenant_id) WHERE tenant_id IS NOT NULL;
+
+-- Append-only history: who (database role and the operator named by the caller), when, why, and the evidence.
+CREATE TABLE recovery_mode_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  recovery_mode_id uuid NOT NULL,
+  tenant_id uuid NULL,
+  event text NOT NULL CHECK (event IN ('SEED','ENTER','LEAVE','REVISE')),
+  from_state text NULL CHECK (from_state IN ('NORMAL','RECONCILE_ONLY')),
+  to_state text NOT NULL CHECK (to_state IN ('NORMAL','RECONCILE_ONLY')),
+  db_role text NOT NULL DEFAULT session_user,
+  actor text NULL,                       -- entered_by on ENTER, left_authorized_by on LEAVE
+  backup_id text NULL, reason text NULL, report_sha256 bytea NULL,
+  revision bigint NOT NULL,
+  occurred_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE INDEX recovery_mode_events_scope_idx ON recovery_mode_events (recovery_mode_id, id);
+
+CREATE FUNCTION rf_recovery_mode_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.tenant_id IS NULL OR OLD.state <> 'NORMAL' THEN
+      RAISE EXCEPTION 'a recovery_mode row in use cannot be deleted, move it to NORMAL first' USING ERRCODE = '23000';
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.id <> OLD.id OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+      RAISE EXCEPTION 'recovery_mode scope is fixed' USING ERRCODE = '23514';
+    END IF;
+    NEW.revision := OLD.revision + 1;
+    NEW.updated_at := now();
+  END IF;
+  IF NEW.state = 'RECONCILE_ONLY' AND (NEW.reason IS NULL OR btrim(NEW.reason) = ''
+                                       OR btrim(NEW.entered_by) = '' OR btrim(NEW.backup_id) = '') THEN
+    RAISE EXCEPTION 'entering reconcile-only mode records who, why and the backup' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD.state = 'RECONCILE_ONLY' AND NEW.state = 'NORMAL'
+     AND (NEW.left_at IS NULL OR NEW.left_authorized_by IS NULL OR btrim(NEW.left_authorized_by) = ''
+          OR NEW.report_sha256 IS NULL) THEN
+    RAISE EXCEPTION 'leaving reconcile-only mode records who authorized it, when, and the report hash'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE FUNCTION rf_recovery_mode_audit() RETURNS trigger LANGUAGE plpgsql AS
+$$
+DECLARE kind text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    kind := CASE WHEN NEW.state = 'NORMAL' THEN 'SEED' ELSE 'ENTER' END;
+  ELSIF NEW.state = OLD.state THEN kind := 'REVISE';
+  ELSIF NEW.state = 'RECONCILE_ONLY' THEN kind := 'ENTER';
+  ELSE kind := 'LEAVE';
+  END IF;
+  INSERT INTO recovery_mode_events (recovery_mode_id, tenant_id, event, from_state, to_state, actor, backup_id, reason,
+                                    report_sha256, revision)
+  VALUES (NEW.id, NEW.tenant_id, kind, CASE WHEN TG_OP = 'UPDATE' THEN OLD.state END, NEW.state,
+          CASE WHEN NEW.state = 'RECONCILE_ONLY' THEN NEW.entered_by ELSE NEW.left_authorized_by END,
+          COALESCE(NEW.backup_id, CASE WHEN TG_OP = 'UPDATE' THEN OLD.backup_id END),
+          COALESCE(NEW.reason, CASE WHEN TG_OP = 'UPDATE' THEN OLD.reason END), NEW.report_sha256, NEW.revision);
+  RETURN NULL;
+END
+$$;
+CREATE FUNCTION rf_recovery_events_append_only() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  RAISE EXCEPTION 'recovery_mode_events is append-only, % rejected', TG_OP USING ERRCODE = '23000';
+END
+$$;
+CREATE TRIGGER recovery_mode_guard BEFORE INSERT OR UPDATE OR DELETE ON recovery_mode
+  FOR EACH ROW EXECUTE FUNCTION rf_recovery_mode_guard();
+CREATE TRIGGER recovery_mode_no_truncate BEFORE TRUNCATE ON recovery_mode
+  FOR EACH STATEMENT EXECUTE FUNCTION rf_no_truncate();
+CREATE TRIGGER recovery_mode_audit AFTER INSERT OR UPDATE ON recovery_mode
+  FOR EACH ROW EXECUTE FUNCTION rf_recovery_mode_audit();
+CREATE TRIGGER recovery_mode_events_append_only BEFORE UPDATE OR DELETE ON recovery_mode_events
+  FOR EACH ROW EXECUTE FUNCTION rf_recovery_events_append_only();
+CREATE TRIGGER recovery_mode_events_no_truncate BEFORE TRUNCATE ON recovery_mode_events
+  FOR EACH STATEMENT EXECUTE FUNCTION rf_no_truncate();
+
+INSERT INTO recovery_mode (id, tenant_id, state) VALUES (gen_random_uuid(), NULL, 'NORMAL');
+
+REVOKE ALL ON recovery_mode, recovery_mode_events FROM PUBLIC;
+REVOKE ALL ON FUNCTION rf_recovery_mode_guard(), rf_recovery_mode_audit(), rf_recovery_events_append_only() FROM PUBLIC;
+GRANT SELECT ON recovery_mode TO rf_worker, rf_api;
+-- rf_admin owns both tables. Ownership is the only write path, and the triggers above bind the owner too.

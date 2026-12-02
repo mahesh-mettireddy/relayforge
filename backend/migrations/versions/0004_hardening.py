@@ -3,7 +3,7 @@
 Revision ID: 0004_hardening
 Revises: 0003_rls_roles_grants
 
-Findings: A-03 (RF-B01), B-01, B-02, B-06, B-07 (RF-B06 and review round A), V2-N01, V2-N02.
+Findings: A-03 (RF-B01), B-01, B-02, B-06, B-07 (RF-B06 and review round A), V2-N01, V2-N02, RF-B09 (recovery_mode).
 Grants are written from docs/DATA_MODEL.md section 7 plus the two additions listed there for this revision.
 """
 import logging
@@ -60,6 +60,9 @@ def downgrade() -> None:
     op.execute("ALTER TABLE retention_jobs DROP CONSTRAINT retention_jobs_state_check")
     op.execute("ALTER TABLE retention_jobs ADD CONSTRAINT retention_jobs_state_check "
                "CHECK (state IN ('SCHEDULED','RUNNING','VERIFIED','FAILED'))")
+    op.execute("DROP TABLE recovery_mode_events")
+    op.execute("DROP TABLE recovery_mode")
+    op.execute("DROP FUNCTION rf_recovery_mode_guard(), rf_recovery_mode_audit(), rf_recovery_events_append_only()")
     op.execute("DROP TRIGGER IF EXISTS action_proposals_freeze ON action_proposals")
     op.execute("DROP TRIGGER IF EXISTS approvals_decision_guard ON approvals")
     op.execute("DROP TRIGGER IF EXISTS approvals_transition_guard ON approvals")
