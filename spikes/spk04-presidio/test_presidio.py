@@ -11,7 +11,7 @@ import pathlib
 import pytest
 
 import privacy_filter as pf
-from canaries import BENIGN, CANARIES, DETERMINISTIC
+from canaries import BENIGN, CANARIES, DETERMINISTIC, NON_PUBLIC_TLD_EMAILS
 
 MODEL = os.environ.get("SPK04_MODEL", pf.DEFAULT_MODEL)
 REPORT = pathlib.Path(os.environ.get("SPK04_REPORT", "spk04-report.json"))
@@ -43,11 +43,22 @@ def test_recall_per_entity_type_and_false_positives(analyzer):
     benign_fp = []
     for text in BENIGN:
         benign_fp += [(text, f.entity_type) for f in pf.detect(analyzer, text)]
+    non_public = []
+    for template, value in NON_PUBLIC_TLD_EMAILS:
+        text, hits = _hits(analyzer, template, value)
+        non_public.append(
+            {
+                "value": value,
+                "detected_as_email": any(h.entity_type == "EMAIL_ADDRESS" for h in hits),
+                "masked_text": pf.mask(analyzer, text),
+            }
+        )
     report = {
         "model": MODEL,
         "recall": {e: found[e] / tot[e] for e in tot},
         "counts": {e: [found[e], tot[e]] for e in tot},
         "masking_leaks": [e for e, _ in leaks],
+        "non_public_tld_emails_reported_only": non_public,
         "benign_samples": len(BENIGN),
         "benign_false_positives": [[t, e] for t, e in benign_fp],
     }

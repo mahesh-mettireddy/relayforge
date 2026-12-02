@@ -4,7 +4,7 @@ Each canary is (entity_type, sentence, canary_value). Recall is per entity type:
 detected when a finding of that type overlaps the canary value's span.
 """
 CANARIES = [
-    ("EMAIL_ADDRESS", "Please write to {v} about the refund.", "zq.canary7731@example.test"),
+    ("EMAIL_ADDRESS", "Please write to {v} about the refund.", "zq.canary7731@example.org"),
     ("EMAIL_ADDRESS", "Contact: {v}", "rf-canary.k4412@example.org"),
     ("CREDIT_CARD", "Card on file is {v} for this order.", "4111 1111 1111 1111"),
     ("CREDIT_CARD", "Charge {v} today.", "5555555555554444"),
@@ -18,6 +18,13 @@ CANARIES = [
     ("PERSON", "Escalate to {v} in billing.", "Rajesh Venkataraman"),
     ("IP_ADDRESS", "Request came from {v} at noon.", "203.0.113.57"),
     ("URL", "See {v} for details.", "https://canary-host.example.test/path?token=abc"),
+]
+
+# Reported only, never asserted: an address on a non-public suffix (internal or reserved TLD). Presidio's
+# email recognizer validates the TLD, so these are expected to be missed. Measured in SPK-04, see RESULT.md.
+NON_PUBLIC_TLD_EMAILS = [
+    ("Please write to {v} about the refund.", "zq.canary7731@example.test"),
+    ("Mail {v} for access.", "rf-canary.j9921@corp.internal"),
 ]
 
 # Entity types whose detection is deterministic (pattern plus checksum). Recall is asserted at 1.0.
