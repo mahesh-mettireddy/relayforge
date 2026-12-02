@@ -51,6 +51,8 @@ from relayforge.application.ports.types import (
 )
 from relayforge.domain.action import ACTION_TABLE, ActionEvent, ActionStatus
 from relayforge.domain.errors import (
+    ActivationRequired,
+    ActivationStale,
     ApprovalExpired,
     ApprovalNotPending,
     ApprovalStale,
@@ -63,6 +65,7 @@ from relayforge.domain.hashing import ActionHashDocument, BoundResource, action_
 from relayforge.domain.ids import ActionId, CapabilityId
 from relayforge.domain.run import RunEvent, RunStatus
 from relayforge.domain.values import RunMode
+from relayforge.infrastructure.activation import require_active_activation
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 from relayforge.infrastructure.dispatch.approval_consume import consume_approval, current_vector_hash
 from relayforge.infrastructure.dispatch.recovery import assert_dispatch_allowed
@@ -498,7 +501,6 @@ class PgDispatchStore:
         if exp.approval_id is not None and intent.approval_id not in (None, exp.approval_id):
             return self._deny(conn, ref, run, a, "APPROVAL_MISMATCH")
 
-        epoch = int(conn.execute("SELECT revocation_epoch FROM tenants WHERE id = %s", (t,)).fetchone()[0])
         refused: _Refused | None = None
         denial: str | None = None
         grant: ClaimGrant | None = None
@@ -509,6 +511,11 @@ class PgDispatchStore:
                     if outcome is not None:
                         denial = outcome  # the approval's own EXPIRED/REVOKED record stays
                 if denial is None:
+                    # INV-15, EVAL-25: the live activation is re-derived from authoritative rows inside this claim
+                    # transaction. Its FOR SHARE lock makes a concurrent revoke wait for this claim: a revoke before
+                    # the claim refuses it (and rolls the consumption back), a revoke after it leaves the claimed
+                    # action to the pre-send checks. The activation's epoch is recorded as claim_epoch.
+                    epoch = self._require_activation(conn, ref, run)
                     grant = self._acquire(
                         conn, ref, run, a, intent, exp, policy, worker_id, deadline_seconds, epoch
                     )
@@ -523,6 +530,17 @@ class PgDispatchStore:
         if grant is None:
             raise StateConflict("claim produced no grant")
         return ClaimDecision(ClaimStatus.CLAIMED, None, grant, grant.attempt_no)
+
+    def _require_activation(self, conn: Conn, ref: ActionRef, run: RunRow) -> int:
+        try:
+            active = require_active_activation(conn, ref.tenant_id, self._contract_revision(conn, ref), run.mode.value)
+        except ActivationRequired as exc:
+            raise _Refused(ClaimStatus.DENIED, "ACTIVATION_REQUIRED") from exc
+        except ActivationStale as exc:
+            raise _Refused(ClaimStatus.DENIED, "ACTIVATION_STALE") from exc
+        if active is None:  # live mode always yields an activation, so this is a defect: fail closed
+            raise _Refused(ClaimStatus.DENIED, "ACTIVATION_REQUIRED")
+        return active.revocation_epoch
 
     @staticmethod
     def _last_attempt(conn: Conn, ref: ActionRef) -> int:

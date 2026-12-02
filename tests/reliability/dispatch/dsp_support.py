@@ -9,12 +9,23 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import psycopg
+from evaldb import (
+    SPLIT_HOLDOUT,
+    activation_stores,
+    ctx_of,
+    declared_thresholds,
+    in_future,
+    prepare_world,
+    register,
+    run_eval,
+)
 from psycopg.types.json import Jsonb
 
 from relayforge.application.dispatch import ActionRef, DispatchExecutor, derive_idempotency_key
@@ -42,6 +53,7 @@ from relayforge.domain.hashing import (
     dependency_vector_hash,
 )
 from relayforge.domain.ids import TenantContext
+from relayforge.infrastructure.activation import PublishRequest
 from relayforge.worker.activities.dispatch_db import PgDispatchStore
 
 BUDGET_KINDS = ("TOKENS", "COST", "WALL_TIME_MS", "STEPS", "MODEL_CALLS", "TOOL_CALLS", "RETRIES", "OUTPUT_BYTES")
@@ -117,8 +129,6 @@ def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: 
          Jsonb({"destination": "ticket-service"}), os.urandom(32), t.read_cap, absence_authoritative))
     admin.execute("INSERT INTO contract_revision_capabilities (tenant_id, contract_revision_id, capability_id) "
                   "VALUES (%s, %s, %s)", (t.tenant, t.contract_rev, cap))
-    admin.execute("INSERT INTO activation_capabilities (tenant_id, activation_id, capability_id) VALUES (%s, %s, %s)",
-                  (t.tenant, t.activation, cap))
     run = uuid.uuid4()
     admin.execute(
         "INSERT INTO runs (tenant_id, id, workflow_id, contract_revision_id, mode, status, goal, submission_operation, "
@@ -168,8 +178,35 @@ def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: 
                 "maker_principal_id, expected_approval_revision, bound_action_hash) "
                 "VALUES (%s, %s, %s, 'APPROVE', 'HUMAN', %s, %s, 1, %s)",
                 (t.tenant, uuid.uuid4(), appr, t.checker, t.maker, digest))
+    activate(admin, t)
     return Scenario(t, run, action, cap, appr, ActionRef(t.tenant, run, action),
                     ClaimExpectations(digest, dep_hash, appr, 1), args, derive_idempotency_key(t.tenant, action))
+
+
+def activate(admin: "psycopg.Connection", t: SimpleNamespace, expires: datetime | None = None) -> uuid.UUID:
+    """A real activation of the tenant's contract revision (TASK-37): the holdout evaluation runs once per tenant,
+    every capability of the contract revision becomes a CURRENT dependency, and a new activation covering all of
+    them replaces the previous one. The claim re-derives its manifest from the authoritative rows (INV-15)."""
+    env = SimpleNamespace(dsn=t.dsn)
+    if not hasattr(t, "holdout_run"):
+        prepare_world(env, t)
+        with ThreadPoolExecutor(1) as pool:  # run_eval drives its own event loop, and the tests already run in one
+            t.holdout_run, _ = pool.submit(
+                run_eval, env, t, register(env, t), thresholds=declared_thresholds(), splits=(SPLIT_HOLDOUT,)
+            ).result()
+    for cap_id, version in admin.execute(
+        "SELECT c.id, c.capability_version FROM contract_revision_capabilities x JOIN capabilities c "
+        "ON c.tenant_id = x.tenant_id AND c.id = x.capability_id WHERE x.tenant_id = %s AND x.contract_revision_id = %s",
+        (t.tenant, t.contract_rev)).fetchall():
+        admin.execute(
+            "INSERT INTO dependency_versions (tenant_id, dep_type, dep_id, current_revision_no, state) "
+            "VALUES (%s, 'CAPABILITY', %s, %s, 'CURRENT') ON CONFLICT DO NOTHING", (t.tenant, cap_id, version))
+    admin.execute("UPDATE activations SET status = 'REVOKED', revoked_at = now(), revoked_by = %s, "
+                  "revoke_reason = 'replaced' WHERE tenant_id = %s AND status = 'ACTIVE'", (t.checker, t.tenant))
+    api, _ = activation_stores(env)
+    published = api.publish(ctx_of(t, t.checker), PublishRequest(t.contract_rev, t.holdout_run, expires or in_future()))
+    t.activation = published.activation_id
+    return published.activation_id  # type: ignore[no-any-return]
 
 
 def tamper(admin: "psycopg.Connection", table: str, trigger: str, query: str, *params: Any) -> None:

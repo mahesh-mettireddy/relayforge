@@ -10,16 +10,21 @@ names the variable and never prints a value. There is no demo or fallback config
   RF_SSE_POLL_SECONDS / RF_SSE_HEARTBEAT_SECONDS / RF_SSE_RECHECK_SECONDS / RF_SSE_BUFFER_EVENTS
   RF_SSE_MAX_STREAMS_PER_PRINCIPAL / RF_SSE_MAX_STREAMS_PER_TENANT
   RF_API_HOST / RF_API_PORT                bind address, default 0.0.0.0:8000
+  RELAYFORGE_EVAL_THRESHOLDS_FILE          the owner's declared evaluation thresholds (JSON). Without it
+                                           POST /v1/eval-runs answers 503 SERVICE_UNAVAILABLE.
+  RELAYFORGE_APP_VERSION                   recorded in each evaluation run's environment (default "unknown")
 
 The API never runs adapters, Presidio, Temporal or model calls and holds no connector credentials.
 """
 
 import asyncio
+import json
 import logging
 import os
+import platform
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 import psycopg
@@ -29,6 +34,12 @@ from relayforge.api.auth.errors import install_error_handlers as install_auth_er
 from relayforge.api.auth.router import Authenticator, build_router
 from relayforge.api.connectors import build_connectors_router
 from relayforge.api.contracts import build_contracts_router
+from relayforge.api.governance import (
+    build_activations_router,
+    build_approvals_router,
+    build_evaluations_router,
+    build_policies_router,
+)
 from relayforge.api.grants import build_grants_router
 from relayforge.api.health import build_health_router
 from relayforge.api.problem import (
@@ -39,10 +50,16 @@ from relayforge.api.problem import (
 )
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.application.evaluation.verdict import validate_thresholds
+from relayforge.infrastructure.approvals import PgApprovalStore
+from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
+from relayforge.infrastructure.db.approval_api_store import ApprovalApiStore
 from relayforge.infrastructure.db.connector_store import ConnectorStore
 from relayforge.infrastructure.db.contract_store import ContractStore
 from relayforge.infrastructure.db.dsn import ConfigError, assert_least_privilege_role
+from relayforge.infrastructure.db.eval_api_store import EvalApiStore, EvalSettings
 from relayforge.infrastructure.db.grant_store import GrantStore
+from relayforge.infrastructure.db.policy_store import PolicyStore, PrivacyStore
 from relayforge.infrastructure.db.pool import build_pool
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
@@ -111,12 +128,43 @@ class ApiSettings:
         )
 
 
+def eval_settings_from_env(env: Mapping[str, str]) -> EvalSettings:
+    path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_FILE") or "").strip()
+    thresholds = None
+    if path:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                thresholds = json.load(handle)
+            validate_thresholds(thresholds)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ApiConfigError(
+                "RELAYFORGE_EVAL_THRESHOLDS_FILE is not a readable, valid thresholds file"
+            ) from exc
+    return EvalSettings(
+        thresholds,
+        f"python-{platform.python_version()}",
+        (env.get("RELAYFORGE_APP_VERSION") or "unknown")[:100],
+    )
+
+
+def _async_connection(dsn: str) -> Callable[[], AbstractAsyncContextManager["psycopg.AsyncConnection"]]:
+    """One connection per approval decision. The approval store opens its own transaction on it."""
+
+    @asynccontextmanager
+    async def connect() -> AsyncIterator["psycopg.AsyncConnection"]:
+        async with await psycopg.AsyncConnection.connect(dsn, autocommit=False) as conn:
+            yield conn
+
+    return connect
+
+
 def create_app(
     settings: ApiSettings | None = None,
     identity: IdentitySettings | None = None,
     *,
     jwks_source: JwksSource | None = None,
     code_exchange: Callable[[IdentitySettings, str, str], str] | None = None,
+    eval_settings: EvalSettings | None = None,
 ) -> FastAPI:
     """Builds the application. The pool opens at startup, so building it touches no network."""
     settings = settings or ApiSettings.from_env()
@@ -143,6 +191,12 @@ def create_app(
     contracts = ContractStore(pool.connection)
     connectors = ConnectorStore(pool.connection)
     grants = GrantStore(pool.connection)
+    policies, privacy = PolicyStore(pool.connection), PrivacyStore(pool.connection)
+    approvals = ApprovalApiStore(pool.connection, PgApprovalStore(_async_connection(settings.dsn)))
+    evaluations = EvalApiStore(
+        pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
+    )
+    activations = ActivationApiStore(pool.connection)
     reader = StreamReader(pool.connection)
     hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
 
@@ -189,6 +243,10 @@ def create_app(
     app.include_router(build_contracts_router(auth, contracts))
     app.include_router(build_connectors_router(auth, connectors))
     app.include_router(build_grants_router(auth, grants))
+    app.include_router(build_policies_router(auth, policies, privacy))
+    app.include_router(build_approvals_router(auth, approvals))
+    app.include_router(build_evaluations_router(auth, evaluations))
+    app.include_router(build_activations_router(auth, activations))
     drop_default_validation_responses(app)
     return app
 

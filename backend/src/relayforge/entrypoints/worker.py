@@ -6,20 +6,26 @@ Workflows and activities are listed in `relayforge.worker.registry`. A missing s
 import asyncio
 import logging
 import os
+import socket
 import sys
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import psycopg
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from relayforge.application.shadow import ShadowSpec
+from relayforge.application.dispatch import DispatchExecutor
+from relayforge.application.ports.types import PolicyDecision, PolicyRequest, WriteCall
+from relayforge.application.shadow import BaselineFormat, ShadowSpec
 from relayforge.domain.ids import CapabilityId, TenantContext
 from relayforge.domain.policy import PolicySet
 from relayforge.forge.registry import ForgeRegistry
+from relayforge.forge.write_gate import GateResult, require_open
+from relayforge.infrastructure.activation import PgActivationStore, tenant_lister
 from relayforge.infrastructure.context.gateway import PiGatewayClient
 from relayforge.infrastructure.context.repository import PgContextStore
 from relayforge.infrastructure.credentials import FileSecretResolver
@@ -29,8 +35,21 @@ from relayforge.infrastructure.db.dsn import (
     require_env,
     service_dsn,
 )
+from relayforge.infrastructure.evaluation import PgGradingStore, PgRunLifecycle
 from relayforge.infrastructure.privacy.errors import PrivacyFilterError
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
+from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
+from relayforge.worker.activities.dispatch import DispatchActivities
+from relayforge.worker.activities.dispatch_db import PgDispatchStore
+from relayforge.worker.activities.eval_baseline import (
+    BASELINE_FORMAT_ENV,
+    BASELINE_SCRIPT_ENV,
+    SubprocessBaseline,
+    UnboundBaseline,
+    load_baseline_format,
+)
+from relayforge.worker.activities.eval_reader import BaselineProvider, FrozenCaseRunner
+from relayforge.worker.activities.eval_run import EvalActivities
 from relayforge.worker.activities.model_budget import PgModelBudget
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
@@ -40,10 +59,13 @@ from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
-from relayforge.worker.schedule import ensure_reconciliation_schedule
+from relayforge.worker.schedule import ensure_activation_sweep_schedule, ensure_reconciliation_schedule
+from relayforge.worker.workflows.activation_sweep import ActivationSweepInput
 from relayforge.worker.workflows.reconciliation import SweepInput
 
 log = logging.getLogger("relayforge.worker")
+WRITE_ENABLE_ENV = "RELAYFORGE_ENABLE_WRITE_CAPABILITY"
+WRITE_EVIDENCE_ENV = "RELAYFORGE_WRITE_GATE_EVIDENCE_FILE"
 
 
 def _secrets_dir() -> Path:
@@ -74,6 +96,83 @@ class _UnboundShadowState:
         raise ConfigError("no shadow grant provider is bound")
 
 
+class _NoWriteAdapter:
+    """The executor of this worker has no write path. `dispatch.action` is not registered, and if a call ever
+    reached the adapter it fails before anything leaves the process (ADR-22)."""
+
+    def guarantees(self) -> Any:
+        raise ConfigError("the write capability is not registered")
+
+    async def validate(self, call: WriteCall) -> Any:
+        raise ConfigError("the write capability is not registered")
+
+    async def dispatch(self, ctx: TenantContext, call: WriteCall) -> Any:
+        raise ConfigError("the write capability is not registered")
+
+
+class _NoPolicy:
+    async def evaluate(self, ctx: TenantContext, request: PolicyRequest) -> PolicyDecision:
+        raise ConfigError("no dispatch policy evaluator is bound")
+
+
+def resolve_write_gate(env: Mapping[str, str]) -> GateResult | None:
+    """None keeps `dispatch.action` unregistered (the default). A deployment that asks for the write
+    capability
+    gets it only through the ADR-22 gate: a closed gate stops the worker at start (`WriteGateClosed`), and an
+    open gate still stops it until a production policy evaluator and write adapter are bound, because
+    nothing in
+    this composition root can build them yet."""
+    if env.get(WRITE_ENABLE_ENV, "").strip().lower() not in ("1", "true", "yes", "on"):
+        log.info("the write capability is not registered (ADR-22)")
+        return None
+    require_open(env.get(WRITE_EVIDENCE_ENV))  # raises WriteGateClosed
+    raise ConfigError(
+        "the ADR-22 gate is open but this worker binds no production policy evaluator or write adapter"
+    )
+
+
+def sync_connect(dsn: str) -> Callable[[], AbstractContextManager[Any]]:
+    @contextmanager
+    def connect() -> Any:
+        with psycopg.connect(dsn) as conn:
+            yield conn
+
+    return connect
+
+
+def build_baseline(env: Mapping[str, str]) -> tuple[BaselineProvider, BaselineFormat]:
+    script = env.get(BASELINE_SCRIPT_ENV, "")
+    if not script:
+        log.warning("no evaluation baseline is configured (%s)", BASELINE_SCRIPT_ENV)
+        return UnboundBaseline(), BaselineFormat(category_map={})
+    fmt_file = env.get(BASELINE_FORMAT_ENV, "")
+    if not fmt_file:
+        raise ConfigError(f"{BASELINE_FORMAT_ENV} is required with {BASELINE_SCRIPT_ENV}")
+    return SubprocessBaseline(Path(script)), load_baseline_format(Path(fmt_file))
+
+
+def build_eval_activities(worker_dsn: str, grader_dsn: str, env: Mapping[str, str]) -> EvalActivities:
+    """The grader credential is used only by this activity's grading store (EVAL-06)."""
+    baseline, baseline_format = build_baseline(env)
+    return EvalActivities(
+        PgRunLifecycle(sync_connect(worker_dsn)),
+        PgGradingStore(sync_connect(grader_dsn)),
+        FrozenCaseRunner(baseline, baseline_format),
+    )
+
+
+def build_action_activities(dsn: str) -> DispatchActivities:
+    """Reads and verification only. No reconciler or verifier adapter is bound, so a look-up ends as
+    NO_TRUSTWORTHY_LOOKUP (REC-03) and only an authorized attestation can resolve an unknown outcome."""
+    executor = DispatchExecutor(
+        PgDispatchStore(dsn),
+        _NoWriteAdapter(),
+        _NoPolicy(),
+        worker_id=f"{socket.gethostname()}-{os.getpid()}",
+    )
+    return DispatchActivities(executor)
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     task_queue = require_env("TEMPORAL_TASK_QUEUE")
@@ -98,6 +197,8 @@ async def main() -> None:
         PiGatewayClient(gateway_url, gateway_secret),
         budget=budget,
     )
+    write_gate = resolve_write_gate(os.environ)
+    grader_dsn = service_dsn("rf_grader", "pg_grader")  # explicit failure when the secret file is missing
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
         # No READ step executor is bound yet, so a READ step fails the run with READ_EXECUTOR_UNAVAILABLE.
@@ -110,12 +211,24 @@ async def main() -> None:
         shadow_explain=ShadowExplainActivities(dsn, planner, budget),
         # The resolver fails explicitly when the secrets directory is missing.
         validation=ValidationActivities(dsn, SqlTargetFactory(FileSecretResolver(_secrets_dir()), privacy)),
+        eval_run=build_eval_activities(dsn, grader_dsn, os.environ),
+        activation=ActivationSweepActivities(
+            PgActivationStore(sync_connect(dsn), bump_revision=False), tenant_lister(sync_connect(dsn))
+        ),
+        actions=build_action_activities(dsn),
+        write_gate=write_gate,
     )
     await ensure_reconciliation_schedule(
         client,
         task_queue,
         timedelta(seconds=float(os.environ.get("RELAYFORGE_RECONCILE_INTERVAL_SECONDS") or 60)),
         SweepInput(),
+    )
+    await ensure_activation_sweep_schedule(
+        client,
+        task_queue,
+        timedelta(seconds=float(os.environ.get("RELAYFORGE_ACTIVATION_SWEEP_INTERVAL_SECONDS") or 60)),
+        ActivationSweepInput(),
     )
     worker = Worker(
         client, task_queue=task_queue, workflows=registry.workflows, activities=registry.activities

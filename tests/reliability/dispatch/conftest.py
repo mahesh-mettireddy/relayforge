@@ -23,6 +23,7 @@ from temporalio.testing import WorkflowEnvironment
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "security"))
+sys.path.insert(0, str(HERE.parents[1] / "fixtures"))
 sys.path.insert(0, str(HERE))
 from dbroles import create_database  # noqa: E402
 from dbseed import seed_tenant  # noqa: E402
@@ -36,7 +37,7 @@ SERVICE_DIR = REPO / "examples" / "financial-reconciliation"
 # Test-only fault injector: a row in test_audit_fault makes every audit insert of that event type fail (INV-19).
 AUDIT_FAULT_DDL = """
 CREATE TABLE test_audit_fault (event_type text PRIMARY KEY);
-GRANT SELECT ON test_audit_fault TO rf_worker;
+GRANT SELECT ON test_audit_fault TO rf_worker, rf_api;
 CREATE FUNCTION test_audit_fault_fn() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM test_audit_fault WHERE event_type = NEW.event_type) THEN
@@ -126,6 +127,7 @@ def tenant(db: SimpleNamespace) -> SimpleNamespace:
     with psycopg.connect(db.dsn["rf_admin"]) as c:
         s = seed_tenant(c, "w")
         c.commit()
+    s.dsn = db.dsn  # the activation helper of dsp_support publishes through the real service roles
     return s
 
 

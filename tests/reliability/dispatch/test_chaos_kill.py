@@ -26,7 +26,8 @@ def run_killed(db: SimpleNamespace, sc, tickets: SimpleNamespace, kill_at: str) 
            "hash": sc.expected.action_hash.hex(), "dep": sc.expected.dependency_vector_hash.hex(),
            "approval": str(sc.approval)}
     env = {**os.environ, "RF_CHAOS": json.dumps(job), "RF_CHAOS_DSN": db.dsn["rf_worker"], "RF_CHAOS_KILL_AT": kill_at,
-           "PYTHONPATH": os.pathsep.join([str(HERE), os.environ.get("PYTHONPATH", "")])}
+           "PYTHONPATH": os.pathsep.join([str(HERE), str(HERE.parents[1] / "fixtures"), str(HERE.parents[1] / "security"),
+                                  os.environ.get("PYTHONPATH", "")])}
     proc = subprocess.run([sys.executable, str(HERE / "dsp_killworker.py")], env=env, timeout=60,  # noqa: S603 - fixed argv
                           capture_output=True, check=False)
     return proc.returncode
