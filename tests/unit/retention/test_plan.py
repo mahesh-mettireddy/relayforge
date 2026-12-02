@@ -6,6 +6,9 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from relayforge.infrastructure.retention.plan import (
+    ERASURE_PURGED,
+    ERASURE_RETAINED,
+    EXTERNAL_LIMITS,
     TARGETS,
     RetentionError,
     day_cutoff,
@@ -14,6 +17,7 @@ from relayforge.infrastructure.retention.plan import (
     job_id_for,
     parse_days,
     plan_scheduled_jobs,
+    unset_retention_classes,
     validate_criteria,
 )
 
@@ -45,7 +49,7 @@ def test_unconfigured_class_never_schedules_a_purge():
 def test_configured_classes_schedule_their_targets_with_absolute_bounds():
     specs = plan_scheduled_jobs(TENANT, {"ret:operational": 30, "ret:audit": 365}, NOW)
     by_target = {s.target_type: s for s in specs}
-    assert set(by_target) == {"run_events", "tenant_events", "artifacts", "audit_events"}
+    assert set(by_target) == {"run_events", "tenant_events", "outbox", "idempotency_keys", "artifacts", "audit_events"}
     assert by_target["run_events"].criteria == {"before": "2030-05-16T00:00:00+00:00"}
     assert by_target["audit_events"].criteria == {"before": "2029-06-15T00:00:00+00:00"}
     assert by_target["audit_events"].retention_class == "ret:audit"
@@ -78,8 +82,8 @@ def test_audit_event_ids_are_deterministic_per_step_and_attempt():
         ("run_events", "ret:operational", {}, "INVALID_CRITERIA"),
         ("run_events", "ret:operational", {"before": "yesterday"}, "INVALID_CRITERIA"),
         ("run_events", "ret:operational", {"before": "2030-01-01T00:00:00"}, "INVALID_CRITERIA"),
-        ("artifacts_erasure", "ret:artifact", {}, "INVALID_CRITERIA"),
-        ("artifacts_erasure", "ret:artifact", {"basis": "ERASURE", "export_id": "x"}, "INVALID_CRITERIA"),
+        ("tenant_erasure", "ret:business", {}, "INVALID_CRITERIA"),
+        ("tenant_erasure", "ret:business", {"basis": "ERASURE", "export_id": "x"}, "INVALID_CRITERIA"),
     ],
 )
 def test_criteria_without_a_bound_are_rejected(target, cls, criteria, code):
@@ -97,5 +101,34 @@ def test_erasure_spec_binds_the_export_and_is_idempotent():
 
 
 def test_every_target_names_a_retention_class_of_the_data_model():
-    classes = {"ret:operational", "ret:artifact", "ret:audit"}
+    classes = {"ret:operational", "ret:ephemeral", "ret:artifact", "ret:audit", "ret:business"}
     assert {t.retention_class for t in TARGETS.values()} <= classes
+
+
+# ---------------------------------------------------------------- RF-B05 (B-12): unset is reported, never silent
+def test_every_class_with_a_purge_target_and_no_duration_is_reported_as_unset():
+    assert unset_retention_classes({}) == ["ret:audit", "ret:ephemeral", "ret:operational"]
+    assert unset_retention_classes({"ret:operational": 30}) == ["ret:audit", "ret:ephemeral"]
+    assert unset_retention_classes({"ret:operational": 30, "ret:audit": 90, "ret:ephemeral": 7}) == []
+
+
+def test_an_invalid_duration_is_an_error_not_an_unset_class():
+    with pytest.raises(RetentionError):
+        unset_retention_classes({"ret:operational": 0})
+
+
+def test_operational_and_ephemeral_tables_have_a_purge_target_per_class():
+    by_class = {}
+    for target in TARGETS.values():
+        by_class.setdefault(target.retention_class, set()).add(target.name)
+    assert {"outbox", "idempotency_keys", "run_events", "tenant_events"} <= by_class["ret:operational"]
+    assert by_class["ret:ephemeral"] == {"sessions"}
+
+
+def test_the_erasure_scope_names_every_table_once_and_every_external_store_has_a_reason():
+    assert not set(ERASURE_PURGED) & set(ERASURE_RETAINED)
+    assert all(reason.strip() for reason in ERASURE_RETAINED.values())
+    assert {"temporal_history", "backups", "logs_and_telemetry", "context_summaries_caches_indexes"} <= set(EXTERNAL_LIMITS)
+    assert all(reason.strip() for reason in EXTERNAL_LIMITS.values())
+    assert "audit_events" in ERASURE_RETAINED and "approval_decisions" in ERASURE_RETAINED  # RET-06
+    assert "audit_events" not in ERASURE_PURGED
