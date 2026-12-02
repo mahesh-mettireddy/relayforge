@@ -21,6 +21,11 @@ FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28
 # load_module), and removing them drops their libraries from use. The other packages are Alpine's and take `apk upgrade`.
 ARG NGINX_APK_URL=https://nginx.org/packages/alpine/v3.24/main/x86_64/nginx-1.30.8-r1.apk
 ARG NGINX_APK_SHA256=ecbb5438fd86b2b8ef868b331c5e24e38dc5877bc89fe0da39a699c706a0ddef
+# --allow-untrusted is needed because the nginx.org signing key is not in /etc/apk/keys. It is acceptable only because the
+# downloaded .apk is checked against the pinned SHA-256 first (sha256sum -c aborts the build on mismatch).
+# The package ships etc/nginx/nginx.conf.apk-new and conf.d/default.conf.apk-new (the files already exist, so apk does not
+# overwrite them). The COPY below replaces /etc/nginx/nginx.conf, which only includes mime.types, so conf.d is never
+# loaded; default.conf and the .apk-new files are deleted anyway so no second server block can exist.
 USER root
 RUN set -eux; \
     test "$(cat /etc/apk/arch)" = x86_64; \
@@ -32,7 +37,9 @@ RUN set -eux; \
     apk add --no-cache --allow-untrusted /tmp/nginx.apk; \
     rm -f /tmp/nginx.apk; \
     test "$(nginx -v 2>&1)" = "nginx version: nginx/1.30.8"; \
-    apk info -v nginx | grep -Fx nginx-1.30.8-r1
+    apk info -e nginx; \
+    apk list --installed nginx | grep -q '^nginx-1.30.8-r1 '; \
+    rm -f /etc/nginx/conf.d/default.conf /etc/nginx/nginx.conf.apk-new /etc/nginx/conf.d/default.conf.apk-new
 COPY deploy/frontend/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 USER 101

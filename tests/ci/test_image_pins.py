@@ -44,7 +44,9 @@ class ImagePins(unittest.TestCase):
         self.assertIn("--uid 10001", text)
         self.assertIn("--only-upgrade libzstd1", text)
         # packages with no fix that are neither Essential nor depended on are purged, never the shell, apt or ca-certificates
-        self.assertRegex(text, r"apt-get purge -y mount login libncursesw6 openssl-provider-legacy")
+        self.assertRegex(text, r"apt-get purge -y mount login libncursesw6 \\\n")
+        # libssl3t64 depends on it: purging it makes apt remove apt, coreutils and libapt-pkg7.0 (run 46901646128)
+        self.assertNotRegex(re.search(r"apt-get purge[^\n]*", text).group(0), r"openssl-provider-legacy")
         self.assertNotRegex(text, r"--allow-remove-essential|--force-depends|dpkg (-P|--purge)")
         self.assertIn("--require-hashes", text)
         self.assertEqual(text.count("USER 10001"), 2)
@@ -67,6 +69,10 @@ class ImagePins(unittest.TestCase):
         self.assertIn('sha256sum -c -', text)
         self.assertIn("apk del nginx-module-xslt nginx-module-geoip nginx-module-image-filter nginx-module-njs", text)
         self.assertIn('test "$(nginx -v 2>&1)" = "nginx version: nginx/1.30.8"', text)
+        self.assertIn("apk info -e nginx", text)
+        self.assertRegex(text, r"apk list --installed nginx \| grep -q '\^nginx-1\.30\.8-r1 '")
+        self.assertNotIn("grep -Fx", text)
+        self.assertIn("rm -f /etc/nginx/conf.d/default.conf", text)
         self.assertNotRegex(text, r"apk upgrade --no-cache nginx\b")
         self.assertLess(text.index("apk add --no-cache --allow-untrusted /tmp/nginx.apk"), text.index("USER 101"))
 
