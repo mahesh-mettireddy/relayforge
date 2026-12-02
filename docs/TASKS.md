@@ -33,8 +33,8 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 | ID | Task | Tier | Depends | Exit test | Status |
 |---|---|---|---|---|---|
-| TASK-01 | CA-3 corrections across LLD, DATA_MODEL, API_CONTRACTS (A2) | L1 | none | `ci-fast` docs job | IN_PROGRESS |
-| TASK-02 | SPK-03 RLS and relay isolation on PostgreSQL 16 (`spikes/spk03-rls`) | L1 | TASK-01 | `spk-03-rls` | IN_PROGRESS |
+| TASK-01 | CA-3 corrections across LLD, DATA_MODEL, API_CONTRACTS (A2) | L1 | none | `ci-fast` docs job | VERIFIED for checks (docs job green). Independent review PENDING (TASK-04) |
+| TASK-02 | SPK-03 RLS and relay isolation on PostgreSQL 16 (`spikes/spk03-rls`) | L1 | TASK-01 | `spk-03-rls` | VERIFIED: 37 passed, 0 failed, 0 skipped, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893) |
 | TASK-03 | Traceability generator, status overrides, release gate | L1 | none | `ci-fast`, `ci-release` | IN_PROGRESS |
 | TASK-04 | Round A verification review (3 fresh-context reviewers) | L1 | TASK-01 | REVIEWS.md | BLOCKED (no independent reviewer available) |
 | TASK-05 | Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names | L1 | TASK-01, TASK-04 | `ci-fast` | NOT_STARTED |

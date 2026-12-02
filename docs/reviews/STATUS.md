@@ -1,18 +1,17 @@
 # Documentation gate status (2 Dec 2026)
-Gate: NOT PASSED. No implementation has started. Verified against the repository, not the earlier session report.
+Gate: NOT PASSED. Reason: independent reviews are pending. No implementation of production modules has started.
+Evidence is linked to CI runs on branch `chore/ci-strategy`. `main` has no commits and receives nothing until the gate passes.
 | Item | State |
 |---|---|
-| 17 derived docs drafted | Done |
-| Round A: 3 fresh-context Goldfish reviews | Done. 5 Blocker, 44 Major, 31 Nit |
-| Round A resolution D-A01..D-A23 | Done: reviews/round-A/RESOLUTION.md |
-| CA-1 (PRD, FRD, UI_UX_SPEC), CA-2 (SRD, TRD, HLD, DEPLOYMENT), CA-4 (ADR, AGENT_HARNESS, EVALUATION_SPEC, SECURITY) | Applied |
-| CA-3 DATA_MODEL | Substantially applied and committed (relay limited to `outbox` plus a view, `rf_grader`, `control_revision`, reservations, budgets, revocations). Residual check pending: relay write on `commands` and `reconciliations`, two cross-tenant read policies (`outbox`, `reconcile_queue`) |
-| CA-3 LLD | NOT applied. Stale `run_revision`, per-run outbox head-of-line rule, signal queue instead of `apply_pending_commands`, no "Executed by" column, no cancel guard, no STM-R-10b/11b, OBX-13 not aligned |
-| CA-3 API_CONTRACTS | NOT applied. Stale `run_revision` (5 places), no connector revoke endpoint, no reason-code catalogue, no UnitOfWork ports |
-| A2 Blocker (relay cross-tenant read) | Fixed in DATA_MODEL text. Not closed: LLD OBX-02, OBX-09, OBX-13 and the executable T06 test still pending |
-| Verification reviews, Rounds B and C | Not run. No independent reviewer capability is available in this session, so none is claimed |
-| TASKS.md, REQUIREMENTS_TRACEABILITY.md | Not written (docs/README.md links to them are broken) |
-| `.kiro/specs/` | Not generated |
-| CI strategy (ADR-23) | Workflows and scripts written, not yet run on GitHub. `scripts/ci/check_docs.py` currently reports 9 findings, which are the open CA-3 items above |
-| Remote | `origin` configured. Remote has no refs. Nothing pushed |
-| SPK-01..08 | Not run. Docker daemon stopped locally. Owner action: create GitHub environment `model-eval` and secret `RELAYFORGE_MODEL_API_KEY` |
+| 17 derived docs | Done |
+| Round A reviews and resolution (D-A01..D-A23) | Done |
+| CA-1, CA-2, CA-4 corrections | Applied by the author. Verification review PENDING_INDEPENDENT_REVIEW |
+| CA-3 corrections (LLD, DATA_MODEL, API_CONTRACTS, CONTEXT_ENGINE field name) | Applied by the author. `scripts/ci/check_docs.py` reports 0 findings. Verification review PENDING_INDEPENDENT_REVIEW |
+| A2-01 Blocker, design level | Spike `spk-03-rls` green on PostgreSQL 16: 37 passed, 0 failed, 0 skipped ([run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893)). It covers relay privileges, exactly two cross-tenant policies, tenant isolation, pool reuse and holdout isolation against the spike schema |
+| A2-01 closure | NOT closed. The spike schema is not the production migration. Closure needs T06 on the production migrations (TASK-18) and the independent review |
+| Rounds A verification, B, C | NOT_STARTED. No independent reviewer capability in this session. See `reviews/REVIEWS.md` |
+| TASKS.md, REQUIREMENTS_TRACEABILITY.md (generated, 1147 rows, 0 VERIFIED, 5 IN_PROGRESS) | Written |
+| `.kiro/specs` | Three specs written (l1-shadow-workflow, l2-governed-write, l3-breadth-release). Steering (5) and hooks (5, light local checks only) exist |
+| CI | Seven workflows plus `spk-03-rls`. Stage jobs for backend, integration, security suite, browser, reliability and live evaluations are NOT_STARTED because their code does not exist yet. The release gate classifies VERIFIED, FAILED, BLOCKED, NOT_STARTED and DEFERRED and fails on anything but VERIFIED or approved DEFERRED |
+| SPK-01..02, 04..08 | Not run. SPK-01 and SPK-07 are BLOCKED until `RELAYFORGE_MODEL_API_KEY` exists in the `model-eval` environment |
+| GitHub CLI | Not installed. Failures are read through the REST API and `::error` annotations from `scripts/ci/junit_annotations.py` |
