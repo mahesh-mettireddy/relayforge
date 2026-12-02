@@ -138,6 +138,13 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "api-process-never-loads-temporal"
+type = "forbidden"
+source_modules = ["relayforge.api", "relayforge.entrypoints.api"]
+forbidden_modules = ["temporalio", "relayforge.infrastructure.outbox.gateway", "relayforge.infrastructure.outbox.relay"]
+allow_indirect_imports = false
+
+[[tool.importlinter.contracts]]
 name = "workflow-code-is-deterministic-imports"
 type = "forbidden"
 source_modules = ["relayforge.worker.workflows"]

@@ -27,7 +27,7 @@ from relayforge.domain.command import CAS_OPTIONAL, CommandType
 from relayforge.infrastructure.db import idempotency
 from relayforge.infrastructure.db.pool import ConnectionProvider
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
-from relayforge.infrastructure.outbox.relay import run_workflow_id
+from relayforge.infrastructure.outbox.ids import run_workflow_id
 
 NOTIFY_CHANNEL = "rf_run_events"
 RUN_OPERATION = "POST /v1/runs"

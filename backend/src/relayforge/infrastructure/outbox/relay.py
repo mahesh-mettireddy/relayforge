@@ -18,6 +18,7 @@ from psycopg.rows import TupleRow
 
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 from relayforge.infrastructure.outbox.gateway import SendOutcome, WorkflowGateway
+from relayforge.infrastructure.outbox.ids import run_workflow_id
 
 log = logging.getLogger("relayforge.relay")
 
@@ -33,11 +34,6 @@ SIGNAL_KINDS: Mapping[str, str] = {
     "SIGNAL_INVALIDATION": "invalidation",
     "SIGNAL_RECONCILIATION": "reconciliation_requested",
 }
-
-
-def run_workflow_id(tenant_id: uuid.UUID, run_id: uuid.UUID) -> str:
-    """OBX-03: derived from tenant and run only, canonical lowercase hyphenated UUIDs."""
-    return f"rf-run-{tenant_id}-{run_id}"
 
 
 @dataclass(frozen=True)
