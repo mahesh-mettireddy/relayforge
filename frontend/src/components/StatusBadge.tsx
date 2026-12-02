@@ -16,6 +16,7 @@ import {
 /** Status encoding from UI_UX_SPEC section 2.2. Status never relies on colour alone (UI-04). */
 export const STATUSES = {
   verified: { label: "Verified", tone: "success", Icon: CircleCheck },
+  completed: { label: "Completed", tone: "success", Icon: CircleCheck },
   running: { label: "Running", tone: "neutral", Icon: Loader },
   awaiting_approval: { label: "Awaiting approval", tone: "waiting", Icon: Clock },
   proposed: { label: "Proposed", tone: "neutral", Icon: CircleDashed },

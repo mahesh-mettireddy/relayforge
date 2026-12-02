@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import { CSRF_HEADER, readCsrfToken, SAFE_METHODS } from "./csrf";
 import type { components, paths } from "./generated/schema";
 
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
@@ -12,12 +13,23 @@ export type ErrorCode = ErrorEnvelope["code"];
  * Auth is carried by the browser session (cookies) set by the host. The client never reads, stores or
  * logs a token (UI-07, UI-58).
  */
-export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch) {
-  return createClient<paths>({
+export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, readCsrf: () => string | null = readCsrfToken) {
+  const client = createClient<paths>({
     baseUrl,
     credentials: "same-origin",
     ...(fetchImpl ? { fetch: (req: Request) => fetchImpl(req) } : {}),
   });
+  // Cookie-authenticated mutations must echo the CSRF cookie in X-CSRF-Token (identity, SEC-04). Reads never carry it.
+  client.use({
+    onRequest({ request }) {
+      if (!SAFE_METHODS.has(request.method.toUpperCase())) {
+        const token = readCsrf();
+        if (token) request.headers.set(CSRF_HEADER, token);
+      }
+      return request;
+    },
+  });
+  return client;
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;

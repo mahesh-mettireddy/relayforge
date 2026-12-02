@@ -9,7 +9,7 @@ const apiTarget = process.env.API_PROXY_TARGET ?? "http://localhost:8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy: { "/v1": apiTarget } },
+  server: { proxy: { "/v1": apiTarget, "/auth": apiTarget, "/health": apiTarget } },
   test: {
     environment: "jsdom",
     globals: true,
