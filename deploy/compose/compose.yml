@@ -305,6 +305,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # Static production build served by nginx-unprivileged. No dev server, no secrets, no database or Temporal access:
+  # the only network is `app`, shared with caddy and the api.
+  frontend:
+    <<: *hardened
+    image: relayforge-frontend
+    build:
+      context: ../..
+      dockerfile: deploy/docker/frontend.Dockerfile
+    profiles: [app]
+    tmpfs: ["/tmp:uid=101,gid=101,mode=0700"]
+    networks: [app]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/frontend-healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
   relay:
     <<: *hardened
     image: relayforge-api

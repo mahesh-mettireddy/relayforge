@@ -63,6 +63,14 @@ def check(model: dict) -> list[str]:
             bad.append("temporal-namespace must wait for temporal to be healthy")
     if "api" in svcs and set(svcs["api"].get("networks") or {}) & {"control", "model-internal", "demo"}:
         bad.append("api is on control, model-internal or demo")
+    if "frontend" in svcs:
+        f = svcs["frontend"]
+        if set(f.get("networks") or {}) != {"app"}:
+            bad.append("frontend must be on the app network only")
+        if f.get("secrets") or f.get("ports"):
+            bad.append("frontend must mount no secrets and publish no ports")
+        if not f.get("healthcheck"):
+            bad.append("frontend needs a healthcheck")
     return bad
 
 
