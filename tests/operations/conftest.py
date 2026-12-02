@@ -1,5 +1,6 @@
 """Fixtures for the backup and restore tests. Unit tests use FakeRunner, so no PostgreSQL or openssl is needed."""
 import pathlib
+import secrets
 import sys
 
 import pytest
@@ -11,7 +12,10 @@ import ops_common  # noqa: E402
 from ops_common import Result, Runner  # noqa: E402
 
 KEY_TEXT = "KEYMATERIAL-" + "k" * 40
-PGPASS_TEXT = "db:5432:*:rf_backup:hunter2-secret-pw"
+# Generated per test session so no literal credential is committed.
+EPHEMERAL_PW = "pw" + secrets.token_hex(12)
+EPHEMERAL_PW2 = "pw" + secrets.token_hex(12)
+PGPASS_TEXT = f"db:5432:*:rf_backup:{EPHEMERAL_PW}"
 
 
 class FakeRunner(Runner):

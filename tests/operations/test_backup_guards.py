@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import backup
 import ops_common
 import pytest
-from conftest import KEY_TEXT, PGPASS_TEXT, ROOT, FakeRunner, backup_rules
+from conftest import EPHEMERAL_PW, EPHEMERAL_PW2, KEY_TEXT, PGPASS_TEXT, ROOT, FakeRunner, backup_rules
 from ops_common import OpsError, sha256_file
 
 FIXED = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -167,10 +167,10 @@ def test_all_three_databases(allow_tmp, backup_kwargs):
 
 
 def test_failed_dump_removes_partial_set_and_redacts_error(allow_tmp, backup_kwargs, out_dir):
-    runner = FakeRunner(backup_rules(), pg_dump_rc=1, pg_dump_stderr="FATAL password=hunter2-secret-pw rejected")
+    runner = FakeRunner(backup_rules(), pg_dump_rc=1, pg_dump_stderr=f"FATAL password={EPHEMERAL_PW} rejected")
     with pytest.raises(OpsError) as e:
         do_backup(backup_kwargs, runner)
-    assert "hunter2-secret-pw" not in str(e.value)
+    assert EPHEMERAL_PW not in str(e.value)
     assert list(out_dir.iterdir()) == []
 
 
@@ -180,16 +180,16 @@ def test_no_secret_in_argv_manifest_or_output(allow_tmp, backup_kwargs, tmp_path
     d, runner = do_backup({**backup_kwargs, "pgpassfile": str(pgpass)})
     backup.emit(f"backup written to {d}")
     blob = json.dumps(runner.calls) + (d / "manifest.json").read_text() + capsys.readouterr().out
-    for secret in (KEY_TEXT, "hunter2-secret-pw"):
+    for secret in (KEY_TEXT, EPHEMERAL_PW):
         assert secret not in blob
     assert all(c[1].get("PGPASSFILE") == str(pgpass) for c in runner.calls if c[0][0] in ("psql", "pg_dump") and "--version" not in c[0])
     assert not any(a.startswith("--password") for c in runner.calls for a in c[0])
 
 
 def test_emit_redacts_secrets(capsys):
-    ops_common.emit("connect postgres://rf:topsecret@db/x password=abc123 token: zzz")
+    ops_common.emit(f"connect postgres://rf:{EPHEMERAL_PW}@db/x password={EPHEMERAL_PW2} token: zzz")
     out = capsys.readouterr().out
-    assert "topsecret" not in out and "abc123" not in out
+    assert EPHEMERAL_PW not in out and EPHEMERAL_PW2 not in out
 
 
 def test_cli_refusal_exit_code_and_message(allow_tmp, capsys, tmp_path, key_file):
@@ -265,9 +265,9 @@ def test_manifest_hmac_is_written_and_depends_on_the_key(allow_tmp, backup_kwarg
 
 
 @pytest.mark.parametrize("text", [
-    "PGPASSWORD=hunter2 pg_dump", "ALTER ROLE x PASSWORD 'hunter2'", "openssl enc -pass pass:hunter2",
-    "db:5432:*:rf_backup:hunter2", "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
+    f"PGPASSWORD={EPHEMERAL_PW} pg_dump", f"ALTER ROLE x PASSWORD '{EPHEMERAL_PW}'", f"openssl enc -pass pass:{EPHEMERAL_PW}",
+    f"db:5432:*:rf_backup:{EPHEMERAL_PW}", "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
 ])
 def test_redact_covers_extra_credential_shapes(text):
     out = ops_common.redact(text)
-    assert "hunter2" not in out and "MIIEvQ" not in out
+    assert EPHEMERAL_PW not in out and "MIIEvQ" not in out

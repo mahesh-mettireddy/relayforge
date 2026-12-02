@@ -6,7 +6,7 @@ import backup
 import ops_common
 import pytest
 import restore
-from conftest import FakeRunner, backup_rules
+from conftest import EPHEMERAL_PW, FakeRunner, backup_rules
 from ops_common import OpsError
 
 T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -211,11 +211,11 @@ def test_pg_restore_failure_is_redacted_and_database_flagged(made):
         def run(self, argv, env=None):
             if argv[0] == "pg_restore":
                 self.calls.append((list(argv), {}))
-                return ops_common.Result(1, "", "FATAL: password=hunter2-secret-pw")
+                return ops_common.Result(1, "", f"FATAL: password={EPHEMERAL_PW}")
             return super().run(argv, env)
     with pytest.raises(OpsError) as e:
         go(made, runner=Fail(restore_rules()))
-    assert "hunter2" not in str(e.value) and "partially" in str(e.value)
+    assert EPHEMERAL_PW not in str(e.value) and "partially" in str(e.value)
 
 
 def test_instructions_state_reconcile_only_mode(made):
