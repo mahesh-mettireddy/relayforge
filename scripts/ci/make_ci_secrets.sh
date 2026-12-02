@@ -9,4 +9,27 @@ for n in pg_admin pg_api pg_worker pg_relay pg_grader pg_temporal pg_temporal_sc
          gateway_hs256 session_signing dex_operator dex_reviewer dex_admin; do
   head -c 32 /dev/urandom | base64 | tr -d '\n=+/' >"$d/$n"
 done
+
+# Throwaway Dex config for CI only (DEP-25 applies to real demos; this has no user accounts at all).
+# Static test connector (mockCallback) plus one static client whose secret is random per run.
+# The password DB is disabled, so there are no passwords or hashes to leak. Never committed.
+client_secret=$(head -c 32 /dev/urandom | base64 | tr -d '\n=+/')
+cat >"$d/dex_config.yaml" <<YAML
+issuer: ${DEX_ISSUER:-http://localhost:8080/dex}
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+enablePasswordDB: false
+connectors:
+  - type: mockCallback
+    id: ci-mock
+    name: CI test connector
+staticClients:
+  - id: relayforge-ci
+    name: RelayForge CI
+    secret: ${client_secret}
+    redirectURIs:
+      - http://localhost:8080/auth/callback
+YAML
 echo "created $(ls "$d" | wc -l) throwaway secret files"
