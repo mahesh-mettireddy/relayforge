@@ -13,6 +13,10 @@ Scope: the 13 approved menus of the RelayForge console in `frontend/`, plus this
 
 None of these is VERIFIED. Every test in this record runs against synthetic fixtures (Vitest fake backend under `src/testing`, Playwright route interception under `e2e/fixtures.ts`). No run against a real backend, the Compose stack, `ci-browser` or `ci-release` has happened. See [endpoint-dependencies.md](endpoint-dependencies.md).
 
+## Live acceptance preparation (task-frontend-finalization FEAT-002)
+
+Candidate SHA: not published. Live specs are in `frontend/e2e/stack/auth.*.spec.ts` and are not mocked: no `page.route`, no `fixtures.ts`, no recorded replay. Nothing ran against a live stack, so no menu is INTEGRATION_VERIFIED. Runbook, env vars and the behavior to operation id table: [live-acceptance-runbook.md](live-acceptance-runbook.md). Status per menu: [menu-status.md](menu-status.md). Comments to post: [pr28-finalization-comments.md](pr28-finalization-comments.md). Measured: vitest 403 passed, Playwright shell project 218 passed, 76 stack-auth tests enumerated and not run.
+
 ## Verification status (FEAT-003 of task-product-experience-2)
 
 Measured in a local sandbox run, Node 22.23.4, branch `feat/product-experience`. Nothing below ran against a real backend.

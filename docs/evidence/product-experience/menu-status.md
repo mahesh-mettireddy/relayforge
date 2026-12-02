@@ -1,6 +1,6 @@
 # Menu status
 
-Base SHA: **b690bdd** (origin/chore/ci-strategy, merged). Combined candidate SHA: **NONE yet**. Vocabulary: IMPLEMENTED (code and unit tests), INTEGRATION_VERIFIED (a browser run against a real backend, none exists), REVIEW_PENDING (awaiting independent review), BLOCKED (cannot be verified for the stated reason).
+Base SHA: **b690bdd** (origin/chore/ci-strategy, merged). Combined candidate SHA: **not published** (checked with `git fetch` at FEAT-002 of task-frontend-finalization: no combined candidate branch exists; `origin/feat/operational-readiness` is 2a5774f, the SRE branch, and `contracts/` is unchanged against b690bdd). Local head with the live specs: unpushed commits on `feat/product-experience` above published 522f596. Vocabulary: IMPLEMENTED (code and unit tests), INTEGRATION_VERIFIED (a browser run against a real backend, none exists), REVIEW_PENDING (awaiting independent review), BLOCKED (cannot be verified for the stated reason).
 
 No menu is INTEGRATION_VERIFIED. A browser run needs a cookie session, which needs an OIDC provider, which is not available (`real-backend-contract-capture.md`). "HTTP evidence" below means recorded responses from the real API replayed in vitest.
 
@@ -37,3 +37,27 @@ Checks that need a real backend and are therefore BLOCKED: Playwright `stack` an
 - Tests executed in the latest real local run (fixture based, no real backend): vitest 394 executed, 394 passed, 0 failed, 0 skipped. Playwright shell and csp projects 37 executed, 37 passed, 0 failed, 0 skipped. `gen:api` no drift, typecheck, lint and build pass. Playwright `stack` and `stack-auth` projects were not run.
 - Remaining mandatory dependencies: combined candidate with `frontend` service; Dex disposable identity with tenant membership; seeded synthetic reconciliation demo records; typed Activation and Capability schemas; `APP_READY=true` and `HAS_LOGIN=true` browser CI; the operations listed above as not served.
 - Elephant-Goldfish review: REVIEW_PENDING. No official review artifact exists. Semantic review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`; none has been written.
+
+## Live acceptance preparation (task-frontend-finalization FEAT-002)
+
+Status of every menu is unchanged: none is INTEGRATION_VERIFIED, because no live stack ran. Specs now exist that will prove it once a candidate runs, see `live-acceptance-runbook.md`.
+
+| Menu | Status | Live specs (enumerated, NOT RUN, no stack) | Blocking operations |
+|---|---|---|---|
+| UI-M01 Overview | IMPLEMENTED, REVIEW_PENDING; live BLOCKED | `auth.screenshots`, `auth.a11y` (populated reads) | api_093, api_050, api_010 |
+| UI-M02 Mission Control | IMPLEMENTED, REVIEW_PENDING; live BLOCKED | `auth.runs` Mission Control, SSE, commands, cancel; `auth.perf` | api_046, api_048, api_051, api_052, api_055 |
+| UI-M03 Workflow Studio | IMPLEMENTED, REVIEW_PENDING; live BLOCKED | `auth.config` workflows | api_020 to api_026, api_070 |
+| UI-M04 Forge Registry | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.config` connectors | api_010 to api_016 |
+| UI-M05 Agent Profiles | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.screenshots` only | api_030 to api_033 |
+| UI-M06 Governance Center | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.config` activations and capabilities | api_070 to api_072, api_015, api_110 to api_114 |
+| UI-M07 Approval Inbox | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.runs` approvals | api_050 to api_053 |
+| UI-M08 Run Explorer | IMPLEMENTED, REVIEW_PENDING; live BLOCKED | `auth.session`, `auth.runs` shadow, execution, verification, reconcile, audit | api_046, api_048, api_090, api_100 |
+| UI-M09 Context Inspector | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.runs` context | api_047 |
+| UI-M10 Evaluation Lab | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.runs` evaluation evidence | api_060 to api_064, api_080 to api_082 |
+| UI-M11 Operations | IMPLEMENTED, REVIEW_PENDING; live BLOCKED | `auth.a11y`, `auth.screenshots` | api_003, api_093 |
+| UI-M12 Documentation | IMPLEMENTED, REVIEW_PENDING | `auth.screenshots` (bundled content, no backend) | none |
+| UI-M13 Settings | IMPLEMENTED, REVIEW_PENDING; BLOCKED | `auth.session-lifecycle` workspace switch | api_005, api_091, api_092, api_110 to api_112, api_115, api_116 |
+
+Test counts measured at this commit (local, no backend): vitest 33 files, 403 tests passed. Playwright `chromium` (shell, csp, a11y) 218 passed. `gen:api` no drift, typecheck, lint, build pass. Playwright `--list` with `E2E_BASE_URL` and `E2E_USER` set enumerates 76 stack-auth tests in 8 files. They were not run against a stack. With `E2E_BASE_URL=https://127.0.0.1:1`, the `auth.session-lifecycle` and `auth.config` specs failed at sign-in as designed (none passed or skipped vacuously).
+
+Missing operations by exact id: api_070, api_071 and api_015 (empty response schemas in the contract), api_072, api_046, api_047, api_050 to api_055, api_063, api_090, api_005, api_010 to api_014, api_020 to api_026. CI identity provisioning entry point: not provided (`docs/operations/INTEGRATION_FINDINGS.md` on `origin/feat/operational-readiness`, section "CI identity provisioning"), so `stack-auth` cannot run in CI.

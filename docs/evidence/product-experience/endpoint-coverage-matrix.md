@@ -87,3 +87,7 @@ Typed binding: every USED operation is called through the generated openapi-fetc
 
 - `GET /health/live` (api_001). Health probe, not a console feature.
 - `POST /v1/artifacts` (api_101). No upload UI exists.
+
+## Live spec coverage (task-frontend-finalization FEAT-002)
+
+Live Playwright specs (`frontend/e2e/stack/auth.*.spec.ts`) reference these operations: api_004, api_005, api_010, api_011, api_014, api_015, api_020, api_023, api_026, api_040 to api_047, api_049 to api_052, api_055, api_063, api_070, api_090. None ran against a live stack. Each skips with the operation id when its operation answers 404, 405 or 501. api_070, api_071 and api_015 have empty response schemas, so no spec builds an activation or capability payload. See `live-acceptance-runbook.md`.
