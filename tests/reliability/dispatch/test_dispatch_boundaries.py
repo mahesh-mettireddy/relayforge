@@ -137,6 +137,7 @@ async def test_revocation_after_the_send_is_recorded(
 
 
 # ---------------------------------------------------------------- audit failure blocks the write
+@pytest.mark.t22
 async def test_audit_failure_at_intent_blocks_everything(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter, audit_fault
 ) -> None:  # type: ignore[no-untyped-def]
@@ -148,6 +149,7 @@ async def test_audit_failure_at_intent_blocks_everything(
     assert adapter.sent == []
 
 
+@pytest.mark.t22
 async def test_audit_failure_at_claim_blocks_the_send_and_holds_nothing(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter, audit_fault
 ) -> None:  # type: ignore[no-untyped-def]
@@ -163,6 +165,7 @@ async def test_audit_failure_at_claim_blocks_the_send_and_holds_nothing(
     assert adapter.sent == [] and adapter.tickets_for(sc.args["reference"]) == []
 
 
+@pytest.mark.t22
 async def test_audit_failure_is_recoverable_once_audit_works_again(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter, audit_fault
 ) -> None:  # type: ignore[no-untyped-def]
@@ -175,6 +178,7 @@ async def test_audit_failure_is_recoverable_once_audit_works_again(
     assert ok.status is DispatchStatus.VERIFIED_SUCCESS and adapter.sent == [sc.key]
 
 
+@pytest.mark.t22
 async def test_audit_failure_after_the_send_records_no_success_and_leaves_the_claim_for_reconciliation(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter, audit_fault
 ) -> None:  # type: ignore[no-untyped-def]
@@ -196,6 +200,7 @@ async def test_audit_failure_after_the_send_records_no_success_and_leaves_the_cl
     assert adapter.sent == [sc.key]
 
 
+@pytest.mark.t22
 async def test_audit_events_surround_the_dispatch_in_order(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
 ) -> None:

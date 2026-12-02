@@ -16,7 +16,7 @@ from relayforge.domain.command import CommandType, rejection_reason
 from relayforge.domain.errors import StateConflict
 from relayforge.domain.run import RunEvent, RunStatus
 from relayforge.domain.values import BudgetKind, BudgetState
-from relayforge.worker.activities import run_db
+from relayforge.worker.activities import run_actions, run_db
 from relayforge.worker.activities.run_db import Conn, RunRow
 from relayforge.worker.workflows.run import ApplyResult
 
@@ -70,8 +70,15 @@ def _apply_one(
                 applied_command_seq=seq,
             )
         if ctype is CommandType.RESUME:
+            # an action that was authorized but not sent goes back through validation (STM-R-33),
+            # anything else to planning
+            target = (
+                RunStatus.VALIDATING
+                if run_actions.has_open_action(conn, row.tenant_id, row.id)
+                else RunStatus.PLANNING
+            )
             return run_db.transition(
-                conn, row, RunEvent.RESUME_APPLIED, key=key, to=RunStatus.PLANNING, reason="RESUME_COMMAND",
+                conn, row, RunEvent.RESUME_APPLIED, key=key, to=target, reason="RESUME_COMMAND",
                 applied_command_seq=seq,
             )  # fmt: skip
         if ctype is CommandType.CANCEL:

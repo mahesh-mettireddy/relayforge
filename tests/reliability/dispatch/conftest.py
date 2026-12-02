@@ -17,21 +17,20 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 import pytest_asyncio
-from psycopg import conninfo, sql
+from psycopg import sql
 from temporalio.client import Client
 from temporalio.testing import WorkflowEnvironment
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "security"))
 sys.path.insert(0, str(HERE))
+from dbroles import create_database  # noqa: E402
 from dbseed import seed_tenant  # noqa: E402
 
 from relayforge.infrastructure.db.migrate import upgrade  # noqa: E402
 
 REPO = HERE.parents[2]
 SERVICE_DIR = REPO / "examples" / "financial-reconciliation"
-ROLES = ["rf_api", "rf_worker", "rf_relay", "rf_grader", "rf_admin", "rf_backup"]
-BYPASS = {"rf_admin", "rf_backup"}
 
 
 # Test-only fault injector: a row in test_audit_fault makes every audit insert of that event type fail (INV-19).
@@ -52,61 +51,68 @@ CREATE TRIGGER test_audit_fault_trg BEFORE INSERT ON audit_events
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "requires_db: needs a real PostgreSQL, runs only in CI")
+    config.addinivalue_line("markers", "t22: audit before/after the write and audit failure blocks the write (ci-security)")
 
 
-@pytest.fixture(scope="session")
-def role_passwords() -> dict[str, str]:
-    """One password per role for the whole session. Roles are cluster-wide, so every scratch database must reuse them:
-    a second ALTER ROLE would invalidate the first database's connection strings under password authentication."""
-    return {r: secrets.token_urlsafe(24) for r in ROLES}
-
-
-def _create_database(super_dsn: str, prefix: str, pw: dict[str, str]) -> tuple[str, dict[str, str]]:
-    name = prefix + uuid.uuid4().hex[:8]
-    with psycopg.connect(super_dsn, autocommit=True) as c:
-        for r in ROLES:
-            exists = c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone()
-            bypass = "BYPASSRLS" if r in BYPASS else "NOBYPASSRLS"
-            c.execute(
-                sql.SQL(
-                    ("ALTER" if exists else "CREATE")
-                    + " ROLE {} LOGIN NOSUPERUSER {} NOCREATEDB NOCREATEROLE PASSWORD {}"
-                ).format(sql.Identifier(r), sql.SQL(bypass), sql.Literal(pw[r]))
-            )
-        c.execute(sql.SQL("CREATE DATABASE {} OWNER rf_admin").format(sql.Identifier(name)))
-    dsn = {r: conninfo.make_conninfo(super_dsn, dbname=name, user=r, password=pw[r]) for r in pw}
-    return name, dsn
-
-
-@pytest.fixture(scope="session")
-def db(role_passwords: dict[str, str]) -> Iterator[SimpleNamespace]:
+def _scratch(prefix: str) -> SimpleNamespace:
+    """A scratch database with the production migrations. Roles and their passwords come from dbroles, once per
+    process, so no fixture invalidates the connection strings of another one."""
     super_dsn = os.environ["RELAYFORGE_TEST_ADMIN_DSN"]  # KeyError on purpose when absent
-    name, dsn = _create_database(super_dsn, "rf_dsp_", role_passwords)
+    name = prefix + uuid.uuid4().hex[:8]
+    dsn = create_database(super_dsn, prefix, name)
     upgrade(dsn["rf_admin"])
-    with psycopg.connect(dsn["rf_admin"], autocommit=True) as c:
-        c.execute(AUDIT_FAULT_DDL)
-    yield SimpleNamespace(dsn=dsn, super_dsn=super_dsn, name=name)
-    with psycopg.connect(super_dsn, autocommit=True) as c:
-        c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
-        for r in ROLES:
-            try:
-                c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(r)))
-            except psycopg.Error:  # another scratch database still uses the role
-                pass
+    return SimpleNamespace(dsn=dsn, super_dsn=super_dsn, name=name)
+
+
+def _drop(env: SimpleNamespace) -> None:
+    with psycopg.connect(env.super_dsn, autocommit=True) as c:
+        c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(env.name)))
 
 
 @pytest.fixture(scope="session")
-def bare_db(role_passwords: dict[str, str]) -> Iterator[SimpleNamespace]:
-    """Production migrations, then the recovery_mode tables dropped by their owner. Proves dispatch fails closed
-    without the flag."""
-    super_dsn = os.environ["RELAYFORGE_TEST_ADMIN_DSN"]
-    name, dsn = _create_database(super_dsn, "rf_dspb_", role_passwords)
-    upgrade(dsn["rf_admin"])
-    with psycopg.connect(dsn["rf_admin"], autocommit=True) as c:
+def db() -> Iterator[SimpleNamespace]:
+    env = _scratch("rf_dsp_")
+    with psycopg.connect(env.dsn["rf_admin"], autocommit=True) as c:
+        c.execute(AUDIT_FAULT_DDL)
+    yield env
+    _drop(env)
+
+
+# Isolated databases for the negative recovery-state tests. They never share state with `db`, so the production
+# guards of the normal database stay intact. Only these throwaway databases are altered, and only by their owner.
+@pytest.fixture(scope="session")
+def bare_db() -> Iterator[SimpleNamespace]:
+    """Production migrations, then the recovery_mode tables dropped. Dispatch must fail closed."""
+    env = _scratch("rf_dspb_")
+    with psycopg.connect(env.dsn["rf_admin"], autocommit=True) as c:
         c.execute("DROP TABLE recovery_mode, recovery_mode_events")
-    yield SimpleNamespace(dsn=dsn, super_dsn=super_dsn, name=name)
-    with psycopg.connect(super_dsn, autocommit=True) as c:
-        c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+    yield env
+    _drop(env)
+
+
+@pytest.fixture(scope="session")
+def norow_db() -> Iterator[SimpleNamespace]:
+    """Production migrations, then the platform row removed (the guard is disabled in this scratch database only)."""
+    env = _scratch("rf_dspr_")
+    with psycopg.connect(env.dsn["rf_admin"], autocommit=True) as c:
+        c.execute("ALTER TABLE recovery_mode DISABLE TRIGGER recovery_mode_guard")
+        c.execute("DELETE FROM recovery_mode WHERE tenant_id IS NULL")
+    yield env
+    _drop(env)
+
+
+@pytest.fixture(scope="session")
+def badstate_db() -> Iterator[SimpleNamespace]:
+    """Production migrations, then a state value the code does not know (constraint and triggers dropped here only)."""
+    env = _scratch("rf_dspv_")
+    with psycopg.connect(env.dsn["rf_admin"], autocommit=True) as c:
+        c.execute("ALTER TABLE recovery_mode DISABLE TRIGGER recovery_mode_guard")
+        c.execute("ALTER TABLE recovery_mode DISABLE TRIGGER recovery_mode_audit")
+        c.execute("ALTER TABLE recovery_mode DROP CONSTRAINT recovery_mode_state_check")
+        c.execute("ALTER TABLE recovery_mode DROP CONSTRAINT recovery_mode_check")
+        c.execute("UPDATE recovery_mode SET state = 'BOGUS' WHERE tenant_id IS NULL")
+    yield env
+    _drop(env)
 
 
 @pytest.fixture()

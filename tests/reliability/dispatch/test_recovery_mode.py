@@ -138,22 +138,37 @@ async def test_missing_flag_table_fails_closed(
     assert adapter.sent == []
 
 
-async def test_missing_platform_row_fails_closed(
-    db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
-) -> None:
-    sc = make_scenario(admin, tenant)
-    # the guard trigger forbids deleting the platform row, so the owner switches it off for this one test
-    admin.execute("ALTER TABLE recovery_mode DISABLE TRIGGER recovery_mode_guard")
-    admin.execute("CREATE TEMP TABLE keep AS SELECT * FROM recovery_mode WHERE tenant_id IS NULL")
-    admin.execute("DELETE FROM recovery_mode WHERE tenant_id IS NULL")
-    try:
+async def _isolated_dispatch_fails_closed(env: SimpleNamespace, adapter: TicketAdapter) -> None:
+    with psycopg.connect(env.dsn["rf_admin"], autocommit=True) as env_admin:
+        with psycopg.connect(env.dsn["rf_admin"]) as c:
+            t = seed_tenant(c, "n")
+            c.commit()
+        sc = make_scenario(env_admin, t)
         with pytest.raises(RecoveryModeUnavailable):
-            await executor(db, adapter).dispatch(sc.ref, sc.expected)
-    finally:
-        admin.execute("INSERT INTO recovery_mode SELECT * FROM keep")
-        admin.execute("DROP TABLE keep")
-        admin.execute("ALTER TABLE recovery_mode ENABLE TRIGGER recovery_mode_guard")
+            await executor(env, adapter).dispatch(sc.ref, sc.expected)
+        assert count(env_admin, "action_intents", sc) == 0
     assert adapter.sent == []
+
+
+async def test_missing_platform_row_fails_closed(norow_db: SimpleNamespace, adapter: TicketAdapter) -> None:
+    await _isolated_dispatch_fails_closed(norow_db, adapter)
+
+
+async def test_unknown_recovery_state_fails_closed(badstate_db: SimpleNamespace, adapter: TicketAdapter) -> None:
+    await _isolated_dispatch_fails_closed(badstate_db, adapter)
+
+
+async def test_service_roles_read_only_the_scoped_columns(db: SimpleNamespace, tenant: SimpleNamespace) -> None:
+    """The dispatch role sees tenant_id and state through the recovery_scope policy, nothing else."""
+    with psycopg.connect(db.dsn["rf_worker"]) as w:
+        w.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant.tenant),))
+        assert w.execute("SELECT state FROM recovery_mode WHERE tenant_id IS NULL OR tenant_id = rf_current_tenant()"
+                         ).fetchall() == [("NORMAL",)]
+        for denied in ("SELECT * FROM recovery_mode", "SELECT reason FROM recovery_mode"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                w.execute(denied)
+            w.rollback()
+            w.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant.tenant),))
 
 
 # ---------------------------------------------------------------- reads continue
@@ -301,6 +316,7 @@ async def test_entering_waits_for_claims_in_progress_and_every_later_claim_sees_
 
     with psycopg.connect(db.dsn["rf_worker"]) as claim:
         with claim.transaction():
+            claim.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant.tenant),))
             assert_dispatch_allowed(claim, tenant.tenant)  # a claim that began before the flag commits
             task = asyncio.get_running_loop().run_in_executor(None, enter_in_thread)
             await asyncio.sleep(0.5)
@@ -309,5 +325,6 @@ async def test_entering_waits_for_claims_in_progress_and_every_later_claim_sees_
         await task
     assert entered_at[0] >= released
     with psycopg.connect(db.dsn["rf_worker"]) as later, later.transaction():
+        later.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant.tenant),))
         with pytest.raises(RecoveryModeActive):
             assert_dispatch_allowed(later, tenant.tenant)

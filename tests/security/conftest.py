@@ -6,12 +6,12 @@ passwords, creates a scratch database owned by rf_admin, applies the PRODUCTION 
 synthetic tenants.
 """
 import os
-import secrets
 import uuid
 from types import SimpleNamespace
 
 import psycopg
 import pytest
+from dbroles import create_database
 from dbseed import seed_tenant
 from psycopg import conninfo, sql
 
@@ -28,17 +28,8 @@ def _dsn(base: str, **kw: str) -> str:
 @pytest.fixture(scope="session")
 def env():  # type: ignore[no-untyped-def]
     super_dsn = os.environ["RELAYFORGE_TEST_ADMIN_DSN"]  # KeyError on purpose when absent
-    pw = {r: secrets.token_urlsafe(24) for r in SERVICE_ROLES + BYPASS_ROLES}
     db = "rf_t06_" + uuid.uuid4().hex[:8]
-    with psycopg.connect(super_dsn, autocommit=True) as c:
-        for r in SERVICE_ROLES + BYPASS_ROLES:
-            bypass = "BYPASSRLS" if r in BYPASS_ROLES else "NOBYPASSRLS"
-            exists = c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone()
-            verb = "ALTER" if exists else "CREATE"
-            c.execute(sql.SQL(verb + " ROLE {} LOGIN NOSUPERUSER {} NOCREATEDB NOCREATEROLE PASSWORD {}")
-                      .format(sql.Identifier(r), sql.SQL(bypass), sql.Literal(pw[r])))
-        c.execute(sql.SQL("CREATE DATABASE {} OWNER rf_admin").format(sql.Identifier(db)))
-    dsn = {r: _dsn(super_dsn, dbname=db, user=r, password=pw[r]) for r in pw}
+    dsn = create_database(super_dsn, "rf_t06_", db)
     upgrade(dsn["rf_admin"])
     with psycopg.connect(dsn["rf_admin"]) as c:
         tenants = [seed_tenant(c, "a"), seed_tenant(c, "b")]
@@ -50,11 +41,6 @@ def env():  # type: ignore[no-untyped-def]
     admin.close()
     with psycopg.connect(super_dsn, autocommit=True) as c:
         c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(db)))
-        for r in SERVICE_ROLES + BYPASS_ROLES:
-            try:
-                c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(r)))
-            except psycopg.Error:  # another scratch database still uses the role
-                pass
 
 
 @pytest.fixture()

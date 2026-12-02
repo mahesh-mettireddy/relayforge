@@ -104,7 +104,7 @@ def hash_document(t: SimpleNamespace, run: uuid.UUID, cap: uuid.UUID, conn: "psy
 def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: bool = True,
                   reconcile_support: str = "LOOKUP_BY_IDEMPOTENCY_KEY", status: str = "AUTHORIZED",
                   run_status: str = "EXECUTING", resource_key: str | None = None, checked: bool = True,
-                  absence_authoritative: bool = True) -> Scenario:
+                  absence_authoritative: bool = True, approval_status: str = "APPROVED") -> Scenario:
     """A LIVE EXECUTING run with one AUTHORIZED write action, an APPROVED approval bound to its exact hash, an
     ACTIVE activation that covers the capability, a CURRENT policy dependency, and budgets."""
     cap = uuid.uuid4()
@@ -158,11 +158,11 @@ def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: 
         admin.execute(
             "INSERT INTO approvals (tenant_id, id, action_id, run_id, status, action_hash, hash_version, bound_resources, "
             "dependency_vector, dependency_vector_hash, revocation_epoch, maker_principal_id, scope, expires_at) "
-            "VALUES (%s, %s, %s, %s, 'APPROVED', %s, 1, %s, %s, %s, 1, %s, '{}', %s)",
-            (t.tenant, appr, action, run, digest, Jsonb([{"entity_id": str(t.entity), "revision_no": 1}]),
+            "VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, 1, %s, '{}', %s)",
+            (t.tenant, appr, action, run, approval_status, digest, Jsonb([{"entity_id": str(t.entity), "revision_no": 1}]),
              Jsonb([{"dep_type": "POLICY", "dep_id": str(t.policy), "revision_no": 1}]), dep_hash, t.maker,
              datetime.now(UTC) + timedelta(hours=1)))
-        if checked:
+        if checked and approval_status == "APPROVED":
             admin.execute(
                 "INSERT INTO approval_decisions (tenant_id, id, approval_id, decision, actor_kind, actor_principal_id, "
                 "maker_principal_id, expected_approval_revision, bound_action_hash) "
@@ -196,6 +196,40 @@ def revoke_approval(admin: "psycopg.Connection", sc: Scenario) -> None:
             "VALUES (%s, %s, %s, 'REVOKE', 'SYSTEM', %s, %s, %s, 'TEST_REVOKE')",
             (sc.t.tenant, uuid.uuid4(), sc.approval, maker, rev, digest),
         )
+
+
+def decide_approval(admin: "psycopg.Connection", sc: Scenario, decision: str, by: uuid.UUID) -> None:
+    """The legal path for a PENDING approval (V2-N01): status move and decision row commit together."""
+    status = {"APPROVE": "APPROVED", "REJECT": "REJECTED"}[decision]
+    with admin.transaction():
+        rev, digest, maker = admin.execute(
+            "SELECT revision, action_hash, maker_principal_id FROM approvals WHERE id = %s", (sc.approval,)
+        ).fetchone()  # type: ignore[misc]
+        admin.execute("UPDATE approvals SET status = %s WHERE id = %s", (status, sc.approval))
+        admin.execute(
+            "INSERT INTO approval_decisions (tenant_id, id, approval_id, decision, actor_kind, actor_principal_id, "
+            "maker_principal_id, expected_approval_revision, bound_action_hash) "
+            "VALUES (%s, %s, %s, %s, 'HUMAN', %s, %s, %s, %s)",
+            (sc.t.tenant, uuid.uuid4(), sc.approval, decision, by, maker, rev, digest),
+        )
+
+
+def add_command(admin: "psycopg.Connection", sc: Scenario, ctype: str, expected_revision: int | None = None) -> None:
+    """Persist a command the way the API does: next sequence from the run row, state PERSISTED."""
+    seq = admin.execute(
+        "UPDATE runs SET command_seq_next = command_seq_next + 1 WHERE tenant_id = %s AND id = %s "
+        "RETURNING command_seq_next - 1", (sc.t.tenant, sc.run)).fetchone()[0]  # type: ignore[index]
+    admin.execute(
+        "INSERT INTO commands (tenant_id, id, run_id, command_id, command_seq, command_type, state, "
+        "expected_control_revision, payload, request_hash, requested_by) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 'PERSISTED', %s, '{}', %s, %s)",
+        (sc.t.tenant, uuid.uuid4(), sc.run, uuid.uuid4(), seq, ctype, expected_revision, os.urandom(32), sc.t.maker))
+
+
+def run_status(admin: "psycopg.Connection", sc: Scenario) -> tuple[str, str | None, int]:
+    r = admin.execute("SELECT status, status_reason, control_revision FROM runs WHERE id = %s", (sc.run,)).fetchone()
+    assert r is not None
+    return str(r[0]), r[1], int(r[2])
 
 
 def row(admin: "psycopg.Connection", query: str, *params: Any) -> tuple[Any, ...] | None:

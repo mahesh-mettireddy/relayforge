@@ -176,7 +176,7 @@ jobs:
             sleep 2
           done
           [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t12-pg)" = healthy ]
-      - name: T12 and T13 dispatch executor (unit and reliability)
+      - name: T12, T13 and T05 L2 dispatch executor (unit and reliability)
         working-directory: backend
         run: |
           export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55435/postgres"
@@ -192,7 +192,7 @@ jobs:
           skipped = sum(int(s.get("skipped", 0)) for s in suites)
           bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
           print(f"tests={tests} skipped={skipped} failed={bad}")
-          sys.exit(0 if tests >= 114 and skipped == 0 and bad == 0 else 1)
+          sys.exit(0 if tests >= 125 and skipped == 0 and bad == 0 else 1)
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

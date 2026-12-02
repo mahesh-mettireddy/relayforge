@@ -4,7 +4,7 @@ Table `recovery_mode` (migration 0004): one platform row (`tenant_id IS NULL`, s
 rows. A guard trigger requires a non-blank reason, entered_by and backup_id to enter, and left_at,
 left_authorized_by and report_sha256 to leave; it maintains revision and updated_at, and refuses to delete a
 platform row or a row that is not NORMAL. An append-only `recovery_mode_events` table records every change. Only
-rf_admin writes. Without the table, or without the platform row, every dispatch fails closed with
+rf_admin writes. Service roles read `tenant_id, state` through the recovery_scope row level security policy. Without the table, or without the platform row, every dispatch fails closed with
 `RecoveryModeUnavailable`.
 
 Race freedom without a write grant for the workers: the claim transaction takes a SHARED transaction advisory lock
@@ -44,11 +44,15 @@ def assert_dispatch_allowed(conn: Conn, tenant_id: UUID) -> None:
     RecoveryModeUnavailable, so the caller's transaction rolls back and nothing is consumed."""
     conn.execute("SELECT pg_advisory_xact_lock_shared(%s)", (LOCK_KEY,))
     try:
+        # Service roles read only (tenant_id, state, revision) under the recovery_scope policy: the platform row plus
+        # the row of the transaction's tenant. The policy keys on app.tenant_id, so it must be the claim's tenant.
+        scoped = conn.execute("SELECT rf_current_tenant()").fetchone()
+        if scoped is None or scoped[0] != tenant_id:
+            raise RecoveryModeUnavailable("claim transaction has no matching tenant context")
         rows = conn.execute(
-            "SELECT tenant_id, state FROM recovery_mode WHERE tenant_id IS NULL OR tenant_id = %s",
-            (tenant_id,),
+            "SELECT tenant_id, state FROM recovery_mode WHERE tenant_id IS NULL OR tenant_id = rf_current_tenant()"
         ).fetchall()
-    except (pgerr.UndefinedTable, pgerr.InsufficientPrivilege) as exc:
+    except (pgerr.UndefinedTable, pgerr.UndefinedFunction, pgerr.InsufficientPrivilege) as exc:
         raise RecoveryModeUnavailable("recovery-mode flag cannot be read") from exc
     if sum(1 for r in rows if r[0] is None) != 1:
         raise RecoveryModeUnavailable("no platform recovery-mode row")
