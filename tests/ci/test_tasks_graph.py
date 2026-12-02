@@ -1,4 +1,5 @@
 """RF-A03 / RF-A10: the task graph validator detects cycles, dangling dependencies and gate violations."""
+import os
 import pathlib
 import sys
 import unittest
@@ -12,6 +13,12 @@ def t(deps, tier="L1"):
 
 
 class Graph(unittest.TestCase):
+    def setUp(self):
+        # the script resolves docs/TASKS.md relative to the repo root
+        self._cwd = os.getcwd()
+        os.chdir(pathlib.Path(__file__).resolve().parents[2])
+        self.addCleanup(os.chdir, self._cwd)
+
     def test_valid_graph(self):
         self.assertEqual(s.validate({"TASK-01": t([]), "TASK-02": t(["TASK-01"])}), [])
 
