@@ -26,6 +26,7 @@ IMPLEMENTED = {
     "api_034", "api_035", "api_036", "api_037", "api_050", "api_051", "api_052", "api_053",
     "api_060", "api_061", "api_062", "api_063", "api_064", "api_070", "api_071", "api_072",
     "api_030", "api_031", "api_032", "api_033", "api_046", "api_047", "api_048", "api_055", "api_090", "api_091", "api_092", "api_100", "api_101",
+    "api_110", "api_111", "api_112", "api_115", "api_116",
 }
 # Added by TASK-19 and not part of the public contract (browser login flow).
 NOT_IN_CONTRACT = {("get", "/auth/login"), ("get", "/auth/callback"), ("post", "/auth/session/rotate")}

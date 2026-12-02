@@ -30,6 +30,7 @@ from dataclasses import dataclass
 import psycopg
 from fastapi import Depends, FastAPI
 
+from relayforge.api.administration import build_administration_router
 from relayforge.api.artifacts import build_artifacts_router
 from relayforge.api.audit import build_audit_router
 from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
@@ -57,6 +58,7 @@ from relayforge.api.stream import EventHub, StreamSettings
 from relayforge.application.evaluation.verdict import validate_thresholds
 from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
+from relayforge.infrastructure.db.admin_store import AdminStore
 from relayforge.infrastructure.db.approval_api_store import ApprovalApiStore
 from relayforge.infrastructure.db.artifact_store import ArtifactStore
 from relayforge.infrastructure.db.audit_store import AuditStore
@@ -202,6 +204,7 @@ def create_app(
     profiles, prompts = ModelProfileStore(pool.connection), PromptVersionStore(pool.connection)
     run_reads, artifacts = RunReadStore(pool.connection), ArtifactStore(pool.connection)
     audit = AuditStore(pool.connection)
+    administration = AdminStore(pool.connection, identity.issuer)
     approvals = ApprovalApiStore(pool.connection, PgApprovalStore(_async_connection(settings.dsn)))
     evaluations = EvalApiStore(
         pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
@@ -258,6 +261,7 @@ def create_app(
     app.include_router(build_run_reads_router(auth, run_reads, artifacts))
     app.include_router(build_artifacts_router(auth, artifacts))
     app.include_router(build_audit_router(auth, audit))
+    app.include_router(build_administration_router(auth, administration))
     app.include_router(build_approvals_router(auth, approvals))
     app.include_router(build_evaluations_router(auth, evaluations))
     app.include_router(build_activations_router(auth, activations))
