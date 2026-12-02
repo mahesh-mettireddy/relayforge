@@ -41,8 +41,10 @@ def _gateway_secret() -> bytes:
 
 
 class _UnboundShadowState:
-    """No store yet holds the shadow spec, the run's capability grants or the tenant policy, so each lookup fails
-    explicitly instead of defaulting. The Forge registry is empty, so no read can run until they are bound."""
+    """No store yet holds the shadow spec, the run's capability grants or the tenant policy.
+
+    Each lookup fails explicitly instead of defaulting. The Forge registry is empty, so no read can run
+    until they are bound."""
 
     async def policy_for(self, ctx: TenantContext) -> PolicySet:
         raise ConfigError("no shadow policy provider is bound")
