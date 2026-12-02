@@ -15,6 +15,7 @@ from dsp_support import (
     make_scenario,
     reservation,
     row,
+    tamper,
 )
 from psycopg.types.json import Jsonb
 
@@ -92,9 +93,10 @@ async def test_arguments_tampered_after_the_claim_are_caught_by_the_recomputed_h
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
 ) -> None:
     sc = make_scenario(admin, tenant)
-    tamper = at("before_send", lambda: admin.execute(
-        "UPDATE action_proposals SET arguments = %s WHERE id = %s", (Jsonb({**sc.args, "title": "changed"}), sc.action)))
-    report = await executor(db, adapter, boundary=tamper).dispatch(sc.ref, sc.expected)
+    hook = at("before_send", lambda: tamper(
+        admin, "action_proposals", "action_proposals_freeze",
+        "UPDATE action_proposals SET arguments = %s WHERE id = %s", Jsonb({**sc.args, "title": "changed"}), sc.action))
+    report = await executor(db, adapter, boundary=hook).dispatch(sc.ref, sc.expected)
     assert (report.status, report.reason_code) == (DispatchStatus.ABORTED_PRE_SEND, "ACTION_HASH_MISMATCH")
     assert adapter.sent == []
 

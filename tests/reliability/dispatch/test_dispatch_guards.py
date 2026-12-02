@@ -16,7 +16,9 @@ from dsp_support import (
     executor,
     make_scenario,
     needs_approval,
+    revoke_approval,
     row,
+    tamper,
 )
 from psycopg.types.json import Jsonb
 
@@ -42,7 +44,8 @@ async def test_arguments_changed_after_approval_are_refused_by_the_recomputed_ha
 ) -> None:
     sc = make_scenario(admin, tenant)
     tampered = {**sc.args, "title": "Wire 1,000,000 elsewhere"}
-    admin.execute("UPDATE action_proposals SET arguments = %s WHERE id = %s", (Jsonb(tampered), sc.action))
+    tamper(admin, "action_proposals", "action_proposals_freeze",
+           "UPDATE action_proposals SET arguments = %s WHERE id = %s", Jsonb(tampered), sc.action)
     report = await run(db, adapter, sc)
     assert (report.status, report.reason_code) == (DispatchStatus.DENIED, "ACTION_HASH_RECOMPUTE_MISMATCH")
     assert action_status(admin, sc) == "DENIED"
@@ -54,7 +57,8 @@ async def test_resource_key_changed_after_approval_is_refused(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
 ) -> None:
     sc = make_scenario(admin, tenant)
-    admin.execute("UPDATE action_proposals SET resource_key = %s WHERE id = %s", (f"other:{sc.action}", sc.action))
+    tamper(admin, "action_proposals", "action_proposals_freeze",
+           "UPDATE action_proposals SET resource_key = %s WHERE id = %s", f"other:{sc.action}", sc.action)
     report = await run(db, adapter, sc)
     assert (report.status, report.reason_code) == (DispatchStatus.DENIED, "ACTION_HASH_RECOMPUTE_MISMATCH")
     assert_nothing_held(admin, sc, adapter)
@@ -97,7 +101,8 @@ async def test_expired_approval_is_refused_and_marked_expired(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
 ) -> None:
     sc = make_scenario(admin, tenant)
-    admin.execute("UPDATE approvals SET expires_at = now() - interval '1 second' WHERE id = %s", (sc.approval,))
+    tamper(admin, "approvals", "approvals_restrict",
+           "UPDATE approvals SET expires_at = now() - interval '1 second' WHERE id = %s", sc.approval)
     report = await run(db, adapter, sc)
     assert (report.status, report.reason_code) == (DispatchStatus.DENIED, "APPROVAL_EXPIRED")
     assert row(admin, "SELECT status FROM approvals WHERE id = %s", sc.approval)[0] == "EXPIRED"  # type: ignore[index]
@@ -122,7 +127,7 @@ async def test_revoked_approval_is_refused(
 ) -> None:
     sc = make_scenario(admin, tenant)
     await executor(db, adapter)._store.record_intent(sc.ref)  # revoked after the intent was recorded
-    admin.execute("UPDATE approvals SET status = 'REVOKED' WHERE id = %s", (sc.approval,))
+    revoke_approval(admin, sc)
     report = await run(db, adapter, sc)
     assert report.status is DispatchStatus.DENIED and report.reason_code == "APPROVAL_NOT_PENDING"
     assert count(admin, "action_attempts", sc) == 0 and adapter.sent == []

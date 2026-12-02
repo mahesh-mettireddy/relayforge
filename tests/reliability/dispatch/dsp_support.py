@@ -172,6 +172,32 @@ def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: 
                     ClaimExpectations(digest, dep_hash, appr, 1), args, derive_idempotency_key(t.tenant, action))
 
 
+def tamper(admin: "psycopg.Connection", table: str, trigger: str, query: str, *params: Any) -> None:
+    """Simulate a bypass of the immutability trigger (an attacker with table ownership, or a defect), so the executor's
+    own recomputation is proven as the second line of defence. Only the owner can switch the trigger off, and it
+    is switched back on at once."""
+    admin.execute(f"ALTER TABLE {table} DISABLE TRIGGER {trigger}")  # noqa: S608 - constants of the test
+    try:
+        admin.execute(query, params)
+    finally:
+        admin.execute(f"ALTER TABLE {table} ENABLE TRIGGER {trigger}")  # noqa: S608
+
+
+def revoke_approval(admin: "psycopg.Connection", sc: Scenario) -> None:
+    """The legal path (V2-N01): the status move and its REVOKE decision row commit together."""
+    with admin.transaction():
+        rev, digest, maker = admin.execute(
+            "SELECT revision, action_hash, maker_principal_id FROM approvals WHERE id = %s", (sc.approval,)
+        ).fetchone()  # type: ignore[misc]
+        admin.execute("UPDATE approvals SET status = 'REVOKED' WHERE id = %s", (sc.approval,))
+        admin.execute(
+            "INSERT INTO approval_decisions (tenant_id, id, approval_id, decision, actor_kind, maker_principal_id, "
+            "expected_approval_revision, bound_action_hash, reason_code) "
+            "VALUES (%s, %s, %s, 'REVOKE', 'SYSTEM', %s, %s, %s, 'TEST_REVOKE')",
+            (sc.t.tenant, uuid.uuid4(), sc.approval, maker, rev, digest),
+        )
+
+
 def row(admin: "psycopg.Connection", query: str, *params: Any) -> tuple[Any, ...] | None:
     return admin.execute(query, params).fetchone()
 

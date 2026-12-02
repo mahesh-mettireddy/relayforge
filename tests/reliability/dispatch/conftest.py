@@ -1,5 +1,5 @@
 """Fixtures of the dispatch reliability suite (T12, T13, T15, T22): a real PostgreSQL (production migrations plus the
-recovery-mode interface DDL, restricted roles), the real example ticket service as a local process, and a real
+restricted roles), the real example ticket service as a local process, and a real
 Temporal dev server. A missing RELAYFORGE_TEST_ADMIN_DSN is an error, never a skip.
 """
 import os
@@ -54,8 +54,14 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "requires_db: needs a real PostgreSQL, runs only in CI")
 
 
-def _create_database(super_dsn: str, prefix: str) -> tuple[str, dict[str, str]]:
-    pw = {r: secrets.token_urlsafe(24) for r in ROLES}
+@pytest.fixture(scope="session")
+def role_passwords() -> dict[str, str]:
+    """One password per role for the whole session. Roles are cluster-wide, so every scratch database must reuse them:
+    a second ALTER ROLE would invalidate the first database's connection strings under password authentication."""
+    return {r: secrets.token_urlsafe(24) for r in ROLES}
+
+
+def _create_database(super_dsn: str, prefix: str, pw: dict[str, str]) -> tuple[str, dict[str, str]]:
     name = prefix + uuid.uuid4().hex[:8]
     with psycopg.connect(super_dsn, autocommit=True) as c:
         for r in ROLES:
@@ -73,12 +79,11 @@ def _create_database(super_dsn: str, prefix: str) -> tuple[str, dict[str, str]]:
 
 
 @pytest.fixture(scope="session")
-def db() -> Iterator[SimpleNamespace]:
+def db(role_passwords: dict[str, str]) -> Iterator[SimpleNamespace]:
     super_dsn = os.environ["RELAYFORGE_TEST_ADMIN_DSN"]  # KeyError on purpose when absent
-    name, dsn = _create_database(super_dsn, "rf_dsp_")
+    name, dsn = _create_database(super_dsn, "rf_dsp_", role_passwords)
     upgrade(dsn["rf_admin"])
     with psycopg.connect(dsn["rf_admin"], autocommit=True) as c:
-        c.execute((HERE / "recovery_mode.sql").read_text(encoding="utf-8"))
         c.execute(AUDIT_FAULT_DDL)
     yield SimpleNamespace(dsn=dsn, super_dsn=super_dsn, name=name)
     with psycopg.connect(super_dsn, autocommit=True) as c:
@@ -91,11 +96,14 @@ def db() -> Iterator[SimpleNamespace]:
 
 
 @pytest.fixture(scope="session")
-def bare_db() -> Iterator[SimpleNamespace]:
-    """Production migrations only: no recovery_mode table. Proves dispatch fails closed without the flag."""
+def bare_db(role_passwords: dict[str, str]) -> Iterator[SimpleNamespace]:
+    """Production migrations, then the recovery_mode tables dropped by their owner. Proves dispatch fails closed
+    without the flag."""
     super_dsn = os.environ["RELAYFORGE_TEST_ADMIN_DSN"]
-    name, dsn = _create_database(super_dsn, "rf_dspb_")
+    name, dsn = _create_database(super_dsn, "rf_dspb_", role_passwords)
     upgrade(dsn["rf_admin"])
+    with psycopg.connect(dsn["rf_admin"], autocommit=True) as c:
+        c.execute("DROP TABLE recovery_mode, recovery_mode_events")
     yield SimpleNamespace(dsn=dsn, super_dsn=super_dsn, name=name)
     with psycopg.connect(super_dsn, autocommit=True) as c:
         c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
@@ -119,11 +127,13 @@ def tenant(db: SimpleNamespace) -> SimpleNamespace:
 def _platform_mode_normal(db: SimpleNamespace) -> None:
     """Each test starts with the platform in NORMAL mode, whatever the previous test did."""
     with psycopg.connect(db.dsn["rf_admin"], autocommit=True) as c:
-        c.execute("DELETE FROM recovery_mode WHERE tenant_id IS NOT NULL")
+        # the guard trigger forbids deleting a row that is not NORMAL and requires the leave evidence
         c.execute(
-            "UPDATE recovery_mode SET state = 'NORMAL', entered_at = NULL, entered_by = NULL, backup_id = NULL "
-            "WHERE tenant_id IS NULL"
+            "UPDATE recovery_mode SET state = 'NORMAL', entered_at = NULL, entered_by = NULL, backup_id = NULL, "
+            "left_at = now(), left_authorized_by = 'test-reset', report_sha256 = %s WHERE state <> 'NORMAL'",
+            (b"\x00" * 32,),
         )
+        c.execute("DELETE FROM recovery_mode WHERE tenant_id IS NOT NULL")
 
 
 @pytest.fixture(autouse=True)

@@ -71,6 +71,12 @@ from relayforge.worker.activities.run_db import Conn, RunRow
 
 T = TypeVar("T")
 BUDGET_KIND = "TOOL_CALLS"
+
+
+def _budget_key(ref: Any) -> str:
+    """One reservation per action: a replayed claim returns the same reservation and charges nothing twice."""
+    return f"dispatch:{ref.action_id}"
+
 LOCK_TIMEOUT = "2s"
 LEASE_PADDING_SECONDS = 60.0
 _RETRYABLE = (pgerr.LockNotAvailable, pgerr.DeadlockDetected, pgerr.SerializationFailure)
@@ -612,7 +618,7 @@ class PgDispatchStore:
             )
             if cur.rowcount != 1:
                 raise _Refused(ClaimStatus.RETRY_LATER, "RESERVATION_CHANGED")
-        if not run_db.reserve_budget(conn, t, ref.run_id, BUDGET_KIND, 1):
+        if not run_db.reserve_budget(conn, t, ref.run_id, BUDGET_KIND, 1, _budget_key(ref)):
             raise _Refused(ClaimStatus.DENIED, "BUDGET_EXHAUSTED")
 
         attempt_no = self._last_attempt(conn, ref) + 1
@@ -794,7 +800,7 @@ class PgDispatchStore:
             )
             self._release(conn, ref, a, intent, grant.fencing_generation, "KNOWN_NOT_SENT")
             self._action_to(conn, ref, a, ActionEvent.DEFINITIVE_FAILURE, ActionStatus.INTENT_RECORDED)
-            run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, 1, 0)
+            run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, _budget_key(ref), 0)
             self._audit(conn, ref, "action.aborted_pre_send", reason_code, {"attempt_no": grant.attempt_no})
             self._event(
                 conn,
@@ -863,7 +869,7 @@ class PgDispatchStore:
                     (external, ref.tenant_id, grant.attempt_id),
                 )
                 self._receipt(conn, ref, grant, "PENDING", external, digest, None, None)
-                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, 1, 1)
+                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, _budget_key(ref), 1)
                 if run.status is RunStatus.EXECUTING:  # STM-R-16
                     run_db.transition(
                         conn,
@@ -888,7 +894,7 @@ class PgDispatchStore:
                     self._action_to(
                         conn, ref, a, ActionEvent.DEFINITIVE_FAILURE, ActionStatus.FAILED, "VERIFIED"
                     )
-                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, 1, 1)
+                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, _budget_key(ref), 1)
             elif outcome is DispatchOutcome.NOT_SENT:
                 conn.execute(
                     "UPDATE action_attempts SET state = 'NOT_SENT', finished_at = now(), error_code = %s, retryable = true, "
@@ -897,7 +903,7 @@ class PgDispatchStore:
                 )
                 self._release(conn, ref, a, intent, grant.fencing_generation, "KNOWN_NOT_SENT")
                 self._action_to(conn, ref, a, ActionEvent.DEFINITIVE_FAILURE, ActionStatus.INTENT_RECORDED)
-                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, 1, 0)
+                run_db.settle_budget(conn, ref.tenant_id, ref.run_id, BUDGET_KIND, _budget_key(ref), 0)
             else:
                 raise StateConflict("UNKNOWN is recorded with record_unknown")
             self._audit(
@@ -973,7 +979,7 @@ class PgDispatchStore:
                 ("UNKNOWN_OUTCOME_NO_LOOKUP", ref.tenant_id, a.resource_key, ref.action_id),
             )
         run_db.settle_budget(
-            conn, ref.tenant_id, ref.run_id, BUDGET_KIND, 1, 1, unknown=True
+            conn, ref.tenant_id, ref.run_id, BUDGET_KIND, _budget_key(ref), 1, unknown=True
         )  # never zero (DSP-13)
         conn.execute(
             "UPDATE runs SET unresolved_effect_count = unresolved_effect_count + 1 WHERE tenant_id = %s AND id = %s",

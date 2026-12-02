@@ -147,7 +147,7 @@ jobs:
         run: docker rm -f rf-t05-pg
 
   # T12 and T13 for the governed executor (TASK-34): real PostgreSQL 16 with the production migrations, the
-  # recovery-mode interface DDL and restricted roles, a real Temporal dev server, and the real example ticket service
+  # restricted roles, a real Temporal dev server, and the real example ticket service
   # as a local process. Write capability stays unregistered (ADR-22): the activities run on a private test worker.
   dispatch:
     needs: detect

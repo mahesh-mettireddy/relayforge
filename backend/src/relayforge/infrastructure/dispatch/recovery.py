@@ -1,8 +1,10 @@
 """Persisted reconcile-only flag (RF-B09). Synchronous psycopg, called inside the caller's transaction.
 
-Table `recovery_mode`: one platform row (`tenant_id IS NULL`, seeded NORMAL) and optional tenant rows. The DDL
-is an interface request, see tests/reliability/dispatch/recovery_mode.sql, because migrations belong to
-another package. Without that table, or without the platform row, every dispatch fails closed with
+Table `recovery_mode` (migration 0004): one platform row (`tenant_id IS NULL`, seeded NORMAL) and optional tenant
+rows. A guard trigger requires a non-blank reason, entered_by and backup_id to enter, and left_at,
+left_authorized_by and report_sha256 to leave; it maintains revision and updated_at, and refuses to delete a
+platform row or a row that is not NORMAL. An append-only `recovery_mode_events` table records every change. Only
+rf_admin writes. Without the table, or without the platform row, every dispatch fails closed with
 `RecoveryModeUnavailable`.
 
 Race freedom without a write grant for the workers: the claim transaction takes a SHARED transaction advisory lock
@@ -68,15 +70,14 @@ def enter_recovery_mode(
     now: datetime | None = None,
 ) -> bool:
     """Turn reconcile-only mode on. Idempotent: returns False when it was already on (the first entry stays)."""
-    if not entered_by.strip() or not backup_id.strip():
-        raise ValueError("entered_by and backup_id are required")
+    if not entered_by.strip() or not backup_id.strip() or not reason.strip():
+        raise ValueError("entered_by, backup_id and reason are required")
     at = now or datetime.now(UTC)
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
         cur = conn.execute(
             "UPDATE recovery_mode SET state = 'RECONCILE_ONLY', entered_at = %s, entered_by = %s, backup_id = %s, "
-            "reason = %s, left_at = NULL, left_authorized_by = NULL, report_sha256 = NULL, "
-            "revision = revision + 1, updated_at = now() "
+            "reason = %s, left_at = NULL, left_authorized_by = NULL, report_sha256 = NULL "
             "WHERE tenant_id IS NOT DISTINCT FROM %s AND state = 'NORMAL'",
             (at, entered_by, backup_id, reason[:500], tenant_id),
         )
@@ -161,8 +162,8 @@ def leave_recovery_mode(
             raise RecoveryConditionsNotMet(failed)
         conn.execute(
             "UPDATE recovery_mode SET state = 'NORMAL', entered_at = NULL, entered_by = NULL, backup_id = NULL, "
-            "left_at = %s, left_authorized_by = %s, report_sha256 = %s, revision = revision + 1, "
-            "updated_at = now() WHERE tenant_id IS NOT DISTINCT FROM %s",
+            "left_at = %s, left_authorized_by = %s, report_sha256 = %s "
+            "WHERE tenant_id IS NOT DISTINCT FROM %s",
             (at, authorization.authorized_by, hashlib.sha256(report).digest(), tenant_id),
         )
 

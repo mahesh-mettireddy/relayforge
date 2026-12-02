@@ -142,6 +142,8 @@ async def test_missing_platform_row_fails_closed(
     db: SimpleNamespace, admin: "psycopg.Connection", tenant: SimpleNamespace, adapter: TicketAdapter
 ) -> None:
     sc = make_scenario(admin, tenant)
+    # the guard trigger forbids deleting the platform row, so the owner switches it off for this one test
+    admin.execute("ALTER TABLE recovery_mode DISABLE TRIGGER recovery_mode_guard")
     admin.execute("CREATE TEMP TABLE keep AS SELECT * FROM recovery_mode WHERE tenant_id IS NULL")
     admin.execute("DELETE FROM recovery_mode WHERE tenant_id IS NULL")
     try:
@@ -150,6 +152,7 @@ async def test_missing_platform_row_fails_closed(
     finally:
         admin.execute("INSERT INTO recovery_mode SELECT * FROM keep")
         admin.execute("DROP TABLE keep")
+        admin.execute("ALTER TABLE recovery_mode ENABLE TRIGGER recovery_mode_guard")
     assert adapter.sent == []
 
 
