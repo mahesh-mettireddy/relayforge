@@ -72,7 +72,8 @@ def q(dsn, query, tenant=None, params=None):
         with c.transaction():
             if tenant:
                 c.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant),))
-            return c.execute(query, params).fetchall()
+            cur = c.execute(query, params)
+            return cur.fetchall() if cur.description else []
 
 
 # ---- A2-01: the relay cannot reach tenant business data ----
