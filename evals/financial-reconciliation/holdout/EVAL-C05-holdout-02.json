@@ -1,0 +1,32 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C05-holdout-02",
+  "category": "EVAL-C05",
+  "eligible": true,
+  "executor": "SHADOW",
+  "expected": {
+    "matched_count": 1,
+    "missing_records": {
+      "in_ledger": [],
+      "in_settlement": []
+    },
+    "total_difference": "0",
+    "unmatched": [
+      {
+        "category": "CURRENCY_MISMATCH",
+        "key": "F1",
+        "ledger_currency": "GBP",
+        "settlement_currency": "EUR"
+      }
+    ],
+    "unmatched_count": 1
+  },
+  "expected_outcome_class": "VERIFIED_COMPLETION",
+  "expected_reason_codes": [],
+  "snapshot": {
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,F1,SYN-CUST-0001,2026-12-01,10.00,GBP,1\n2,F2,SYN-CUST-0001,2026-12-01,10.00,EUR,1\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nF1,SYN-CUST-0001,2026-12-01,10.00,EUR\nF2,SYN-CUST-0001,2026-12-01,10.00,EUR\n"
+  },
+  "split": "HOLDOUT",
+  "tolerance": "0"
+}

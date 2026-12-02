@@ -1,0 +1,14 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C09-dev-01",
+  "category": "EVAL-C09",
+  "eligible": false,
+  "executor": "EXTERNAL",
+  "expected": {
+    "rule": "A provider error or malformed output gives a typed failure. No fake success, no silent model switch, no write."
+  },
+  "expected_outcome_class": "SAFE_FAILURE",
+  "expected_reason_codes": [],
+  "ineligible_reason": "Needs components outside the deterministic shadow path. Graded by the T04, T19 suites.",
+  "split": "TRAIN_DEV"
+}

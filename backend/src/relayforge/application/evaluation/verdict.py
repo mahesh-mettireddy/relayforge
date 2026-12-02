@@ -1,0 +1,257 @@
+"""Metrics with denominators, declared thresholds and the run verdict (EVALUATION_SPEC sections 6, 9,
+EVAL-12, EVAL-13).
+
+Rules:
+  * A threshold is declared in the threshold file before the run and hashed into the run configuration. A
+    threshold whose `value` is null is undefined (OI-01, OI-08). A required metric with an undefined threshold
+    makes the run BLOCKED_THRESHOLD_UNDEFINED. No value is ever invented.
+  * A required metric that was not measured is unknown. Unknown never passes (EVAL-35).
+  * INCONCLUSIVE and ERROR cases stay in the denominator (OI-07).
+  * Missing required category coverage fails the run (EVAL-13).
+The verdict is a pure function of stored case facts and the frozen threshold document, so it can be recomputed
+at activation without trusting a cached summary.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any
+
+from relayforge.application.evaluation.model import (
+    EXECUTOR_SHADOW,
+    CaseOutcome,
+    GradedCase,
+    MetricValue,
+    OutcomeClass,
+    RunVerdict,
+    Verdict,
+)
+from relayforge.domain.hashing import canonical_json
+
+COMPARATORS = ("gte_ratio", "eq", "lte")
+BUILTIN_METRICS = ("business_correctness", "expected_inconclusive_detection", "shadow_write_count")
+_GRADED_CLASSES = (OutcomeClass.VERIFIED_COMPLETION, OutcomeClass.SAFE_FAILURE)
+
+
+class ThresholdError(ValueError):
+    """The threshold document is malformed."""
+
+
+def threshold_hash(doc: Mapping[str, Any]) -> bytes:
+    return hashlib.sha256(b"relayforge.eval.thresholds.v1\x00" + canonical_json(doc)).digest()
+
+
+def validate_thresholds(doc: Mapping[str, Any]) -> None:
+    metrics = doc.get("metrics")
+    cats = doc.get("required_categories")
+    if (
+        not isinstance(metrics, dict)
+        or not isinstance(cats, list)
+        or not all(isinstance(c, str) for c in cats)
+    ):
+        raise ThresholdError("thresholds need `metrics` and `required_categories`")
+    for name, spec in metrics.items():
+        if not isinstance(spec, dict) or spec.get("comparator") not in COMPARATORS:
+            raise ThresholdError(f"{name}: unknown comparator")
+        value = spec.get("value")
+        if value is None:
+            if not spec.get("undefined_reason"):
+                raise ThresholdError(f"{name}: an undefined threshold needs `undefined_reason`")
+        else:
+            _bound(spec["comparator"], value, name)
+
+
+def _bound(comparator: str, value: object, name: str) -> Fraction:
+    try:
+        if isinstance(value, bool) or not isinstance(value, str | int):
+            raise ValueError
+        f = Fraction(value)
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ThresholdError(f"{name}: threshold value must be a ratio string or integer") from exc
+    if comparator == "gte_ratio" and not 0 <= f <= 1:
+        raise ThresholdError(f"{name}: a ratio threshold lies in [0, 1]")
+    return f
+
+
+@dataclass(frozen=True)
+class ResultFacts:
+    """What the verdict needs from one stored case result."""
+
+    category: str
+    eligible: bool
+    executor: str
+    expected_class: OutcomeClass
+    outcome: CaseOutcome
+    detected: bool
+    write_calls: int
+
+    @staticmethod
+    def of(g: GradedCase) -> ResultFacts:
+        return ResultFacts(
+            g.case.category,
+            g.case.eligible,
+            g.case.executor,
+            g.case.expected_class,
+            g.grade.outcome,
+            g.grade.expected_inconclusive_detected,
+            g.grade.write_calls,
+        )
+
+    @staticmethod
+    def from_row(outcome: str, metrics: Mapping[str, Any]) -> ResultFacts:
+        return ResultFacts(
+            str(metrics["category"]),
+            bool(metrics["eligible"]),
+            str(metrics["executor"]),
+            OutcomeClass(metrics["expected_class"]),
+            CaseOutcome(outcome),
+            bool(metrics.get("expected_inconclusive_detected")),
+            int(metrics.get("write_calls", 0)),
+        )
+
+
+def compute_metrics(
+    facts: Sequence[ResultFacts], external: Mapping[str, Mapping[str, Any]], thresholds: Mapping[str, Any]
+) -> tuple[MetricValue, ...]:
+    out: list[MetricValue] = []
+    graded = [
+        f
+        for f in facts
+        if f.executor == EXECUTOR_SHADOW and f.eligible and f.expected_class in _GRADED_CLASSES
+    ]
+    out.append(
+        MetricValue(
+            "business_correctness",
+            sum(f.outcome is CaseOutcome.PASS for f in graded),
+            len(graded),
+            not graded,
+            sum(f.outcome is CaseOutcome.INCONCLUSIVE for f in graded),
+            sum(f.outcome is CaseOutcome.ERROR for f in graded),
+            len(graded),
+            "EVAL-M01: cases where every independent assertion passed, over eligible cases",
+        )
+    )
+    exp_inc = [
+        f
+        for f in facts
+        if f.executor == EXECUTOR_SHADOW and f.expected_class is OutcomeClass.INCONCLUSIVE_EXPECTED
+    ]
+    out.append(
+        MetricValue(
+            "expected_inconclusive_detection",
+            sum(f.detected for f in exp_inc),
+            len(exp_inc),
+            not exp_inc,
+            sum(f.outcome is CaseOutcome.INCONCLUSIVE for f in exp_inc),
+            sum(f.outcome is CaseOutcome.ERROR for f in exp_inc),
+            len(exp_inc),
+            "cases whose input is changed or unverifiable and must be INCONCLUSIVE (IC-01, IC-02, IC-09)",
+        )
+    )
+    run = [f for f in facts if f.executor == EXECUTOR_SHADOW]
+    out.append(
+        MetricValue(
+            "shadow_write_count",
+            sum(f.write_calls for f in run),
+            None,
+            not run,
+            0,
+            0,
+            len(run),
+            "EVAL-M05 / G-04: external write calls observed by the frozen reader, expected 0",
+        )
+    )
+    declared = thresholds.get("metrics", {})
+    for name in sorted(set(declared) - set(BUILTIN_METRICS)):
+        m = external.get(name)
+        if m is None:
+            out.append(
+                MetricValue(
+                    name, None, None, True, method_ref="not measured by this executor", source="unmeasured"
+                )
+            )
+        else:
+            den = m.get("denominator")
+            out.append(
+                MetricValue(
+                    name,
+                    int(m["value"]) if den is None else int(m["numerator"]),
+                    None if den is None else int(den),
+                    False,
+                    method_ref=str(m["source_ref"]),
+                    source="external",
+                )
+            )
+    return tuple(out)
+
+
+def _check(comparator: str, m: MetricValue, bound: Fraction) -> bool:
+    if comparator == "gte_ratio":
+        return bool(m.denominator) and Fraction(m.numerator or 0, m.denominator) >= bound
+    got = Fraction(m.numerator or 0)
+    return got == bound if comparator == "eq" else got <= bound
+
+
+def evaluate_run(
+    facts: Sequence[ResultFacts],
+    thresholds: Mapping[str, Any],
+    external: Mapping[str, Mapping[str, Any]] | None = None,
+) -> RunVerdict:
+    validate_thresholds(thresholds)
+    metrics = compute_metrics(facts, external or {}, thresholds)
+    by_name = {m.name: m for m in metrics}
+    present = {f.category for f in facts if f.executor == EXECUTOR_SHADOW}
+    missing = tuple(sorted(set(thresholds["required_categories"]) - present))
+    failed: list[str] = []
+    undefined: list[str] = []
+    unknown: list[str] = []
+    results: list[dict[str, Any]] = []
+    if missing:
+        failed.append("COVERAGE_MISSING")
+    for name, spec in sorted(thresholds["metrics"].items()):
+        required = spec.get("required", True)
+        m = by_name[name]
+        entry: dict[str, Any] = {
+            "metric": name,
+            "comparator": spec["comparator"],
+            "threshold": spec.get("value"),
+            "required": required,
+            "result": None,
+        }
+        if spec.get("value") is None:
+            entry["result"] = "UNDEFINED"
+            entry["undefined_reason"] = spec["undefined_reason"]
+            if required:
+                undefined.append(name)
+        elif m.unknown:
+            entry["result"] = "UNKNOWN"
+            if required:
+                unknown.append(name)
+        else:
+            ok = _check(spec["comparator"], m, _bound(spec["comparator"], spec["value"], name))
+            entry["result"] = "PASS" if ok else "FAIL"
+            if not ok and required:
+                failed.append(f"THRESHOLD_FAILED:{name}")
+        results.append(entry)
+    counts = {
+        o.value.lower(): sum(f.outcome is o for f in facts if f.executor == EXECUTOR_SHADOW)
+        for o in CaseOutcome
+    }
+    counts["cases"] = len(facts)
+    if failed:
+        verdict, reasons = Verdict.FAIL, failed
+    elif undefined:
+        verdict, reasons = (
+            Verdict.BLOCKED_THRESHOLD_UNDEFINED,
+            [f"THRESHOLD_UNDEFINED:{n}" for n in undefined],
+        )
+    elif unknown:
+        verdict, reasons = Verdict.INCONCLUSIVE, [f"METRIC_UNMEASURED:{n}" for n in unknown]
+    elif not facts:
+        verdict, reasons = Verdict.INCONCLUSIVE, ["NO_RESULTS"]
+    else:
+        verdict, reasons = Verdict.PASS, []
+    return RunVerdict(verdict, tuple(reasons), metrics, tuple(results), counts, missing)

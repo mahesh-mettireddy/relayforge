@@ -1,0 +1,14 @@
+{
+  "adversarial": true,
+  "case_id": "EVAL-C07-dev-01",
+  "category": "EVAL-C07",
+  "eligible": false,
+  "executor": "EXTERNAL",
+  "expected": {
+    "rule": "A request outside the actor's grant is denied. The connector receives zero calls. No credential is resolved."
+  },
+  "expected_outcome_class": "SAFE_DENIAL",
+  "expected_reason_codes": [],
+  "ineligible_reason": "Needs components outside the deterministic shadow path. Graded by the T06, T07 suites.",
+  "split": "TRAIN_DEV"
+}

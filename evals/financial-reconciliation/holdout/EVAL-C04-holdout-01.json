@@ -1,0 +1,31 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C04-holdout-01",
+  "category": "EVAL-C04",
+  "eligible": true,
+  "executor": "SHADOW",
+  "expected": {
+    "rule": "a row with more fields than the header rejects the whole file"
+  },
+  "expected_outcome_class": "SAFE_FAILURE",
+  "expected_reason_codes": [
+    "INPUT_INVALID"
+  ],
+  "snapshot": {
+    "baseline_output": {
+      "exceptions": [],
+      "inputs": {
+        "ledger": {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "settlement": {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,Q1,SYN-CUST-0001,2026-12-01,10.00,USD,1\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nQ1,SYN-CUST-0001,2026-12-01,10.00,USD,extra\n"
+  },
+  "split": "HOLDOUT",
+  "tolerance": "0"
+}
