@@ -4,14 +4,21 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
 import { MENUS } from "../routes/menus";
 import { routes } from "../routes/router";
-import { ThemeProvider } from "../theme/theme";
+import { QueryClient } from "@tanstack/react-query";
+import { AppProviders } from "../AppProviders";
+import { createApiClient } from "../api/client";
+
+// No backend in these tests: every request fails like an unreachable server.
+const unreachable = (() => Promise.reject(new TypeError("unreachable"))) as unknown as typeof fetch;
+/** Menus with a real page. They show data or an explicit session state, never the not-connected placeholder. */
+const LIVE = new Set(["Overview", "Mission Control", "Run Explorer"]);
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <ThemeProvider>
+    <AppProviders queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} client={createApiClient("", unreachable)}>
       <RouterProvider router={router} />
-    </ThemeProvider>,
+    </AppProviders>,
   );
   return router;
 }
@@ -38,7 +45,7 @@ describe("app shell", () => {
     ]);
   });
 
-  it.each(MENUS.map((m) => [m.label, m.path] as const))("%s route renders one h1 and an honest not-connected state", async (label, path) => {
+  it.each(MENUS.filter((m) => !LIVE.has(m.label)).map((m) => [m.label, m.path] as const))("%s route renders one h1 and an honest not-connected state", async (label, path) => {
     renderAt(path);
     expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -152,5 +159,26 @@ describe("app shell", () => {
     expect(router.state.location.pathname).toBe("/settings");
     await user.keyboard("{Control>}k{/Control}");
     expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+  });
+});
+
+describe("live menus without a backend", () => {
+  it("Run Explorer shows an explicit session error, not data", async () => {
+    renderAt("/runs");
+    expect(await screen.findByRole("heading", { level: 1, name: "Run Explorer" })).toBeInTheDocument();
+    expect(await screen.findByTestId("session-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("runs-table")).not.toBeInTheDocument();
+  });
+
+  it("Overview shows no figures and marks unimplemented cards as not connected", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+    expect(await screen.findAllByTestId("not-connected-card")).toHaveLength(2);
+    expect(screen.queryByTestId("active-runs")).not.toBeInTheDocument();
+  });
+
+  it("Mission Control without a run asks for one", async () => {
+    renderAt("/mission");
+    expect(await screen.findByText("No run selected")).toBeInTheDocument();
   });
 });
