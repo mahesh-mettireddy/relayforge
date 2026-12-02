@@ -15,7 +15,7 @@ None of these is VERIFIED. Every test in this record runs against synthetic fixt
 
 ## Live acceptance preparation (task-frontend-finalization FEAT-002)
 
-Candidate SHA: not published. Live specs are in `frontend/e2e/stack/auth.*.spec.ts` and are not mocked: no `page.route`, no `fixtures.ts`, no recorded replay. Nothing ran against a live stack, so no menu is INTEGRATION_VERIFIED. Runbook, env vars and the behavior to operation id table: [live-acceptance-runbook.md](live-acceptance-runbook.md). Status per menu: [menu-status.md](menu-status.md). Comments to post: [pr28-finalization-comments.md](pr28-finalization-comments.md). Measured: vitest 403 passed, Playwright shell project 218 passed, 76 stack-auth tests enumerated and not run.
+Candidate SHA: not published. Live specs are in `frontend/e2e/stack/auth.*.spec.ts` and are not mocked: no `page.route`, no `fixtures.ts`, no recorded replay. Nothing ran against a live stack, so no menu is INTEGRATION_VERIFIED. Runbook, env vars and the behavior to operation id table: [live-acceptance-runbook.md](live-acceptance-runbook.md). Status per menu: [menu-status.md](menu-status.md). Comments to post: [pr28-finalization-comments.md](pr28-finalization-comments.md). Measured: vitest 403 passed, Playwright shell project 218 passed, `npx playwright test --list` with E2E_BASE_URL, E2E_USER and E2E_PASSWORD set enumerates 72 `stack-auth` tests in 7 files plus 4 `stack` (anonymous) tests in 1 file (76 in 8 files together). None ran against a stack.
 
 ## Verification status (FEAT-003 of task-product-experience-2)
 

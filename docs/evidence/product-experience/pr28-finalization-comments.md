@@ -11,7 +11,7 @@ Evidence measured locally with no backend:
 - vitest: 33 files, 403 tests passed.
 - Playwright `chromium` project (shell, csp, a11y): 218 passed. This suite intercepts routes and is not live acceptance.
 - `gen:api` shows no drift. typecheck, lint and build pass.
-- Live specs added: `frontend/e2e/stack/auth.*.spec.ts`, 76 tests enumerated for `stack-auth`. They use no `page.route`, no `fixtures.ts` and no recorded responses. Each first checks its precondition and skips with a reason naming the operation id (for example `api_046 (GET /v1/runs/{id}/actions) is not served`) or the missing seed. A reporter (`e2e/support/liveGuard.ts`) fails a stack-auth run in which no test passed. With an unreachable `E2E_BASE_URL`, the specs failed at sign-in and did not pass.
+- Live specs added: `frontend/e2e/stack/auth.*.spec.ts`, 72 tests in 7 files enumerated for `stack-auth` (plus 4 anonymous `stack` tests). They use no `page.route`, no `fixtures.ts` and no recorded responses. Each first checks its precondition and skips with a reason naming the operation id (for example `api_046 (GET /v1/runs/{id}/actions) is not served`) or the missing seed. A reporter (`e2e/support/liveGuard.ts`) fails a stack-auth run in which no test passed. With an unreachable `E2E_BASE_URL`, the specs failed at sign-in and did not pass.
 - Not run: `stack` and `stack-auth` against a live stack, populated screenshots, populated axe, runtime performance. They need a candidate.
 
 Menu status: all 13 menus are IMPLEMENTED and REVIEW_PENDING. None is INTEGRATION_VERIFIED. Live verification of UI-M01 to UI-M11 and UI-M13 is BLOCKED. UI-M12 Documentation has no backend dependency. Details and evidence paths: `docs/evidence/product-experience/menu-status.md`.
