@@ -268,6 +268,35 @@
         "classname_prefix": "",
         "allow_skips": {}
       }
+    },
+    "ci-reliability/dispatch": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "dispatch-executor-recovery",
+      "junit": {
+        "artifact": "t12-evidence",
+        "file": "t12-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/mcp-demo": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "mcp-demo-evidence",
+        "file": "mcp-demo-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/footprint": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "footprint"
     }
   },
   "trusted_refs": [

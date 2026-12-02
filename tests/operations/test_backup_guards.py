@@ -201,7 +201,7 @@ def test_cli_refusal_exit_code_and_message(allow_tmp, capsys, tmp_path, key_file
 
 def test_alembic_chain_of_this_repo():
     chain = ops_common.alembic_chain(ROOT / "backend" / "migrations" / "versions")
-    assert chain[0] == "0001_tables" and chain[-1] == "0003_rls_roles_grants"
+    assert chain[0] == "0001_tables" and chain[-1] == "0004_hardening"
 
 
 # ---- review round A additions
