@@ -64,10 +64,10 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
-    # Stack health only. The demo profile starts every service that has a real entrypoint today
-    # (postgres, temporal, egress-proxy, gateway, dex, caddy). api, relay, worker and the frontend
-    # are not in Compose yet, so app-dependent Playwright scenarios are NOT_STARTED (not skipped
-    # green) until TASK-19 to TASK-21 add them to the profile.
+    # Stack health always. The demo profile starts every service that has a real entrypoint today
+    # (postgres, temporal, egress-proxy, gateway, dex, caddy). Playwright scenarios against the real stack
+    # (frontend/e2e/stack) run only when both api and frontend are running in the profile. Until then they
+    # are recorded as NOT_STARTED, never as skipped green.
     needs: detect
     if: needs.detect.outputs.has_e2e == 'true' && needs.detect.outputs.has_compose == 'true'
     runs-on: ubuntu-24.04
@@ -99,12 +99,53 @@ jobs:
             operator cluster health --address temporal:7233
           curl -fsS http://localhost:8080/healthz
           docker compose ps --status running --services | grep -qx dex
-      - name: Record app-dependent scenarios as NOT_STARTED
+      - name: Detect app services in the Compose profile
+        id: app
+        run: |
+          running=$(docker compose ps --status running --services)
+          if grep -qx api <<<"$running" && grep -qx frontend <<<"$running"; then
+            echo ready=true >>"$GITHUB_OUTPUT"
+          else
+            echo ready=false >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.app.outputs.ready == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Playwright (real stack)
+        if: steps.app.outputs.ready == 'true'
+        working-directory: frontend
+        env:
+          CI: "true"
+          E2E_BASE_URL: http://localhost:8080
+          # Seeded identity-provider user for the stack-auth project. When absent that project is not created.
+          E2E_USER: ${{ vars.E2E_USER }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Record e2e status
+        if: always()
+        env:
+          APP_READY: ${{ steps.app.outputs.ready }}
+          HAS_LOGIN: ${{ vars.E2E_USER != '' && secrets.E2E_PASSWORD != '' }}
         run: |
           {
             echo '## e2e'
             echo 'Compose stack health: VERIFIED (postgres, temporal, egress-proxy, gateway, dex, caddy).'
-            echo 'App-dependent Playwright scenarios: NOT_STARTED (api, relay, worker and frontend are not in the Compose profile yet).'
+            if [ "$APP_READY" != true ]; then
+              echo 'App-dependent Playwright scenarios: NOT_STARTED (api and frontend are not both running in the Compose profile yet).'
+            else
+              echo 'Playwright project stack (anonymous, real API): RAN. See the Playwright step for pass or fail.'
+              if [ "$HAS_LOGIN" = true ]; then
+                echo 'Playwright project stack-auth (login, runs, Mission Control): RAN.'
+              else
+                echo 'Playwright project stack-auth (login, runs, Mission Control): NOT_STARTED (no seeded identity-provider user: set E2E_USER and E2E_PASSWORD).'
+              fi
+            fi
           } | tee e2e-status.txt >>"$GITHUB_STEP_SUMMARY"
       - name: Collect sanitized logs on failure
         if: failure()
@@ -119,6 +160,8 @@ jobs:
           path: |
             e2e-status.txt
             ci-logs/
+            frontend/playwright-report/
+            frontend/test-results/
           retention-days: 7
           if-no-files-found: ignore
       - if: always()
