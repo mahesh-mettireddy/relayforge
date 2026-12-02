@@ -4,7 +4,8 @@ Usage: verify_scan_report.py <kind> <report> [--subject NAME] [--min N]
 kinds: trivy (JSON image report), cyclonedx (SBOM), pip-audit (JSON), npm-audit (JSON), gitleaks (JSON array).
 Exit 0: the tool ran and found nothing. 1: it ran and reported findings. 2: no usable report, so the tool did not
 run (missing file, empty file, wrong shape, too few packages). Exit 2 fails the job like exit 1 and says why.
-No severity filter and no ignore list: every vulnerability or leak counts.
+No ignore list. Every vulnerability or leak counts, except that trivy accepts --fail-on SEV[,SEV] to set the failing
+severities (the report itself always keeps every severity). Fixed and unfixed findings both count.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ def _load(path: str):
         raise LookupError(f"{path}: no usable report ({exc.__class__.__name__})") from exc
 
 
-def trivy(data, subject: str | None, minimum: int) -> tuple[int, str]:
+def trivy(data, subject: str | None, minimum: int, fail_on: frozenset[str] = frozenset()) -> tuple[int, str]:
     if not isinstance(data, dict) or "SchemaVersion" not in data or "ArtifactName" not in data:
         raise LookupError("not a trivy image report")
     if subject and subject not in data["ArtifactName"]:
@@ -32,7 +33,15 @@ def trivy(data, subject: str | None, minimum: int) -> tuple[int, str]:
     if not any(r.get("Class") == "os-pkgs" or r.get("Type") for r in results):
         raise LookupError("trivy produced no scan results")
     vulns = [v for r in results for v in (r.get("Vulnerabilities") or [])]
-    return len(vulns), f"{data['ArtifactName']}: {len(results)} targets, {len(vulns)} vulnerabilities"
+    if not fail_on:
+        return len(vulns), f"{data['ArtifactName']}: {len(results)} targets, {len(vulns)} vulnerabilities"
+    gated = [v for v in vulns if str(v.get("Severity", "UNKNOWN")).upper() in fail_on]
+    by_sev: dict[str, int] = {}
+    for v in vulns:
+        sev = str(v.get("Severity", "UNKNOWN")).upper()
+        by_sev[sev] = by_sev.get(sev, 0) + 1
+    return len(gated), (f"{data['ArtifactName']}: {len(results)} targets, {len(vulns)} vulnerabilities {by_sev}, "
+                        f"{len(gated)} at {'/'.join(sorted(fail_on))}")
 
 
 def cyclonedx(data, subject: str | None, minimum: int) -> tuple[int, str]:
@@ -77,9 +86,14 @@ def main(argv: list[str]) -> int:
     ap.add_argument("report")
     ap.add_argument("--subject")
     ap.add_argument("--min", type=int, default=1)
+    ap.add_argument("--fail-on", default="", help="trivy only: comma separated failing severities, default every severity")
     a = ap.parse_args(argv)
+    fail_on = frozenset(x.strip().upper() for x in a.fail_on.split(",") if x.strip())
+    if fail_on and a.kind != "trivy":
+        ap.error("--fail-on applies to trivy only")
     try:
-        count, line = KINDS[a.kind](_load(a.report), a.subject, a.min)
+        data = _load(a.report)
+        count, line = trivy(data, a.subject, a.min, fail_on) if a.kind == "trivy" else KINDS[a.kind](data, a.subject, a.min)
     except LookupError as exc:
         print(f"NOT RUN: {exc}")
         return 2

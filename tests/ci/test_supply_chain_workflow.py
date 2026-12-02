@@ -70,8 +70,12 @@ class WorkflowWiring(unittest.TestCase):
         for block in re.findall(r"set \+e\n(.*?)set -e\n(.*?)\n", WF, flags=re.S):
             self.assertIn("verify_scan_report.py", block[1])
 
+    def test_trivy_gate_is_documented_severity_without_unfixed_filter(self):
+        self.assertIn('TRIVY_FAIL_ON: "CRITICAL,HIGH"', WF)
+        self.assertIn('--fail-on "$TRIVY_FAIL_ON"', WF)
+
     def test_evidence_is_uploaded_even_when_a_scan_fails(self):
-        self.assertEqual(WF.count("if: always()"), 5)
+        self.assertEqual(WF.count("if: always()"), 10)
         self.assertEqual(WF.count("if-no-files-found: error"), 6)
 
 
@@ -94,6 +98,12 @@ class ScanReports(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "a.json", base), "--subject", "relayforge-api").returncode, 0)
             self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "b.json", dirty)).returncode, 1)
+            # severity gate: LOW only passes at CRITICAL,HIGH; unfixed HIGH and CRITICAL fail; the default gate is every severity
+            self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "g.json", dirty), "--fail-on", "CRITICAL,HIGH").returncode, 0)
+            high = json.loads(json.dumps(base))
+            high["Results"][0]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-0000-0001", "Severity": "HIGH"}]
+            self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "h.json", high), "--fail-on", "CRITICAL,HIGH").returncode, 1)
+            self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "i.json", no_os), "--fail-on", "CRITICAL,HIGH").returncode, 2)
             self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "c.json", no_os)).returncode, 2)
             self.assertEqual(run("verify_scan_report.py", "trivy", write(d, "d.json", base), "--subject", "relayforge-worker").returncode, 2)
 

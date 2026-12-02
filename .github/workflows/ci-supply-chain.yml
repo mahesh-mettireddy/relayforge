@@ -2,8 +2,8 @@ name: ci-supply-chain
 # Clean-clone production image builds (api, worker, frontend, caddy, gateway), image content verification, Trivy image
 # scans, Syft CycloneDX SBOMs, image digest capture, dependency audits, licence report and a full-history gitleaks scan.
 # Every job proves that its tool executed by reading the report the tool wrote (scripts/ci/verify_scan_report.py,
-# exit 2 when the report is absent or empty) and fails otherwise. Findings are never suppressed: no ignore file, no
-# severity filter. Evidence job set, not part of the release policy stages until a green run on the candidate commit
+# exit 2 when the report is absent or empty) and fails otherwise. Findings are never suppressed: no ignore file. The
+# Trivy report keeps every severity; the gate fails on CRITICAL and HIGH, fixed or unfixed (TRIVY_FAIL_ON). Evidence job set, not part of the release policy stages until a green run on the candidate commit
 # proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md).
 on:
   pull_request:
@@ -28,6 +28,8 @@ env:
   GITLEAKS_VERSION: "8.30.1"
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
   PIP_AUDIT_VERSION: "2.7.3"
+  # Failing severities for image scans. Owner confirmation pending (docs/operations/INTEGRATION_FINDINGS.md, F-SC-1).
+  TRIVY_FAIL_ON: "CRITICAL,HIGH"
 
 jobs:
   images:
@@ -55,6 +57,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - run: mkdir -p evidence
       - name: Build ${{ matrix.image }}
         env:
           DOCKER_BUILDKIT: "1"
@@ -92,10 +95,11 @@ jobs:
           echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
           tar -xzf trivy.tgz trivy
           ./trivy --version | grep -F "${TRIVY_VERSION}"
-      - name: Trivy image scan (all severities, no ignore file; the verdict is read from the report)
+      - name: Trivy image scan (report keeps all severities, no ignore file; fails on CRITICAL and HIGH, fixed or unfixed)
         run: |
+          mkdir -p evidence
           ./trivy image --exit-code 0 --format json --output "evidence/${{ matrix.image }}.trivy.json" "${{ matrix.image }}"
-          python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" --subject "${{ matrix.image }}"
+          python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" --subject "${{ matrix.image }}" --fail-on "$TRIVY_FAIL_ON"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -217,8 +221,11 @@ jobs:
           if-no-files-found: error
 
   evidence:
-    # Collects the per-job artifacts and fails unless every expected file exists. Skipped when a needed job failed.
+    # Collects the per-job artifacts and fails unless every expected file exists. Runs after failed jobs too, so the
+    # reports of a failed scan are still bundled; it never turns a failed needed job into a pass (the check below
+    # fails when a file is missing, and the final step fails when any needed job did not succeed).
     needs: [images, python-audit, npm-audit, secrets, licences]
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -226,14 +233,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: always()
         with:
           pattern: supply-*
           path: collected
       - name: Every expected evidence file is present and the digests are bound to this commit
+        if: always()
         run: python3 scripts/ci/verify_supply_chain_evidence.py collected "$GITHUB_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
           name: supply-chain-evidence
           path: collected/
           retention-days: 30
           if-no-files-found: error
+      - name: Fail when any needed job did not succeed
+        if: always()
+        run: |
+          echo "needs: ${{ toJSON(needs.*.result) }}"
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"

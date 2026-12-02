@@ -8,13 +8,18 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/src ./src
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --frozen --no-dev --no-editable \
+ && uv pip uninstall --python /app/.venv/bin/python types-protobuf
+
+# types-protobuf is declared by temporalio 1.9.0 but holds only type stubs (google-stubs), never imported at runtime,
+# so it is removed from the venv: the production images carry no type stubs (scripts/ci/verify_image_content.py).
 
 # Worker only: the worker extra (spacy, presidio-analyzer, mcp, typer, click) from uv.lock, then the spaCy model from
 # a pinned wheel verified by sha256 (deploy/docker/spacy-model.txt). Nothing is downloaded at runtime.
 FROM build AS build-worker
 COPY deploy/docker/spacy-model.txt /tmp/spacy-model.txt
 RUN uv sync --frozen --no-dev --no-editable --extra worker \
+ && uv pip uninstall --python /app/.venv/bin/python types-protobuf \
  && uv pip install --python /app/.venv/bin/python --require-hashes --no-deps -r /tmp/spacy-model.txt
 
 FROM python:3.12-slim-bookworm AS runtime

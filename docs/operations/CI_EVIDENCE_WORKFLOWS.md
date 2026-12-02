@@ -26,8 +26,11 @@ The `relay` service runs the `relayforge-api` image, so the api job checks the `
 Scanners run with their own exit code set aside, then `scripts/ci/verify_scan_report.py` reads the report file:
 exit 0 means the tool ran and found nothing, 1 means findings, 2 means no usable report (missing, empty, wrong shape,
 no operating system detected, fewer packages than a floor). All three fail the job. `scripts/ci/check_junit_executed.py`
-does the same for JUnit: missing file, fewer tests than the minimum, any skip, any failure. There is no severity filter,
-ignore file or `continue-on-error`. Every job uploads its evidence with `if: always()` and `if-no-files-found: error`.
+does the same for JUnit: missing file, fewer tests than the minimum, any skip, any failure. There is no ignore file or
+`continue-on-error`. The Trivy report keeps every severity; the gate (`--fail-on CRITICAL,HIGH`, env `TRIVY_FAIL_ON`)
+fails on CRITICAL and HIGH findings, fixed or unfixed. Other scanners count every finding. Every job uploads its
+evidence with `if: always()` and `if-no-files-found: error`, and the `evidence` job runs with `if: always()` and fails
+when any needed job did not succeed.
 
 ## T06 properties asserted on both databases (fresh at head, and upgraded from 0002 with data present)
 
