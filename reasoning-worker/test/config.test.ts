@@ -8,11 +8,14 @@ const PROVIDER: Env = {
   HTTPS_PROXY: "http://egress-proxy:3128", NODE_USE_ENV_PROXY: "1",
 };
 const read = (p: string) => files[p] ?? null;
+// A runtime that honours NODE_USE_ENV_PROXY, given explicitly so the result does not depend on the Node.js that runs
+// the tests (CI pins 22.19.0 in reasoning-worker/.nvmrc).
+const NODE = "22.21.0";
 const base: Env = { GATEWAY_TOKEN_SECRET_FILE: "/s/current", GATEWAY_ALLOWED_SUBJECTS: "worker-1" };
 
 function problems(env: Env, r = read): string[] {
   try {
-    parseSettings(env, r);
+    parseSettings(env, r, NODE);
     return [];
   } catch (e) {
     if (e instanceof ConfigError) return e.problems;
@@ -22,10 +25,10 @@ function problems(env: Env, r = read): string[] {
 
 describe("gateway configuration is validated at startup (RF-A04)", () => {
   it("accepts a strong configuration and reports the credential only as present or absent", () => {
-    const s = parseSettings({ ...base, ...PROVIDER }, read);
+    const s = parseSettings({ ...base, ...PROVIDER }, read, NODE);
     expect(s.providerKeyConfigured).toBe(true);
     expect(JSON.stringify(s)).not.toContain("provider-key-value");
-    expect(parseSettings(base, read).providerKeyConfigured).toBe(false);
+    expect(parseSettings(base, read, NODE).providerKeyConfigured).toBe(false);
   });
 
   it("with a provider credential requires one provider, model, host and the egress proxy (fail closed)", () => {
@@ -55,9 +58,9 @@ describe("gateway configuration is validated at startup (RF-A04)", () => {
 
   it("loads the provider credential separately from Settings and trims it", () => {
     const r = (p: string) => (p === "/s/key" ? Buffer.from("  provider-key-value\n") : read(p));
-    expect(loadProviderSettings({ ...base, ...PROVIDER }, r)).toEqual({ providerId: "anthropic", modelId: "m-1", allowedHost: "api.example.test", apiKey: "provider-key-value" });
-    expect(loadProviderSettings(base, r)).toBeNull();
-    expect(loadProviderSettings({ ...PROVIDER, NODE_USE_ENV_PROXY: undefined }, r)).toBeNull();
+    expect(loadProviderSettings({ ...base, ...PROVIDER }, r, NODE)).toEqual({ providerId: "anthropic", modelId: "m-1", allowedHost: "api.example.test", apiKey: "provider-key-value" });
+    expect(loadProviderSettings(base, r, NODE)).toBeNull();
+    expect(loadProviderSettings({ ...PROVIDER, NODE_USE_ENV_PROXY: undefined }, r, NODE)).toBeNull();
   });
 
   it("rejects missing, short, empty and low-entropy secrets without leaking them", () => {
