@@ -1,8 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// With E2E_BASE_URL set (full Compose stack) tests run against it. Without it, tests run
-// against the production build served by the Vite preview server, which covers the shell only.
+// Two modes.
+//  - Without E2E_BASE_URL: shell tests run against the production build served by the Vite preview server.
+//    There is no backend, so pages with real endpoints show their explicit session state.
+//  - With E2E_BASE_URL (the Compose stack, one ingress origin that serves the app and the API): the `stack`
+//    project runs e2e/stack/*.spec.ts. `stack-auth` (e2e/stack/auth.*.spec.ts) also needs E2E_USER and
+//    E2E_PASSWORD for a seeded identity-provider user. A project whose inputs are missing is not created, so
+//    it never reports as passed or skipped. CI records that case as NOT_STARTED.
 const baseURL = process.env.E2E_BASE_URL;
+const hasLogin = Boolean(process.env.E2E_USER && process.env.E2E_PASSWORD);
+const desktop = { ...devices["Desktop Chrome"] };
 
 export default defineConfig({
   testDir: "e2e",
@@ -14,7 +21,12 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: baseURL
+    ? [
+        { name: "stack", testMatch: /stack[\\/](?!auth\.).*\.spec\.ts$/, use: desktop },
+        ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\..*\.spec\.ts$/, use: desktop }] : []),
+      ]
+    : [{ name: "chromium", testMatch: /shell\.spec\.ts$/, use: desktop }],
   webServer: baseURL
     ? undefined
     : {

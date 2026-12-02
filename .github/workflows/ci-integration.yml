@@ -297,6 +297,70 @@ jobs:
       - if: always()
         run: docker rm -f rf-context-pg || true
 
+  # TASK-23: connector validation workflow and SHADOW_READY. Real Temporal dev server and worker, real PostgreSQL 16
+  # with the production migrations as the application database, a second scratch database with the example
+  # enterprise schema (read-only role and a role that may write) as the validated system, real Presidio with the
+  # pinned spaCy model. Every credential is random per run. No compose stack and no secret in the repository.
+  connector-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SPACY_MODEL_WHEEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install worker extras and the spaCy model (build-time install, tests never download)
+        working-directory: backend
+        run: |
+          uv sync --frozen --extra worker
+          uv pip install "$SPACY_MODEL_WHEEL"
+      - name: Start scratch PostgreSQL 16.9 with a runtime-generated superuser password
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "RF_SCRATCH_PW=$pw" >> "$GITHUB_ENV"
+          docker run -d --name rf-validation-pg -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5434:5432 \
+            --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12 postgres:16.9
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' rf-validation-pg)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' rf-validation-pg)" = healthy ]
+      - name: Connector validation unit and integration tests
+        working-directory: backend
+        run: |
+          export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:5434/postgres"
+          uv run --frozen --extra worker pytest ../tests/unit/validation ../tests/integration/validation -rA -q \
+            --junitxml=../validation-junit.xml
+      - name: Collected tests must run (no skips, at least one test)
+        run: |
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse("validation-junit.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root)
+          tests = sum(int(s.get("tests", 0)) for s in suites)
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          print(f"tests={tests} skipped={skipped}")
+          sys.exit(0 if tests > 0 and skipped == 0 else 1)
+          PY
+      - name: Failure annotations (readable without authentication)
+        if: always()
+        run: python scripts/ci/junit_annotations.py validation-junit.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: connector-validation-evidence
+          path: validation-junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        run: docker rm -f rf-validation-pg || true
+
   # TASK-27: compute.match_records and the deterministic shadow comparison (T03, T16). Real PostgreSQL 16 loaded
   # with the example schema and seed behind a read-only role, the real example baseline script, the real file and
   # SQL adapters behind the Forge registry. No model call, no provider key, no compose stack. The superuser

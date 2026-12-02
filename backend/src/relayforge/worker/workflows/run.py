@@ -1,0 +1,304 @@
+"""Run workflow core (LLD REC-W-01..W-11, OBX-I-05, OBX-I-06). L1: read-only steps, no write dispatch.
+
+Deterministic: no database, clock, randomness or network access here. Every decision is a function of activity
+results, and everything else is an activity called by name, so this module imports nothing from
+infrastructure.
+Payloads are IDs, status codes and counters only (REC-W-02).
+
+Control flow, per iteration of the loop (REC-W-03):
+
+1. `run.apply_pending_commands` at a safe boundary (OBX-I-06). Signals only wake the loop (REC-W-10). The
+   persisted command rows are authoritative, so a lost or duplicated signal changes nothing.
+2. `run.enforce_limits`: run deadline (EXPIRED) and exhausted budgets (FAILED, BUDGET_EXHAUSTED).
+3. By status: PAUSING and CANCEL_REQUESTED settle once no effect is in flight, PAUSED and the other waiting
+   statuses sleep until a wake-up or the poll timer, PLANNING runs the next pending read step or plans.
+
+Planning never invents a plan. The planner activity returns a typed outcome. Today every outcome is a typed
+failure (the proposal path is TASK-26), and MODEL_UNAVAILABLE ends the run FAILED with that reason. The only
+success outcome the loop understands is PROPOSAL_FINISH. Any other outcome fails the run closed.
+"""
+
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+from temporalio.exceptions import ApplicationError
+
+RUN_WORKFLOW_TYPE = "RunWorkflow"
+
+# Activity names, registered by `relayforge.worker.registry`.
+START = "run.start"
+APPLY = "run.apply_pending_commands"
+LIMITS = "run.enforce_limits"
+SETTLE_PAUSE = "run.settle_pause"
+SETTLE_CANCEL = "run.settle_cancel"
+NEXT_STEP = "run.next_step"
+EXECUTE_STEP = "run.execute_step"
+BEGIN_PLAN = "run.begin_plan"
+COMPLETE_PLAN = "run.complete_plan"
+FINISH = "run.finish"
+PLANNER = "planner.plan_next"
+
+# Safe boundaries (OBX-I-06).
+BEFORE_STEP = "BEFORE_STEP"
+AWAITING_APPROVAL = "AWAITING_APPROVAL"
+RETRY_WAIT = "RETRY_WAIT"
+PAUSED_BOUNDARY = "PAUSED"
+AFTER_RESULT = "AFTER_RESULT"
+
+# Planner outcomes the loop acts on (the full set is in worker/activities/planner.py).
+PROPOSAL_FINISH = "PROPOSAL_FINISH"
+CONTEXT_STALE = "CONTEXT_STALE"
+
+# Plan decisions returned by run.complete_plan.
+RETRY, REPLAN, FINISH_RUN, TERMINAL = "RETRY", "REPLAN", "FINISH", "TERMINAL"
+
+POLL_SECONDS = 60.0  # a waiting run re-reads the database at least this often (missed signals, deadlines)
+SETTLE_POLL_SECONDS = 2.0  # waiting for an in-flight effect before PAUSED or CANCELLED
+MAX_LOOPS_PER_EXECUTION = 200  # then Continue-As-New at the loop top (REC-W-05)
+
+_DB_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1), backoff_coefficient=2.0, maximum_interval=timedelta(seconds=30)
+)
+_DB_TIMEOUT = timedelta(seconds=60)
+_STEP_TIMEOUT = timedelta(minutes=10)
+_PLANNER_TIMEOUT = timedelta(seconds=120)
+_PLANNER_RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2))
+
+
+@dataclass
+class RunRef:
+    tenant_id: str
+    run_id: str
+
+
+@dataclass
+class RunSnapshot:
+    status: str
+    control_revision: int
+    terminal: bool
+    pause_requested: bool = False
+    cancel_requested: bool = False
+    seconds_to_deadline: float | None = None
+    reason: str | None = None
+
+
+@dataclass
+class ApplyInput:
+    tenant_id: str
+    run_id: str
+    boundary: str
+
+
+@dataclass
+class ApplyResult:
+    snapshot: RunSnapshot
+    applied: int = 0
+    rejected: int = 0
+    deferred: int = 0
+
+
+@dataclass
+class NextStep:
+    snapshot: RunSnapshot
+    step_id: str | None = None
+    kind: str | None = None
+
+
+@dataclass
+class StepRef:
+    tenant_id: str
+    run_id: str
+    step_id: str
+
+
+@dataclass
+class PlanBegin:
+    snapshot: RunSnapshot
+    step_id: str | None = None
+
+
+@dataclass
+class PlanOutcome:
+    """Mirror of `PlannerResult` plus the step it belongs to. JSON compatible with the planner activity."""
+
+    tenant_id: str
+    run_id: str
+    step_id: str
+    outcome: str
+    retryable: bool = False
+    model_call_id: str | None = None
+
+
+@dataclass
+class PlannerReply:
+    outcome: str
+    retryable: bool = False
+    envelope_id: str | None = None
+    model_call_id: str | None = None
+    detail: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PlanDecision:
+    action: str
+    snapshot: RunSnapshot
+    retry_after_ms: int = 0
+
+
+def expected_workflow_id(tenant_id: str, run_id: str) -> str:
+    """OBX-03. Mirrors `infrastructure.outbox` (workflow code cannot import infrastructure)."""
+    return f"rf-run-{tenant_id}-{run_id}"
+
+
+@workflow.defn(name=RUN_WORKFLOW_TYPE)
+class RunWorkflow:
+    def __init__(self) -> None:
+        self._wake = False
+        self._wakeups = 0
+        self._boundary = BEFORE_STEP
+
+    @workflow.signal
+    def command_wakeup(self, wake: dict[str, Any]) -> None:
+        self._poke()
+
+    @workflow.signal
+    def approval_decision(self, wake: dict[str, Any]) -> None:
+        self._poke()
+
+    @workflow.signal
+    def invalidation(self, wake: dict[str, Any]) -> None:
+        self._poke()
+
+    @workflow.signal
+    def reconciliation_requested(self, wake: dict[str, Any]) -> None:
+        self._poke()
+
+    @workflow.query
+    def wakeups(self) -> int:
+        return self._wakeups
+
+    def _poke(self) -> None:
+        self._wake = True
+        self._wakeups += 1
+
+    async def _call(self, name: str, arg: Any, result_type: type, limit: timedelta = _DB_TIMEOUT) -> Any:
+        return await workflow.execute_activity(
+            name, arg, result_type=result_type, start_to_close_timeout=limit, retry_policy=_DB_RETRY
+        )
+
+    async def _wait(self, seconds: float, snap: RunSnapshot | None = None) -> None:
+        """Sleep until a wake-up or the timer. Holds no worker. A deadline shortens the wait."""
+        if snap is not None and snap.seconds_to_deadline is not None:
+            seconds = min(seconds, max(snap.seconds_to_deadline, 0.0) + 0.5)
+        try:
+            await workflow.wait_condition(lambda: self._wake, timeout=timedelta(seconds=max(seconds, 0.05)))
+        except TimeoutError:
+            pass
+
+    @workflow.run
+    async def run(self, inp: dict[str, str]) -> str:
+        tenant_id, run_id = inp.get("tenant_id"), inp.get("run_id")
+        if (
+            not tenant_id
+            or not run_id
+            or workflow.info().workflow_id != expected_workflow_id(tenant_id, run_id)
+        ):
+            raise ApplicationError("WORKFLOW_ID_MISMATCH", non_retryable=True)
+        ref = RunRef(tenant_id, run_id)
+        snap: RunSnapshot = await self._call(START, ref, RunSnapshot)
+        loops = 0
+        while True:
+            if loops >= MAX_LOOPS_PER_EXECUTION or workflow.info().is_continue_as_new_suggested():
+                # Safe checkpoint: no activity in flight, signals are flags only, commands live in PostgreSQL.
+                workflow.continue_as_new(inp)
+            loops += 1
+            self._wake = False
+            applied: ApplyResult = await self._call(
+                APPLY, ApplyInput(tenant_id, run_id, self._boundary), ApplyResult
+            )
+            snap = applied.snapshot
+            self._boundary = BEFORE_STEP
+            if snap.terminal:
+                return snap.status
+            snap = await self._call(LIMITS, ref, RunSnapshot)
+            if snap.terminal:
+                return snap.status
+            final = await self._dispatch(ref, snap)
+            if final is not None:
+                return final
+
+    async def _dispatch(self, ref: RunRef, snap: RunSnapshot) -> str | None:
+        """One step of the loop for the current status. Returns the terminal status, or None to loop."""
+        status = snap.status
+        if status == "PAUSING":
+            snap = await self._call(SETTLE_PAUSE, ref, RunSnapshot)
+            if snap.status == "PAUSING":  # an effect is in flight: wait for its result
+                await self._wait(SETTLE_POLL_SECONDS, snap)
+                self._boundary = AFTER_RESULT
+            return snap.status if snap.terminal else None
+        if status == "CANCEL_REQUESTED":
+            snap = await self._call(SETTLE_CANCEL, ref, RunSnapshot)
+            if snap.status == "CANCEL_REQUESTED":
+                await self._wait(SETTLE_POLL_SECONDS, snap)
+                self._boundary = AFTER_RESULT
+            return snap.status if snap.terminal else None
+        if status in ("PAUSED", "NEEDS_RECONCILIATION", "AWAITING_APPROVAL", "RETRY_WAIT"):
+            await self._wait(POLL_SECONDS, snap)
+            self._boundary = {
+                "PAUSED": PAUSED_BOUNDARY,
+                "AWAITING_APPROVAL": AWAITING_APPROVAL,
+                "RETRY_WAIT": RETRY_WAIT,
+            }.get(status, BEFORE_STEP)
+            return None
+        if status == "PLANNING":
+            return await self._plan_or_step(ref)
+        # VALIDATING, EXECUTING and VERIFYING belong to the write path (TASK-53). L1 never enters them.
+        raise ApplicationError(f"UNSUPPORTED_STATUS:{status}", non_retryable=True)
+
+    async def _plan_or_step(self, ref: RunRef) -> str | None:
+        nxt: NextStep = await self._call(NEXT_STEP, ref, NextStep)
+        if nxt.snapshot.terminal:
+            return nxt.snapshot.status
+        if nxt.step_id is not None:
+            snap: RunSnapshot = await self._call(
+                EXECUTE_STEP, StepRef(ref.tenant_id, ref.run_id, nxt.step_id), RunSnapshot, _STEP_TIMEOUT
+            )
+            self._boundary = AFTER_RESULT
+            return snap.status if snap.terminal else None
+        begin: PlanBegin = await self._call(BEGIN_PLAN, ref, PlanBegin)
+        if begin.snapshot.terminal:
+            return begin.snapshot.status
+        if begin.step_id is None:  # the status changed under us: read it again
+            return None
+        reply: PlannerReply = await workflow.execute_activity(
+            PLANNER,
+            {
+                "tenant_id": ref.tenant_id,
+                "run_id": ref.run_id,
+                "step_id": begin.step_id,
+                "request_id": workflow.uuid4().hex,
+            },
+            result_type=PlannerReply,
+            start_to_close_timeout=_PLANNER_TIMEOUT,
+            retry_policy=_PLANNER_RETRY,
+        )
+        decision: PlanDecision = await self._call(
+            COMPLETE_PLAN,
+            PlanOutcome(
+                ref.tenant_id, ref.run_id, begin.step_id, reply.outcome, reply.retryable, reply.model_call_id
+            ),
+            PlanDecision,
+        )
+        self._boundary = AFTER_RESULT
+        if decision.snapshot.terminal:
+            return decision.snapshot.status
+        if decision.action == RETRY:
+            await self._wait(decision.retry_after_ms / 1000.0, decision.snapshot)
+            self._boundary = RETRY_WAIT
+        elif decision.action == FINISH_RUN:
+            done: RunSnapshot = await self._call(FINISH, ref, RunSnapshot)
+            return done.status if done.terminal else None
+        return None
