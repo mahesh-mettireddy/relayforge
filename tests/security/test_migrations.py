@@ -16,7 +16,7 @@ from relayforge.entrypoints.migrate import main as migrate_main
 from relayforge.infrastructure.db.migrate import alembic_config, downgrade, upgrade
 
 MIGRATION_LOCK_KEY = 7_262_018_001
-HEAD = "0003_rls_roles_grants"
+HEAD = "0004_hardening"
 
 
 @pytest.fixture()
@@ -45,7 +45,7 @@ def test_exactly_one_head_and_a_linear_history(env):
     script = ScriptDirectory.from_config(alembic_config("postgresql://unused"))
     assert script.get_heads() == [HEAD]
     revisions = list(script.walk_revisions())
-    assert [r.revision for r in revisions] == [HEAD, "0002_integrity", "0001_tables"]
+    assert [r.revision for r in revisions] == [HEAD, "0003_rls_roles_grants", "0002_integrity", "0001_tables"]
     assert all(len(r.nextrev) <= 1 for r in revisions)
 
 
@@ -67,9 +67,12 @@ def test_upgrade_at_head_is_a_no_op(scratch):
 def test_upgrade_downgrade_upgrade_returns_to_the_same_catalog(scratch):
     upgrade(scratch)
     at_head = _state(scratch)
+    downgrade(scratch, "0003_rls_roles_grants")
+    tables, policies, _, _, version = _state(scratch)
+    assert version == [("0003_rls_roles_grants",)] and not tables & {"budget_reservations", "recovery_mode", "recovery_mode_events"} and policies > 60
     downgrade(scratch, "0002_integrity")
     tables, policies, _, _, version = _state(scratch)
-    assert version == [("0002_integrity",)] and policies == 0 and tables >= set(TABLE_TIERS)
+    assert version == [("0002_integrity",)] and policies == 0 and tables >= set(TABLE_TIERS) - {"budget_reservations", "recovery_mode", "recovery_mode_events"}
     downgrade(scratch, "0001_tables")
     tables, _, triggers, funcs, version = _state(scratch)
     assert version == [("0001_tables",)] and triggers == 0 and funcs == 0
@@ -87,7 +90,7 @@ def test_rls_is_fully_removed_by_the_downgrade_and_restored_by_the_upgrade(scrat
         assert c.execute("SELECT count(*) FROM pg_class WHERE relrowsecurity OR relforcerowsecurity").fetchone() == (0,)
     upgrade(scratch)
     with psycopg.connect(scratch) as c:
-        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (59,)
+        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (60,)
 
 
 def test_migration_refuses_to_run_as_any_user_other_than_rf_admin(env, scratch):
