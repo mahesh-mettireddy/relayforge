@@ -43,7 +43,6 @@ jobs:
       - name: Generate throwaway CI secrets
         run: |
           bash scripts/ci/make_ci_secrets.sh
-          : > .ci-secrets/dex_config.yaml
       - name: Render every profile and check network and secret invariants
         run: |
           for p in dev test demo production; do
