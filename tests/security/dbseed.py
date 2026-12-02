@@ -35,23 +35,31 @@ def ins(conn: psycopg.Connection, table: str, **vals: Any) -> None:
     )
 
 
-def seed_tenant(conn: psycopg.Connection, label: str) -> SimpleNamespace:
-    """Insert one complete synthetic tenant. Returns the generated IDs. The caller commits."""
-    t = u()
+def seed_tenant(conn: psycopg.Connection, label: str, provisioned: SimpleNamespace | None = None) -> SimpleNamespace:
+    """Insert one complete synthetic tenant. Returns the generated IDs. The caller commits.
+
+    `provisioned` (tenant, maker, checker) seeds the rest of the world into a workspace and two principals that the
+    provisioning entry point created, so API tests can authenticate as them."""
+    t = provisioned.tenant if provisioned else u()
     s = SimpleNamespace(tenant=t, label=label, marker=f"CONFIDENTIAL-MARKER-{label}-{t}")
     now = datetime.now(UTC)
-    ins(conn, "tenants", id=t, slug=f"tenant-{label}-{t.hex[:8]}", display_name=f"Tenant {label}", status="ACTIVE")
+    if provisioned is None:
+        ins(conn, "tenants", id=t, slug=f"tenant-{label}-{t.hex[:8]}", display_name=f"Tenant {label}", status="ACTIVE")
 
     # identity
-    s.maker, s.checker, s.requester = u(), u(), u()
-    for pid, kind, sub in ((s.maker, "HUMAN", "maker"), (s.checker, "HUMAN", "checker"), (s.requester, "SERVICE", "svc")):
+    s.maker, s.checker, s.requester = (provisioned.maker, provisioned.checker, u()) if provisioned else (u(), u(), u())
+    people = ((s.requester, "SERVICE", "svc"),) if provisioned else (
+        (s.maker, "HUMAN", "maker"), (s.checker, "HUMAN", "checker"), (s.requester, "SERVICE", "svc"))
+    for pid, kind, sub in people:
         ins(conn, "principals", tenant_id=t, id=pid, issuer="https://idp.test", subject=f"{label}-{sub}", kind=kind, status="ACTIVE")
-    ins(conn, "memberships", tenant_id=t, id=u(), principal_id=s.maker, role_key="operator", status="ACTIVE", granted_by=s.checker)
-    ins(conn, "grants", tenant_id=t, id=u(), principal_id=s.maker, permission="runs:create", resource_type="contract",
-        status="ACTIVE", granted_by=s.checker)
+    if provisioned is None:
+        ins(conn, "memberships", tenant_id=t, id=u(), principal_id=s.maker, role_key="operator", status="ACTIVE", granted_by=s.checker)
+        ins(conn, "grants", tenant_id=t, id=u(), principal_id=s.maker, permission="runs:create", resource_type="contract",
+            status="ACTIVE", granted_by=s.checker)
     ins(conn, "sessions", tenant_id=t, id=u(), principal_id=s.maker, token_hash=h(), csrf_binding_hash=h(),
         expires_at=now + timedelta(hours=1))
-    ins(conn, "workspace_settings", tenant_id=t, max_concurrent_runs=5)
+    if provisioned is None:
+        ins(conn, "workspace_settings", tenant_id=t, max_concurrent_runs=5)
     ins(conn, "idempotency_keys", tenant_id=t, id=u(), principal_id=s.maker, operation="POST /v1/runs",
         key=f"idem-{label}-0001", request_hash=h(), state="COMPLETED", expires_at=now + timedelta(days=1))
     ins(conn, "tenant_storage_usage", tenant_id=t)
