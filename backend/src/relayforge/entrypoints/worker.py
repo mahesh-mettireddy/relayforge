@@ -6,6 +6,7 @@ Workflows and activities are listed in `relayforge.worker.registry`. A missing s
 import asyncio
 import logging
 import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -22,7 +23,13 @@ from relayforge.forge.registry import ForgeRegistry
 from relayforge.infrastructure.context.gateway import PiGatewayClient
 from relayforge.infrastructure.context.repository import PgContextStore
 from relayforge.infrastructure.credentials import FileSecretResolver
-from relayforge.infrastructure.db.dsn import ConfigError, require_env, service_dsn
+from relayforge.infrastructure.db.dsn import (
+    ConfigError,
+    assert_least_privilege_role,
+    require_env,
+    service_dsn,
+)
+from relayforge.infrastructure.privacy.errors import PrivacyFilterError
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
@@ -33,6 +40,8 @@ from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
 from relayforge.worker.schedule import ensure_reconciliation_schedule
 from relayforge.worker.workflows.reconciliation import SweepInput
+
+log = logging.getLogger("relayforge.worker")
 
 
 def _secrets_dir() -> Path:
@@ -64,19 +73,21 @@ class _UnboundShadowState:
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     task_queue = require_env("TEMPORAL_TASK_QUEUE")
+    address = require_env("TEMPORAL_ADDRESS")
+    gateway_url = require_env("GATEWAY_URL")
     dsn = service_dsn("rf_worker", "pg_worker")
+    gateway_secret = _gateway_secret()
+    assert_least_privilege_role(dsn, "rf_worker")
 
     @asynccontextmanager
     async def connect() -> AsyncIterator["psycopg.AsyncConnection"]:
         async with await psycopg.AsyncConnection.connect(dsn) as conn:
             yield conn
 
-    client = await Client.connect(
-        require_env("TEMPORAL_ADDRESS"), namespace=os.environ.get("TEMPORAL_NAMESPACE") or "default"
-    )
     privacy = PresidioPrivacyFilter.create()  # fails closed when the spaCy model is absent (DEP-26)
+    client = await Client.connect(address, namespace=os.environ.get("TEMPORAL_NAMESPACE") or "default")
     shadow_state = _UnboundShadowState()
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
@@ -85,7 +96,7 @@ async def main() -> None:
         planner=PlannerActivities(
             PgContextStore(connect),
             privacy,
-            PiGatewayClient(require_env("GATEWAY_URL"), _gateway_secret()),
+            PiGatewayClient(gateway_url, gateway_secret),
         ),
         shadow=ShadowActivities(
             ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
@@ -102,8 +113,22 @@ async def main() -> None:
     worker = Worker(
         client, task_queue=task_queue, workflows=registry.workflows, activities=registry.activities
     )
+    log.info("worker started as rf_worker, temporal %s, task queue %s", address, task_queue)
     await worker.run()
 
 
+def run() -> int:
+    """Process entry. A missing setting exits 2 naming it. A missing privacy model exits 3 (fails closed)."""
+    try:
+        asyncio.run(main())
+    except ConfigError as exc:
+        sys.stderr.write(f"configuration error: {exc}\n")
+        return 2
+    except PrivacyFilterError as exc:
+        sys.stderr.write(f"privacy filter unavailable, worker not started: {exc}\n")
+        return 3
+    return 0
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    sys.exit(run())

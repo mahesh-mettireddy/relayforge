@@ -22,6 +22,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+import psycopg
 from fastapi import Depends, FastAPI
 
 from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
@@ -35,6 +36,7 @@ from relayforge.api.problem import (
 )
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.infrastructure.db.dsn import ConfigError, assert_least_privilege_role
 from relayforge.infrastructure.db.pool import build_pool
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
@@ -179,6 +181,14 @@ def create_app(
     return app
 
 
+def _check_role(dsn: str) -> None:
+    """The API runs as rf_api and nothing broader. An unreachable database is left to /health/ready."""
+    try:
+        assert_least_privilege_role(dsn, "rf_api")
+    except psycopg.OperationalError:
+        log.warning("database not reachable at startup: role check skipped, /health/ready reports 503")
+
+
 def main() -> int:
     import uvicorn
 
@@ -186,9 +196,11 @@ def main() -> int:
     try:
         settings = ApiSettings.from_env()
         app = create_app(settings, IdentitySettings.from_env())
-    except (ApiConfigError, IdentityConfigError, OSError) as exc:
+        _check_role(settings.dsn)
+    except (ApiConfigError, IdentityConfigError, ConfigError, OSError, ValueError) as exc:
         sys.stderr.write(f"configuration error: {exc}\n")
         return 2
+    log.info("api starting as rf_api on %s:%s", settings.host, settings.port)
     uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False)
     return 0
 

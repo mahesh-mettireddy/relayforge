@@ -38,3 +38,26 @@ def service_dsn(role: str, secret_name: str) -> str:
         user=role,
         password=password,
     )
+
+
+def assert_least_privilege_role(dsn: str, expected_role: str) -> None:
+    """Stop the process unless it is connected as its own service role and that role is unprivileged.
+
+    A deployment mistake (the admin DSN in a service, a superuser, a role with BYPASSRLS) would bypass
+    row level security for every query of the process. The message names the role, never a password.
+    """
+    import psycopg
+
+    with psycopg.connect(dsn, connect_timeout=10) as conn:
+        row = conn.execute(
+            "SELECT current_user, r.rolsuper, r.rolbypassrls FROM pg_roles r "
+            "WHERE r.rolname = current_user"
+        ).fetchone()
+        conn.rollback()
+    if row is None:
+        raise ConfigError("the connected database role cannot be identified")
+    user, superuser, bypass = row
+    if user != expected_role:
+        raise ConfigError(f"connected as database role {user}, expected {expected_role}")
+    if superuser or bypass:
+        raise ConfigError(f"database role {user} must not be a superuser or have BYPASSRLS")

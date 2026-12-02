@@ -1,0 +1,78 @@
+diff -ruN a/deploy/compose/compose.yml b/deploy/compose/compose.yml
+--- a/deploy/compose/compose.yml
++++ b/deploy/compose/compose.yml
+@@ -248,6 +248,7 @@
+     build: &backend_build
+       context: ../..
+       dockerfile: deploy/docker/backend.Dockerfile
++      target: api
+     profiles: [app]
+     # The entry point needs RELAYFORGE_MIGRATE_DSN (exit 2 without it). The wrapper builds the DSN from the
+     # pg_admin secret file so the password is never in the Compose model. Secrets are alphanumeric.
+@@ -328,7 +329,9 @@
+   worker:
+     <<: *hardened
+     image: relayforge-worker
+-    build: *backend_build
++    build:
++      <<: *backend_build
++      target: worker   # installs the worker extra and the pinned spaCy model; the api image has neither
+     profiles: [app]
+     command: ["python", "-m", "relayforge.entrypoints.worker"]
+     environment:
+diff -ruN a/deploy/docker/backend.Dockerfile b/deploy/docker/backend.Dockerfile
+--- a/deploy/docker/backend.Dockerfile
++++ b/deploy/docker/backend.Dockerfile
+@@ -1,17 +1,33 @@
+-# Backend image for api, relay, worker and migrate (one image per role through the entry point).
++# Backend images: `api` (also used by relay and migrate) and `worker`. One Dockerfile, two targets.
+ # Build context: repository root. Tests, docs, examples, evals and spikes are excluded by .dockerignore.
+-FROM python:3.12-slim-bookworm AS build
++#   docker build -f deploy/docker/backend.Dockerfile --target api    -t relayforge-api .
++#   docker build -f deploy/docker/backend.Dockerfile --target worker -t relayforge-worker .
++# The api image carries no Presidio, spaCy, mcp or spaCy model (steering: the API never runs Presidio).
++# The worker image installs the `worker` extra and the pinned en_core_web_sm wheel at build time, so nothing is
++# downloaded at runtime (DEPLOYMENT section 7). Without the model the worker exits 3 at startup (fails closed).
++FROM python:3.12-slim-bookworm AS build-base
+ COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
+ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+ WORKDIR /app
+ COPY backend/pyproject.toml backend/uv.lock ./
++
++FROM build-base AS build-api
+ RUN uv sync --frozen --no-dev --no-install-project
+ COPY backend/src ./src
+ RUN uv sync --frozen --no-dev --no-editable
+ 
+-FROM python:3.12-slim-bookworm
++FROM build-base AS build-worker
++# Same pinned wheel as ci-security privacy-canaries, now verified by hash.
++ARG SPACY_MODEL_WHEEL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
++ARG SPACY_MODEL_SHA256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85
++RUN uv sync --frozen --no-dev --extra worker --no-install-project
++COPY backend/src ./src
++RUN uv sync --frozen --no-dev --extra worker --no-editable
++# After the last sync: `uv sync` removes packages that are not in the lock file.
++RUN uv pip install --python /app/.venv/bin/python --no-deps "en_core_web_sm @ ${SPACY_MODEL_WHEEL}#sha256=${SPACY_MODEL_SHA256}"
++
++FROM python:3.12-slim-bookworm AS runtime-base
+ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin relayforge
+-COPY --from=build /app/.venv /app/.venv
+ # The non-editable install puts the package in site-packages, so the migration job finds alembic.ini and the
+ # revisions through RELAYFORGE_BACKEND_DIR (infrastructure/db/migrate.py).
+ COPY backend/alembic.ini /app/backend/alembic.ini
+@@ -19,5 +35,13 @@
+ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RELAYFORGE_BACKEND_DIR=/app/backend
+ USER 10001
+ WORKDIR /tmp
+-# Compose sets the command: python -m relayforge.entrypoints.<api|relay|worker|migrate>
++
++FROM runtime-base AS worker
++COPY --from=build-worker /app/.venv /app/.venv
++CMD ["python", "-m", "relayforge.entrypoints.worker"]
++
++# Last stage: a build without --target produces the api image.
++FROM runtime-base AS api
++COPY --from=build-api /app/.venv /app/.venv
++# Compose sets the command: python -m relayforge.entrypoints.<api|relay|migrate>
+ CMD ["python", "-m", "relayforge.entrypoints.api"]
