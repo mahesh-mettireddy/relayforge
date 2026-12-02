@@ -238,6 +238,14 @@ describe("Mission Control live stream", () => {
     expect(screen.queryByTestId("stale-warning")).toBeNull();
   });
 
+  it("shows a visible message when the snapshot read is refused with 403", async () => {
+    let reads = 0;
+    withServer(() => setup({ extra: { [`GET /v1/runs/${RUN_ID}`]: () => (++reads === 1 ? json(makeRun()) : envelope("FORBIDDEN", 403)) } }));
+    await screen.findByTestId("mission-header");
+    expect(await screen.findByTestId("stream-forbidden")).toHaveTextContent("403");
+    expect(screen.getByTestId("stream-state")).toHaveTextContent("Closed");
+  });
+
   it("resynchronises from a new snapshot when the server asks for it", async () => {
     withServer(() => setup());
     await screen.findByTestId("mission-header");

@@ -13,7 +13,7 @@ export function useRunStream<S extends RunSnapshotInfo>(args: {
   fetchSnapshot: (signal: AbortSignal) => Promise<S>;
   onSnapshot: (snapshot: S) => void;
   onEvent: (event: RunEvent) => void;
-  onState?: (state: StreamState) => void;
+  onState?: (state: StreamState, info: { reason?: string }) => void;
 }): void {
   const { sessionScope, connection, reportUnauthenticated } = useSession();
   const report = useRef(reportUnauthenticated);
@@ -39,7 +39,7 @@ export function useRunStream<S extends RunSnapshotInfo>(args: {
         if (status === 401) report.current();
       },
       onState: (state, info) => {
-        latest.current.onState?.(state);
+        latest.current.onState?.(state, info);
         const map = { connected: "connected", reconnecting: "reconnecting", stale: "stale" } as const;
         const conn = state in map ? map[state as keyof typeof map] : "unknown";
         connection.report(id, { state: conn, ...(info.lastEventAt ? { lastEventAt: info.lastEventAt } : {}) });

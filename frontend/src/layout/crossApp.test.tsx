@@ -27,7 +27,7 @@ describe("tenant switch isolation across the app", () => {
       permissions: ["identity:read", "approval:read"],
       routes: {
         "GET /v1/approvals": (req) => {
-          const ws = req.headers.get("x-workspace") ?? "ws-a";
+          const ws = req.headers.get("x-workspace") === "beta" ? "ws-b" : "ws-a";
           return json(page([makeApproval({ id: `ap-${ws}`, review: { ...makeApproval().review, operation: `op.of.${ws}` } })]));
         },
       },

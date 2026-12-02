@@ -64,7 +64,7 @@ export function ProfileTab() {
             </select>
             {switchNotApplied ? (
               <p role="alert" className="mt-2 text-danger">
-                The server did not switch workspace. The identity shown is the one the server resolved.
+                The server did not switch workspace. The identity shown is the one the server resolved. The backend has no workspace switch endpoint for cookie sessions (X-Workspace is honoured for bearer calls only), so sign out and sign in to use another workspace.
               </p>
             ) : null}
             <p className="mt-1 text-sm text-muted">Switching clears all cached data and open streams for the previous workspace.</p>

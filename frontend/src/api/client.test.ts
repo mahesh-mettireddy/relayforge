@@ -97,6 +97,25 @@ describe("createApiClient", () => {
   });
 });
 
+describe("intent keys are workspace scoped", () => {
+  it("reuses a key for a retry in one workspace and never across workspaces", async () => {
+    let workspace = "ws-a";
+    const keys: string[] = [];
+    const fetchImpl = (async (req: Request) => {
+      keys.push(req.headers.get("Idempotency-Key") ?? "");
+      return new Response(null, { status: 503 });
+    }) as unknown as typeof fetch;
+    const c = createApiClient("http://localhost", fetchImpl, { getWorkspace: () => workspace });
+    const send = (key: string) =>
+      c.POST("/v1/connectors/{id}/validate", { params: { path: { id: "c1" }, header: { "Idempotency-Key": key } }, body: { revision_id: "r1" } });
+    await send("key-1");
+    await send("key-2");
+    workspace = "ws-b";
+    await send("key-3");
+    expect(keys).toEqual(["key-1", "key-1", "key-3"]);
+  });
+});
+
 describe("typed query keys", () => {
   it("builds scoped keys for endpoints in the contract", () => {
     expect(queryKeys.runs(syntheticScope, { state: "running" })).toEqual([

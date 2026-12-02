@@ -162,10 +162,17 @@ export function SessionProvider({
     return () => ctrl.abort();
   }, [client, sessionScope, requestedId, reload]);
 
+  const workspacesRef = useRef<readonly Workspace[]>([]);
+  useEffect(() => {
+    workspacesRef.current = state.workspaces;
+  }, [state.workspaces]);
+
   const switchWorkspace = useCallback(
     (workspaceId: string) => {
       sessionScope.reset();
-      sessionScope.requestWorkspace(workspaceId);
+      // The backend selects a workspace by slug among the caller's memberships (SessionService.select_workspace).
+      const slug = workspacesRef.current.find((w) => w.id === workspaceId)?.slug;
+      sessionScope.requestWorkspace(slug ?? workspaceId);
       identityKey.current = undefined;
       setState(INITIAL);
       setRequestedId(workspaceId);

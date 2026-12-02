@@ -75,7 +75,7 @@ export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, 
       const proposed = request.headers.get("Idempotency-Key");
       if (proposed) {
         const body = await request.clone().text();
-        const scope = `${request.method} ${request.url} ${request.headers.get("If-Match") ?? ""} ${body}`;
+        const scope = `${options.getWorkspace?.() ?? ""} ${request.method} ${request.url} ${request.headers.get("If-Match") ?? ""} ${body}`;
         scopes.set(request, scope);
         request.headers.set("Idempotency-Key", intents.keyFor(scope, proposed));
       }

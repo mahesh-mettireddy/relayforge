@@ -99,7 +99,7 @@ describe("session", () => {
     expect(queryClient.getQueryData(scopedKey({ tenantId: "ws-a", principalId: "p-1" }, "runs"))).toBeUndefined();
     await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-b"));
     // The new identity was requested with the workspace header.
-    expect(backend.calls.filter((c) => c.url.endsWith("/v1/me")).at(-1)?.headers.get("x-workspace")).toBe("ws-b");
+    expect(backend.calls.filter((c) => c.url.endsWith("/v1/me")).at(-1)?.headers.get("x-workspace")).toBe("beta");
   });
 
   it("purges state when identity changes on re-read", async () => {

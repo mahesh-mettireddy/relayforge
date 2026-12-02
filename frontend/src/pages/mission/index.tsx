@@ -45,6 +45,7 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
   const qc = useQueryClient();
   const [events, dispatch] = useReducer(applyEvent, [] as readonly RunEvent[]);
   const [stream, setStream] = useState<StreamState>("idle");
+  const [closeReason, setCloseReason] = useState<string | undefined>();
   const [lastEventAt, setLastEventAt] = useState<string | undefined>();
   const [resynced, setResynced] = useState(false);
   const [view, setView] = useState<"graph" | "list">(() => (prefersList() ? "list" : "graph"));
@@ -86,7 +87,10 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
       setLastEventAt(e.occurred_at);
       if (REFRESH_EVENTS.has(e.type)) refresh();
     },
-    onState: setStream,
+    onState: (state, info) => {
+      setStream(state);
+      setCloseReason(state === "closed" ? info.reason : undefined);
+    },
   });
 
   const actionsQ = useApiQuery({
@@ -165,6 +169,11 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
         <span className="text-sm text-muted">Snapshot projected <Time value={run.projected_at} /></span>
         <Link className="text-sm underline" to={runPath(runId, "context")}>Context Inspector</Link>
       </div>
+      {stream === "closed" && closeReason === "403" ? (
+        <p role="alert" className="mb-4 rounded-md border border-danger p-2 text-sm" data-testid="stream-forbidden">
+          Live updates stopped: the server refused this run to your account (403). You may no longer have permission to view it. The data on screen is not updating.
+        </p>
+      ) : null}
       {disconnected ? (
         <p role="alert" className="mb-4 rounded-md border border-waiting p-2 text-sm" data-testid="stale-warning">
           Live updates are {stream === "reconnecting" ? "reconnecting" : "disconnected"}. The data may be stale. Last event: {lastSeen ?? "none received"}.

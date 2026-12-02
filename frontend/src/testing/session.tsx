@@ -21,7 +21,7 @@ export interface FakeBackendOptions {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** A fetch that serves /v1/me and /v1/workspaces. A request with X-Workspace of a known workspace switches the identity. */
+/** A fetch that serves /v1/me and /v1/workspaces. A request with X-Workspace of a known workspace slug switches the identity. */
 export function createFakeBackend(opts: FakeBackendOptions = {}) {
   const calls: Request[] = [];
   const workspaces = opts.workspaces ?? TEST_WORKSPACES;
@@ -32,7 +32,7 @@ export function createFakeBackend(opts: FakeBackendOptions = {}) {
     if (url.pathname === "/v1/me") {
       if (opts.meStatus) return json({ code: "AUTH_REQUIRED", message: "x", request_id: "r-1", retryable: false }, opts.meStatus);
       const requested = req.headers.get("x-workspace");
-      const ws = workspaces.find((w) => w.id === requested)?.id ?? opts.workspaceId ?? workspaces[0]!.id;
+      const ws = workspaces.find((w) => w.slug === requested)?.id ?? opts.workspaceId ?? workspaces[0]!.id;
       return json({
         principal: { id: opts.principalId ?? "p-1", display_name: "Test User", kind: "HUMAN" },
         workspace_id: ws,
