@@ -1,22 +1,267 @@
 {
-  "version": 1,
-  "note": "Every stage is mandatory. Mandatory stages can never be deferred (RF-A01). A stage becomes deferrable only through an ADR that proves the feature is optional, then a deferral row with owner, approval, scope and release_version.",
+  "version": 2,
+  "note": "Every stage is mandatory. Mandatory stages can never be deferred (RF-A01). A stage becomes deferrable only through an ADR that proves the feature is optional, then a deferral row with owner, approval, scope and release_version. Every job in .github/workflows/ci-*.yml and spk-03-rls.yml must appear here or in 'non_gate_jobs' (tests/ci/test_workflow_policy.py). A stage with 'junit' needs a JUnit file with at least min_tests executed tests, and skipped tests only if listed in allow_skips with a justification. Runs must come from .github/workflows/<workflow>.yml at a trusted ref and the candidate head SHA (see docs/operations/RELEASE_GATE_EVIDENCE.md).",
   "stages": {
-    "ci-fast/docs": { "mandatory": true, "deferrable": false, "category": "documentation" },
-    "ci-fast/backend": { "mandatory": true, "deferrable": false, "category": "build" },
-    "ci-fast/frontend": { "mandatory": true, "deferrable": false, "category": "build" },
-    "ci-fast/gateway": { "mandatory": true, "deferrable": false, "category": "build" },
-    "ci-integration/integration": { "mandatory": true, "deferrable": false, "category": "integration" },
-    "ci-security/secrets": { "mandatory": true, "deferrable": false, "category": "security" },
-    "ci-security/dependency-audit": { "mandatory": true, "deferrable": false, "category": "security" },
-    "ci-security/tenant-isolation": { "mandatory": true, "deferrable": false, "category": "tenant-isolation" },
-    "ci-security/privacy-canaries": { "mandatory": true, "deferrable": false, "category": "privacy" },
-    "ci-security/forge-adapters": { "mandatory": true, "deferrable": false, "category": "egress-connector-security" },
-    "ci-security/security-suite": { "mandatory": true, "deferrable": false, "category": "tenant-isolation-privacy-authorization-audit" },
-    "ci-security/identity": { "mandatory": true, "deferrable": false, "category": "authentication-session-csrf" },
-    "ci-browser/e2e": { "mandatory": true, "deferrable": false, "category": "browser" },
-    "ci-reliability/chaos": { "mandatory": true, "deferrable": false, "category": "approval-idempotency-reconciliation-recovery" },
-    "ci-eval/live-evals": { "mandatory": true, "deferrable": false, "category": "model-integration" },
-    "spk-03-rls/rls": { "mandatory": true, "deferrable": false, "category": "tenant-isolation" }
+    "ci-fast/docs": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "documentation"
+    },
+    "ci-fast/backend": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "build",
+      "junit": {
+        "artifact": "fast-backend-junit",
+        "file": "unit-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-fast/frontend": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "build"
+    },
+    "ci-fast/gateway": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "build"
+    },
+    "ci-integration/integration": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "integration-evidence",
+        "file": "integration-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-security/secrets": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "security"
+    },
+    "ci-security/dependency-audit": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "security"
+    },
+    "ci-security/tenant-isolation": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "tenant-isolation",
+      "junit": {
+        "artifact": "t06-evidence",
+        "file": "t06-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-security/privacy-canaries": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "privacy",
+      "junit": {
+        "artifact": "t08-privacy-evidence",
+        "file": "t08-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-security/forge-adapters": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "egress-connector-security",
+      "junit": {
+        "artifact": "t21-evidence",
+        "file": "t21-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-security/security-suite": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "tenant-isolation-privacy-authorization-audit",
+      "junit": {
+        "artifact": "security-evidence",
+        "file": "security-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-security/identity": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "authentication-session-csrf",
+      "junit": {
+        "artifact": "identity-evidence",
+        "file": "identity-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-browser/e2e": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "browser"
+    },
+    "ci-reliability/chaos": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "approval-idempotency-reconciliation-recovery",
+      "junit": {
+        "artifact": "reliability-evidence",
+        "file": "chaos-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-eval/live-evals": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "model-integration",
+      "junit": {
+        "artifact": "eval-evidence",
+        "file": "live-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "spk-03-rls/rls": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "tenant-isolation"
+    },
+    "ci-fast/operations": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "operations",
+      "junit": {
+        "artifact": "operations-evidence",
+        "file": "operations-junit.xml",
+        "index": "evidence.json",
+        "min_tests": 1,
+        "classname_prefix": "tests.operations",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/integration-gate": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration-gate"
+    },
+    "ci-integration/compose-config": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "build"
+    },
+    "ci-integration/examples": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "examples-evidence",
+        "file": "examples-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/retention": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "retention-evidence",
+        "file": "retention-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/context-engine": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "context-engine-evidence",
+        "file": "context-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-integration/connector-validation": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "integration",
+      "junit": {
+        "artifact": "connector-validation-evidence",
+        "file": "validation-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-reliability/outbox-relay": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "approval-idempotency-reconciliation-recovery",
+      "junit": {
+        "artifact": "t15-evidence",
+        "file": "t15-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-reliability/run-workflow": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "approval-idempotency-reconciliation-recovery",
+      "junit": {
+        "artifact": "t05-evidence",
+        "file": "t05-junit.xml",
+        "min_tests": 1,
+        "classname_prefix": "",
+        "allow_skips": {}
+      }
+    },
+    "ci-browser/shell": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "browser"
+    }
+  },
+  "trusted_refs": [
+    "refs/heads/*",
+    "refs/pull/*/merge",
+    "refs/tags/v*"
+  ],
+  "require_release_bundle": true,
+  "non_gate_jobs": {
+    "ci-fast/detect": "helper, outputs only",
+    "ci-integration/detect": "helper, outputs only",
+    "ci-browser/detect": "helper, outputs only",
+    "ci-reliability/detect": "helper, outputs only",
+    "ci-security/detect": "helper, outputs only",
+    "ci-eval/detect": "helper, outputs only",
+    "ci-eval/gate": "credential presence probe, outputs only",
+    "ci-eval/blocked-no-credentials": "reports BLOCKED, read by release_gate.evaluate",
+    "ci-eval/result": "summary of the eval stages",
+    "ci-release/verify": "the gate itself"
   }
 }

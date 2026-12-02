@@ -29,6 +29,31 @@ jobs:
       - id: d
         run: bash scripts/ci/detect.sh
 
+  # Mandatory gate: unlike the jobs below this one has no `if:` and fails when the compose stack suite is absent
+  # or collects zero tests. A skipped integration job can no longer pass as a green run.
+  integration-gate:
+    needs: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Compose stack suite must exist (mandatory, not optional)
+        env:
+          RF_REQUIRE: has_compose has_integration
+        run: bash scripts/ci/detect.sh >/dev/null
+      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Suite must collect at least one test
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          # pytest exits 5 when nothing is collected and 4 when the path does not exist; both fail this step.
+          uv run pytest ../tests/integration/stack --collect-only -q -m "not live_provider"
+
   compose-config:
     needs: detect
     if: needs.detect.outputs.has_compose == 'true'

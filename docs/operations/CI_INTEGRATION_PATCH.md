@@ -1,6 +1,6 @@
 # CI integration patch for the release gate (TASK-49)
 
-Audience: the owner of `.github/workflows` and `docs/evidence/release_policy.json`. Nothing here is applied. The patch
+Audience: the owner of `.github/workflows` and `docs/evidence/release_policy.json`. The workflow hunks were applied by FEAT-002 (see [RELEASE_GATE_EVIDENCE.md](RELEASE_GATE_EVIDENCE.md)). The patch
 is [ci-integration.patch](ci-integration.patch). Check it with `git apply --check docs/operations/ci-integration.patch`
 (verified to apply cleanly to `feat/operational-readiness` when written). Integrated verification is PENDING until a
 real GitHub Actions run on the merged commit passes `ci-release`.

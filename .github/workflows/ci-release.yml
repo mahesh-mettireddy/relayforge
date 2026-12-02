@@ -27,5 +27,15 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: python scripts/ci/verify_release_gate.py
+      - name: Mandatory suites are proven by JUnit evidence for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          run_id=$(gh run list --workflow ci-fast.yml --commit "$SHA" --status success --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id"
+          gh run download "$run_id" --name operations-evidence --dir ops-evidence
+          python scripts/ops/release_gate_extension.py --manifest docs/operations/mandatory_suites.json \
+            --evidence-dir ops-evidence --commit "$SHA" --require operations
       - name: Traceability has no VERIFIED row without evidence
         run: python scripts/ci/check_traceability.py
