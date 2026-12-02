@@ -6,206 +6,49 @@ another tenant is not visible under row level security and reads as 404 (INV-18)
 """
 
 import asyncio
-import base64
-import binascii
-import json
-from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, get_args
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import StreamingResponse
 
 from relayforge.api.auth.router import Authenticator
+from relayforge.api.common import (
+    IdempotencyKey,
+    bad_filter,
+    caller_of,
+    encode_cursor,
+    errors,
+    etag,
+    instant,
+    int_cursor,
+    next_time_cursor,
+    reply,
+    time_cursor,
+)
 from relayforge.api.problem import ApiError, request_id_header
+from relayforge.api.schemas import (
+    CancelRequest,
+    Command,
+    CommandCreate,
+    Page,
+    Run,
+    RunAccepted,
+    RunCreate,
+    RunStatus,
+)
 from relayforge.api.stream import EventHub, StreamSession, event_stream
 from relayforge.domain.command import CommandType
-from relayforge.infrastructure.db.run_store import (
-    TERMINAL_STATUSES,
-    Caller,
-    Outcome,
-    RunFilter,
-    RunStore,
-)
+from relayforge.infrastructure.db.run_store import RunFilter, RunStore
 from relayforge.infrastructure.db.run_stream import StreamReader
 from relayforge.infrastructure.identity.sessions import AuthenticatedIdentity
 
-KEY_PATTERN = r"^[\x20-\x7E]{8,200}$"
-ALL_STATUSES = frozenset(
-    {
-        "CREATED",
-        "QUEUED",
-        "PLANNING",
-        "VALIDATING",
-        "AWAITING_APPROVAL",
-        "EXECUTING",
-        "VERIFYING",
-        "RETRY_WAIT",
-        "PAUSING",
-        "PAUSED",
-        "CANCEL_REQUESTED",
-        "NEEDS_RECONCILIATION",
-        *TERMINAL_STATUSES,
-    }
-)
+ALL_STATUSES = frozenset(get_args(RunStatus))
 COMMAND_STATES = frozenset({"PERSISTED", "DELIVERED", "APPLIED", "REJECTED"})
-Budget = Annotated[float, Field(ge=0, allow_inf_nan=False)]
-Decimal_ = Annotated[str, Field(pattern=r"^-?[0-9]+(\.[0-9]+)?$")]
-
-
-class RunCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    contract_revision: UUID
-    mode: Literal["live", "shadow", "dry_run"]
-    goal: Annotated[str, Field(min_length=1, max_length=4000)]
-    inputs: dict[str, Any]
-    budgets: dict[str, Budget] | None = None
-
-
-class _Payload(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class PausePayload(_Payload):
-    reason: Annotated[str, Field(max_length=500)] | None = None
-
-
-class ResumePayload(_Payload):
-    pass
-
-
-class CancelPayload(PausePayload):
-    pass
-
-
-class ReplanPayload(PausePayload):
-    pass
-
-
-class ClarifyPayload(_Payload):
-    clarification_id: UUID
-    answer: Annotated[str, Field(min_length=1, max_length=4000)] | None = None
-    answer_artifact_id: UUID | None = None
-
-    @model_validator(mode="after")
-    def one_answer(self) -> "ClarifyPayload":
-        if (self.answer is None) == (self.answer_artifact_id is None):
-            raise ValueError("exactly one of answer and answer_artifact_id")
-        return self
-
-
-class ReviseGoalPayload(_Payload):
-    expected_goal_revision: int
-    goal: Annotated[str, Field(min_length=1, max_length=4000)]
-
-
-class RevokeCapabilityPayload(_Payload):
-    capability_id: UUID
-    reason: Annotated[str, Field(min_length=1, max_length=500)]
-
-
-class AdjustBudgetPayload(_Payload):
-    kind: Literal[
-        "TOKENS", "COST", "WALL_TIME_MS", "STEPS", "MODEL_CALLS", "TOOL_CALLS", "RETRIES", "OUTPUT_BYTES"
-    ]
-    new_limit: Decimal_
-    currency: str | None = None
-
-
-PAYLOADS: dict[CommandType, type[_Payload]] = {
-    CommandType.PAUSE: PausePayload,
-    CommandType.RESUME: ResumePayload,
-    CommandType.CANCEL: CancelPayload,
-    CommandType.CLARIFY: ClarifyPayload,
-    CommandType.REVISE_GOAL: ReviseGoalPayload,
-    CommandType.REPLAN: ReplanPayload,
-    CommandType.REVOKE_CAPABILITY: RevokeCapabilityPayload,
-    CommandType.ADJUST_BUDGET: AdjustBudgetPayload,
-}
-
-
-class CommandCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    type: CommandType
-    expected_control_revision: int | None = None
-    payload: dict[str, Any]
-
-
-class CancelBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    expected_control_revision: int | None = None
-    reason: Annotated[str, Field(max_length=500)] | None = None
-
-
-def _validated_payload(command: CommandType, raw: dict[str, Any]) -> dict[str, Any]:
-    try:
-        return PAYLOADS[command].model_validate(raw).model_dump(mode="json", exclude_none=True)
-    except ValidationError as exc:
-        fields = [
-            {
-                "field": ".".join(["payload", *map(str, e["loc"])])[:200],
-                "code": str(e["type"]).upper().replace(".", "_")[:60],
-                "message": "The value is not valid.",
-            }
-            for e in exc.errors()[:20]
-        ]
-        raise ApiError(
-            "VALIDATION_FAILED", "The command payload is not valid.", field_errors=fields
-        ) from None
-
-
-def _encode_cursor(parts: list[Any]) -> str:
-    return base64.urlsafe_b64encode(json.dumps(parts, separators=(",", ":")).encode()).decode().rstrip("=")
-
-
-def _decode_cursor(value: str) -> list[Any]:
-    try:
-        parsed = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
-    except (binascii.Error, ValueError, UnicodeDecodeError):
-        raise ApiError("CURSOR_INVALID", "The cursor is not valid.") from None
-    if not isinstance(parsed, list):
-        raise ApiError("CURSOR_INVALID", "The cursor is not valid.")
-    return parsed
-
-
-def _bad_filter(name: str) -> ApiError:
-    return ApiError(
-        "VALIDATION_FAILED",
-        "A filter is not valid.",
-        field_errors=[{"field": name, "code": "INVALID", "message": "The value is not valid."}],
-    )
-
-
-def _instant(name: str, value: str | None) -> datetime | None:
-    if value is None:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        raise _bad_filter(name) from None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 class EventStreamResponse(StreamingResponse):
     media_type = "text/event-stream"
-
-
-def _reply(outcome: Outcome) -> JSONResponse:
-    headers = {"Cache-Control": "no-store"}
-    if outcome.replayed:
-        headers["Idempotent-Replayed"] = "true"
-    return JSONResponse(outcome.body, status_code=outcome.status, headers=headers)
-
-
-IdempotencyKey = Annotated[
-    str, Header(alias="Idempotency-Key", min_length=8, max_length=200, pattern=KEY_PATTERN)
-]
-ErrorResponses = dict[int | str, dict[str, Any]]
-
-
-def _errors(*codes: int) -> ErrorResponses:
-    return {c: {"description": "Error envelope", "content": {"application/json": {}}} for c in codes}
 
 
 def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reader: StreamReader) -> APIRouter:
@@ -215,9 +58,6 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         return auth.authenticate(request)
 
     Identity = Annotated[AuthenticatedIdentity, Depends(current)]  # noqa: N806
-
-    def caller_of(request: Request, identity: AuthenticatedIdentity) -> Caller:
-        return Caller(identity.tenant_id, identity.principal_id, str(request.state.request_id))
 
     def require(identity: AuthenticatedIdentity, permission: str, resource: UUID | None = None) -> None:
         if not store.has_permission(identity.tenant_id, identity.principal_id, permission, resource):
@@ -229,16 +69,18 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         status_code=202,
         operation_id="api_040",
         summary="POST /v1/runs",
-        responses=_errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
+        response_model=RunAccepted,
+        responses=errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
     )
     def create_run(
-        request: Request, identity: Identity, key: IdempotencyKey, body: RunCreate
-    ) -> JSONResponse:
+        request: Request, response: Response, identity: Identity, key: IdempotencyKey, body: RunCreate
+    ) -> dict[str, Any]:
         require(identity, "run:create")
-        return _reply(
+        return reply(
             store.admit_run(
                 caller_of(request, identity), key, body.model_dump(mode="python", exclude_none=True)
-            )
+            ),
+            response,
         )
 
     # ---- API-041 -----------------------------------------------------------------------------------------
@@ -246,7 +88,8 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         "/v1/runs",
         operation_id="api_041",
         summary="GET /v1/runs",
-        responses=_errors(401, 403, 404, 429, 500, 503),
+        response_model=Page[Run],
+        responses=errors(401, 403, 404, 429, 500, 503),
     )
     def list_runs(
         identity: Identity,
@@ -257,47 +100,40 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         created_from: str | None = None,
         created_to: str | None = None,
         q: str | None = None,
-    ) -> JSONResponse:
+    ) -> dict[str, Any]:
         require(identity, "run:read")
         if status is not None and status not in ALL_STATUSES:
-            raise _bad_filter("status")
+            raise bad_filter("status")
         try:
             contract = UUID(contract_id) if contract_id is not None else None
         except ValueError:
-            raise _bad_filter("contract_id") from None
-        after: tuple[datetime, UUID] | None = None
-        if cursor is not None:
-            parts = _decode_cursor(cursor)
-            try:
-                after = (datetime.fromisoformat(parts[0]), UUID(parts[1]))
-            except (IndexError, ValueError, TypeError):
-                raise ApiError("CURSOR_INVALID", "The cursor is not valid.") from None
+            raise bad_filter("contract_id") from None
+        after = time_cursor(cursor)
         flt = RunFilter(
             status,
             contract,
-            _instant("created_from", created_from),
-            _instant("created_to", created_to),
+            instant("created_from", created_from),
+            instant("created_to", created_to),
             q[:200] if q else None,
         )
         items, nxt = store.list_runs(identity.tenant_id, limit, after, flt)
-        next_cursor = _encode_cursor([nxt[0].isoformat(), str(nxt[1])]) if nxt else None
-        return JSONResponse(
-            {"items": items, "next_cursor": next_cursor}, headers={"Cache-Control": "no-store"}
-        )
+        return {"items": items, "next_cursor": next_time_cursor(nxt)}
 
     # ---- API-042 -----------------------------------------------------------------------------------------
     @router.get(
         "/v1/runs/{id}",
         operation_id="api_042",
         summary="GET /v1/runs/{id}",
-        responses=_errors(401, 403, 404, 429, 500, 503),
+        response_model=Run,
+        responses=errors(401, 403, 404, 429, 500, 503),
     )
-    def get_run(id: UUID, identity: Identity) -> JSONResponse:  # noqa: A002
+    def get_run(id: UUID, response: Response, identity: Identity) -> dict[str, Any]:  # noqa: A002
         require(identity, "run:read", id)
         run = store.get_run(identity.tenant_id, id)
         if run is None:
             raise ApiError("NOT_FOUND", "The run was not found.")
-        return JSONResponse(run, headers={"Cache-Control": "no-store", "ETag": f'"{run["revision"]}"'})
+        response.headers["ETag"] = etag(run["revision"])
+        return run
 
     # ---- API-043 -----------------------------------------------------------------------------------------
     @router.post(
@@ -305,26 +141,29 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         status_code=202,
         operation_id="api_043",
         summary="POST /v1/runs/{id}/commands",
-        responses=_errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
+        response_model=Command,
+        responses=errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
     )
     def create_command(
         request: Request,
+        response: Response,
         id: UUID,
         identity: Identity,
         key: IdempotencyKey,
         body: CommandCreate,  # noqa: A002
-    ) -> JSONResponse:
-        payload = _validated_payload(body.type, body.payload)
-        return _reply(
+    ) -> dict[str, Any]:
+        payload = body.payload.model_dump(mode="json", exclude_none=True)
+        return reply(
             store.accept_command(
                 caller_of(request, identity),
                 id,
                 key,
                 f"POST /v1/runs/{id}/commands",
-                body.type,
+                CommandType(body.type),
                 body.expected_control_revision,
                 payload,
-            )
+            ),
+            response,
         )
 
     # ---- API-044 -----------------------------------------------------------------------------------------
@@ -333,17 +172,19 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         status_code=202,
         operation_id="api_044",
         summary="POST /v1/runs/{id}/cancel",
-        responses=_errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
+        response_model=Command,
+        responses=errors(400, 401, 403, 404, 409, 422, 429, 500, 503),
     )
     def cancel_run(
         request: Request,
+        response: Response,
         id: UUID,
         identity: Identity,
         key: IdempotencyKey,
-        body: CancelBody,  # noqa: A002
-    ) -> JSONResponse:
+        body: CancelRequest,  # noqa: A002
+    ) -> dict[str, Any]:
         payload = {"reason": body.reason} if body.reason is not None else {}
-        return _reply(
+        return reply(
             store.accept_command(
                 caller_of(request, identity),
                 id,
@@ -352,7 +193,8 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
                 CommandType.CANCEL,
                 body.expected_control_revision,
                 payload,
-            )
+            ),
+            response,
         )
 
     # ---- API-049 -----------------------------------------------------------------------------------------
@@ -360,7 +202,8 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         "/v1/runs/{id}/commands",
         operation_id="api_049",
         summary="GET /v1/runs/{id}/commands",
-        responses=_errors(401, 403, 404, 429, 500, 503),
+        response_model=Page[Command],
+        responses=errors(401, 403, 404, 429, 500, 503),
     )
     def list_commands(
         id: UUID,
@@ -368,21 +211,13 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         cursor: str | None = None,
         state: str | None = None,
-    ) -> JSONResponse:
+    ) -> dict[str, Any]:
         require(identity, "run:read", id)
         if state is not None and state not in COMMAND_STATES:
-            raise _bad_filter("state")
-        after: int | None = None
-        if cursor is not None:
-            parts = _decode_cursor(cursor)
-            if len(parts) != 1 or not isinstance(parts[0], int) or parts[0] < 0:
-                raise ApiError("CURSOR_INVALID", "The cursor is not valid.")
-            after = parts[0]
+            raise bad_filter("state")
+        after = int_cursor(cursor)
         items, nxt = store.list_commands(identity.tenant_id, id, limit, after, state)
-        return JSONResponse(
-            {"items": items, "next_cursor": _encode_cursor([nxt]) if nxt is not None else None},
-            headers={"Cache-Control": "no-store"},
-        )
+        return {"items": items, "next_cursor": encode_cursor([nxt]) if nxt is not None else None}
 
     # ---- API-045 -----------------------------------------------------------------------------------------
     @router.get(
@@ -392,7 +227,7 @@ def build_runs_router(auth: Authenticator, store: RunStore, hub: EventHub, reade
         response_class=EventStreamResponse,
         responses={
             200: {"description": "text/event-stream", "content": {"text/event-stream": {}}},
-            **_errors(401, 403, 404, 409, 410, 429, 500, 503),
+            **errors(401, 403, 404, 409, 410, 429, 500, 503),
         },
     )
     async def run_events(

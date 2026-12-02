@@ -10,7 +10,7 @@ The relay consumes `START_RUN` and `SIGNAL_COMMAND` with the workflow ID from `r
 
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -25,6 +25,7 @@ from psycopg.types.json import Jsonb
 
 from relayforge.domain.command import CAS_OPTIONAL, CommandType
 from relayforge.infrastructure.db import idempotency
+from relayforge.infrastructure.db.mutations import Caller, Outcome, StoreError
 from relayforge.infrastructure.db.pool import ConnectionProvider
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 from relayforge.infrastructure.outbox.ids import run_workflow_id
@@ -42,6 +43,8 @@ MAX_FIELD_ERRORS = 20
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _DECIMAL = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 
+RunError = StoreError  # the historical name of the shared business-check exception
+
 PERMISSION_FOR_COMMAND: Mapping[CommandType, str] = {
     CommandType.PAUSE: "run:steer",
     CommandType.RESUME: "run:steer",
@@ -52,38 +55,6 @@ PERMISSION_FOR_COMMAND: Mapping[CommandType, str] = {
     CommandType.REVOKE_CAPABILITY: "run:revoke_capability",
     CommandType.ADJUST_BUDGET: "run:adjust_budget",
 }
-
-
-class RunError(Exception):
-    """A request failed a business check. `code` is an API_CONTRACTS error code, mapped to HTTP by the API."""
-
-    def __init__(
-        self,
-        code: str,
-        message: str,
-        *,
-        details: dict[str, Any] | None = None,
-        field_errors: Sequence[dict[str, str]] = (),
-    ) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.details = details
-        self.field_errors = list(field_errors)
-
-
-@dataclass(frozen=True)
-class Caller:
-    tenant_id: UUID
-    principal_id: UUID
-    request_id: str
-
-
-@dataclass(frozen=True)
-class Outcome:
-    status: int
-    body: dict[str, Any]
-    replayed: bool
 
 
 @dataclass(frozen=True)
@@ -383,8 +354,8 @@ class RunStore:
             response = {
                 "run_id": str(run_id),
                 "status": "QUEUED",
-                "status_link": link(f"/v1/runs/{run_id}"),
-                "events_link": link(f"/v1/runs/{run_id}/events"),
+                "status_link": f"/v1/runs/{run_id}",
+                "events_link": f"/v1/runs/{run_id}/events",
                 "revision": 1,
             }
             idempotency.complete(conn, tenant, row_id, 202, response, "run", run_id)
