@@ -4,7 +4,10 @@ version = "0.0.0"
 description = "RelayForge backend: governed AI workflows against SQL, file, REST and MCP systems"
 requires-python = ">=3.11"
 dependencies = [
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
   "pydantic>=2.8,<3",
+  "sqlalchemy>=2.0",
 ]
 
 [dependency-groups]
@@ -14,6 +17,7 @@ dev = [
   "ruff>=0.6",
   "mypy>=1.11",
   "import-linter>=2.0",
+  "psycopg-pool>=3.2",
 ]
 
 [build-system]
@@ -41,7 +45,8 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"../tests/**" = ["S101", "E501"]
+"../tests/**" = ["S101", "E501", "S608"]  # S608: tables in tests come from fixed catalogs, never from input
+"migrations/**" = ["S608", "E501"]  # grants are composed from the fixed GRANTS specification in the revision
 
 [tool.mypy]
 python_version = "3.11"
