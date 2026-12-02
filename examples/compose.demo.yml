@@ -1,0 +1,103 @@
+# Example environment for the `test` and `demo` profiles (TASK-30). Synthetic data only.
+# Never include this file in a production deployment (INV-20, DEPLOYMENT section 2).
+#
+# This is a Compose override. Use it together with the base file, which defines the `demo` network:
+#   bash scripts/ci/make_ci_secrets.sh && bash examples/scripts/make_example_secrets.sh
+#   chmod -R a+rX .ci-secrets        # throwaway host only: containers run as non-root uids
+#   docker compose -f deploy/compose/compose.yml -f examples/compose.demo.yml --profile demo up --build --wait
+# Relative paths below resolve against the first -f file (deploy/compose/), the same as the base file.
+#
+# All example services join only the internal `demo` network and publish no ports. The worker already
+# joins `demo`. Reset the example data: docker compose ... down -v (removes example-postgres-data and
+# example-tickets-data), then up again.
+x-example-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  restart: ${EXAMPLE_RESTART:-unless-stopped}   # DEPLOYMENT: `no` in test, `unless-stopped` in demo
+  stop_grace_period: 30s
+
+secrets:
+  example_pg_admin: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_pg_admin" }
+  example_pg_reader: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_pg_reader" }
+  example_tickets_read_token: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_tickets_read_token" }
+  example_tickets_write_token: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_tickets_write_token" }
+  example_mcp_token: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_mcp_token" }
+
+volumes:
+  example-postgres-data: {}
+  example-tickets-data: {}
+
+services:
+  example-postgres:
+    <<: *hardened
+    image: postgres:16.6-bookworm
+    profiles: [test, demo]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: example_admin
+      POSTGRES_DB: example
+      POSTGRES_PASSWORD_FILE: /run/secrets/example_pg_admin
+    secrets: [example_pg_admin, example_pg_reader]
+    volumes:
+      - example-postgres-data:/var/lib/postgresql/data
+      - ../../examples/financial-reconciliation/db:/example/db:ro
+      - ../../examples/financial-reconciliation/db/init.sh:/docker-entrypoint-initdb.d/10-example-init.sh:ro
+    tmpfs: [/var/run/postgresql, /tmp]
+    networks: [demo]
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U example_admin -d example"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  example-tickets:
+    <<: *hardened
+    image: relayforge-example-tickets
+    build:
+      context: ../../examples/financial-reconciliation
+      dockerfile: ticket_service/Dockerfile
+    profiles: [test, demo]
+    environment:
+      TICKETS_READ_TOKEN_FILE: /run/secrets/example_tickets_read_token
+      TICKETS_WRITE_TOKEN_FILE: /run/secrets/example_tickets_write_token
+    secrets: [example_tickets_read_token, example_tickets_write_token]
+    volumes:
+      - example-tickets-data:/data
+    tmpfs: [/tmp]
+    networks: [demo]
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2).status==200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  example-mcp:
+    <<: *hardened
+    image: relayforge-example-mcp
+    build:
+      context: ../../examples/financial-reconciliation
+      dockerfile: mcp_server/Dockerfile
+    profiles: [test, demo]
+    environment:
+      MCP_TOKEN_FILE: /run/secrets/example_mcp_token
+    secrets: [example_mcp_token]
+    tmpfs: [/tmp]
+    networks: [demo]
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2).status==200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The worker (profile `app`) is the only caller of the example systems. It gets only the credentials it
+  # needs: the read-only database password, the ticket read and write tokens, and the MCP token.
+  worker:
+    secrets: [example_pg_reader, example_tickets_read_token, example_tickets_write_token, example_mcp_token]
