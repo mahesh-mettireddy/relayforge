@@ -18,6 +18,8 @@ Status: **NOT MEASURED.** No number in this file is valid until copied from a `f
 - Order: `docker compose build`, then `up -d --wait`. Startup time is the `up --wait` duration (build excluded, reported separately).
 - Settle 30 s after healthy, then `docker stats --no-stream` on every running container each 10 s for 120 s.
 - Load: none. Idle only. No real endpoint exists to drive without inventing traffic. A loaded measurement needs a follow-up once the API serves real routes.
+- Refusal rule: the script records no figures unless every compose service is running (exited 0 one-shot services excepted), healthy where a healthcheck exists, and has a restart count of zero, checked before and after sampling. Otherwise `footprint.json` has `status: refused` with the reasons and container states only. A valid run is labelled synthetic (idle, no real traffic) and records the candidate SHA, host and Docker versions, limits and sample counts.
+- Known blocker on PR #18: the `api` and `worker` services restart in CI, so the run is refused until the compose stack fix (branch `feat/task-16d-temporal-ns`) is merged. No run has produced valid numbers.
 - Failure rules: any restart, any OOM kill, any container not running (exited 0 one-shot services excepted), or peak memory above the configured `mem_limit`.
 
 ## Host (from the artifact)

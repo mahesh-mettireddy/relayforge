@@ -3,8 +3,13 @@
 
 Brings the stack up, samples `docker stats --no-stream` per container over a fixed window, and
 records host nproc/memory, image sizes, time to healthy, restart counts and OOM flags. Writes a JSON
-artifact and a markdown table. Exits 1 if any container restarted, was OOM killed, is not running, or
-peaked above its configured memory limit. Every number comes from a command run on this host.
+artifact and a markdown table. Every number comes from a command run on this host.
+
+Refusal rule: numbers are recorded only from a valid run. Every required service must be running, and
+healthy where it defines a healthcheck, with a restart count of zero, both before and after sampling.
+Otherwise the script writes a refusal artifact (status "refused", the problems, and container states,
+with no memory or CPU figures), prints the reasons, and exits 1. A valid run is labelled synthetic: an
+idle stack on a shared runner with no real traffic, not a production sizing.
 
 No synthetic load is applied: the application entry points are not yet serving a real endpoint that
 this script can drive without inventing traffic, so only the idle profile is measured.
@@ -89,6 +94,35 @@ def evaluate(containers):
     return problems
 
 
+LABEL = "synthetic: idle stack on a hosted runner, no real traffic; not a production sizing"
+
+
+def check_ready(containers, required):
+    """Return reasons to refuse measurement. `containers` maps name to an inspect record.
+
+    Each required service must have at least one container, which must be running (a one-shot service
+    that exited 0 without restarts is accepted), healthy when it defines a healthcheck, and never restarted.
+    """
+    problems = []
+    by_service = {}
+    for name, c in containers.items():
+        by_service.setdefault(c.get("service") or name, []).append((name, c))
+    for svc in sorted(required):
+        if svc not in by_service:
+            problems.append(f"{svc}: required service has no container")
+            continue
+        for name, c in by_service[svc]:
+            if c.get("restart_count", 0) > 0:
+                problems.append(f"{svc}: restarted {c['restart_count']} time(s), refusing to record numbers")
+            oneshot_done = c.get("status") == "exited" and c.get("exit_code") == 0
+            if c.get("status") != "running" and not oneshot_done:
+                problems.append(f"{svc}: status is {c.get('status')!r}, not running")
+            health = c.get("health")
+            if health is not None and health != "healthy" and not oneshot_done:
+                problems.append(f"{svc}: health is {health!r}, not healthy")
+    return problems
+
+
 def run(cmd, check=True):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if check and r.returncode != 0:
@@ -132,12 +166,45 @@ def inspect(ids):
             "image": d["Config"]["Image"],
             "image_size_bytes": img["Size"],
             "status": d["State"]["Status"],
+            "health": (d["State"].get("Health") or {}).get("Status"),
             "exit_code": d["State"]["ExitCode"],
             "oom_killed": d["State"]["OOMKilled"],
             "restart_count": d["RestartCount"],
             "mem_limit_config_bytes": d["HostConfig"]["Memory"] or None,
         }
     return res
+
+
+def candidate_sha():
+    sha = os.environ.get("GITHUB_SHA")
+    if sha:
+        return sha
+    r = run(["git", "rev-parse", "HEAD"], check=False)
+    return r.stdout.strip() or None
+
+
+def compose_services():
+    return run(["docker", "compose", "config", "--services"]).stdout.split()
+
+
+def write_outputs(result, out, summary, md):
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(result, fh, indent=2, sort_keys=True)
+    print(md)
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(md)
+
+
+def refusal(meta, problems, containers):
+    """Artifact for a refused run. States only: no memory or CPU figures are recorded."""
+    states = {
+        n: {k: c.get(k) for k in ("service", "image", "status", "health", "exit_code", "oom_killed", "restart_count")}
+        for n, c in containers.items()
+    }
+    result = dict(meta, status="refused", problems=problems, container_states=states)
+    md = "## SPK-08 stack footprint: REFUSED (no numbers recorded)\n\n" + "\n".join(f"- {p}" for p in problems) + "\n"
+    return result, md
 
 
 def fmt_mib(b):
@@ -160,6 +227,7 @@ def table(result):
     head = [
         "## SPK-08 stack footprint (idle)",
         "",
+        f"Label: {result['label']}. Candidate SHA: {result['candidate_sha']}.",
         f"Host: nproc {h['nproc']}, memory {fmt_mib(h['mem_total_bytes'])} MiB, Docker {h['docker_server_version']}, "
         f"Compose {h['compose_version']}. Runner image: {h['runner_image']}.",
         f"Image build: {result['build_seconds']:.1f} s. Start to healthy: {result['startup_seconds']:.1f} s. "
@@ -176,22 +244,40 @@ def main():
     ap.add_argument("--interval", type=int, default=10, help="seconds between samples")
     ap.add_argument("--settle", type=int, default=30, help="seconds to wait after healthy before sampling")
     ap.add_argument("--wait-timeout", type=int, default=600)
+    ap.add_argument("--require", action="append", help="required service (repeatable); default: every compose service")
     ap.add_argument("--out", default="footprint.json")
     ap.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     args = ap.parse_args()
 
     host = host_facts()
+    meta = {
+        "label": LABEL,
+        "candidate_sha": candidate_sha(),
+        "host": host,
+        "window_seconds": args.window,
+        "interval_seconds": args.interval,
+        "settle_seconds": args.settle,
+        "load": "none (idle only)",
+    }
     t0 = time.monotonic()
     run(["docker", "compose", "build"])
     build_s = time.monotonic() - t0
     t1 = time.monotonic()
     up = run(["docker", "compose", "up", "-d", "--wait", "--wait-timeout", str(args.wait_timeout)], check=False)
     startup_s = time.monotonic() - t1
+    required = args.require or compose_services()
     problems = []
     if up.returncode != 0:
         problems.append(f"compose up --wait failed ({up.returncode}): {up.stderr.strip()[-500:]}")
 
     ids = compose_ids()
+    pre = inspect(ids) if ids else {}
+    problems += check_ready(pre, required)
+    if problems:
+        result, md = refusal(meta, problems, pre)
+        write_outputs(result, args.out, args.summary, md)
+        return 1
+
     running = compose_ids(running_only=True)  # docker stats on exited one-shot containers has no usable figures
     time.sleep(args.settle)
     samples = {}
@@ -204,7 +290,12 @@ def main():
             break
         time.sleep(args.interval)
 
-    info = inspect(ids) if ids else {}
+    info = inspect(ids)
+    problems += check_ready(info, required)  # a restart or unhealthy state during the window voids the samples
+    if problems:
+        result, md = refusal(meta, problems, info)
+        write_outputs(result, args.out, args.summary, md)
+        return 1
     agg = aggregate(samples)
     containers = {}
     for name, rec in info.items():
@@ -222,27 +313,24 @@ def main():
     for c in containers.values():
         if c.pop("completed_oneshot", False):
             c["status"] = "exited(0)"
-    result = {
-        "host": host,
-        "build_seconds": build_s,
-        "startup_seconds": startup_s,
-        "window_seconds": args.window,
-        "interval_seconds": args.interval,
-        "settle_seconds": args.settle,
-        "load": "none (idle only)",
-        "containers": containers,
-        "sum_mem_peak_bytes": sum(c.get("mem_peak_bytes", 0) for c in containers.values()),
-        "sum_mem_limit_bytes": sum(c.get("mem_limit_bytes") or 0 for c in containers.values()),
-        "problems": problems,
-    }
-    with open(args.out, "w", encoding="utf-8") as fh:
-        json.dump(result, fh, indent=2, sort_keys=True)
-    md = table(result)
-    print(md)
-    if args.summary:
-        with open(args.summary, "a", encoding="utf-8") as fh:
-            fh.write(md)
-    return 1 if problems else 0
+    if problems:
+        result, md = refusal(meta, problems, containers)
+        write_outputs(result, args.out, args.summary, md)
+        return 1
+    result = dict(
+        meta,
+        status="measured",
+        build_seconds=build_s,
+        startup_seconds=startup_s,
+        required_services=sorted(required),
+        containers=containers,
+        sample_counts={n: c.get("samples", 0) for n, c in containers.items()},
+        sum_mem_peak_bytes=sum(c.get("mem_peak_bytes", 0) for c in containers.values()),
+        sum_mem_limit_bytes=sum(c.get("mem_limit_bytes") or 0 for c in containers.values()),
+        problems=[],
+    )
+    write_outputs(result, args.out, args.summary, table(result))
+    return 0
 
 
 if __name__ == "__main__":

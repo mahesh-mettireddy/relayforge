@@ -5,7 +5,17 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts" / "ci"))
-from measure_footprint import aggregate, evaluate, parse_percent, parse_size, parse_stats, parse_stats_line  # noqa: E402
+from measure_footprint import (  # noqa: E402
+    LABEL,
+    aggregate,
+    check_ready,
+    evaluate,
+    parse_percent,
+    parse_size,
+    parse_stats,
+    parse_stats_line,
+    refusal,
+)
 
 
 def line(name, cpu, mem, pids="5"):
@@ -72,6 +82,57 @@ class AggregateEvaluateTests(unittest.TestCase):
 
     def test_no_limit_does_not_fail(self):
         self.assertEqual(evaluate(self.base(mem_limit_bytes=None)), [])
+
+
+class ReadyGateTests(unittest.TestCase):
+    def stack(self, **over):
+        c = {
+            "api": {"service": "api", "status": "running", "health": "healthy", "restart_count": 0, "exit_code": 0},
+            "worker": {"service": "worker", "status": "running", "health": None, "restart_count": 0, "exit_code": 0},
+            "migrate": {"service": "migrate", "status": "exited", "health": None, "restart_count": 0, "exit_code": 0},
+        }
+        for k, v in over.items():
+            c[k] = dict(c[k], **v)
+        return c
+
+    REQ = ["api", "worker", "migrate"]
+
+    def test_healthy_stack_passes(self):
+        self.assertEqual(check_ready(self.stack(), self.REQ), [])
+
+    def test_restarting_service_refused(self):
+        p = check_ready(self.stack(worker={"restart_count": 3}), self.REQ)
+        self.assertTrue(any("worker" in x and "restarted 3" in x for x in p))
+
+    def test_unhealthy_service_refused(self):
+        p = check_ready(self.stack(api={"health": "starting"}), self.REQ)
+        self.assertTrue(any("api" in x and "not healthy" in x for x in p))
+
+    def test_not_running_refused(self):
+        p = check_ready(self.stack(worker={"status": "restarting"}), self.REQ)
+        self.assertTrue(any("worker" in x and "not running" in x for x in p))
+
+    def test_failed_oneshot_refused(self):
+        p = check_ready(self.stack(migrate={"exit_code": 1}), self.REQ)
+        self.assertTrue(any("migrate" in x for x in p))
+
+    def test_missing_required_service_refused(self):
+        stack = self.stack()
+        del stack["api"]
+        self.assertTrue(any("api" in x and "no container" in x for x in check_ready(stack, self.REQ)))
+
+    def test_refusal_artifact_has_no_numbers(self):
+        stack = self.stack(worker={"restart_count": 1, "mem_peak_bytes": 999, "cpu_mean_percent": 5.0})
+        problems = check_ready(stack, self.REQ)
+        result, md = refusal({"label": LABEL, "candidate_sha": "abc"}, problems, stack)
+        self.assertEqual(result["status"], "refused")
+        dumped = json.dumps(result)
+        self.assertNotIn("mem_peak", dumped)
+        self.assertNotIn("cpu_mean", dumped)
+        self.assertIn("REFUSED", md)
+
+    def test_label_says_synthetic(self):
+        self.assertIn("synthetic", LABEL)
 
 
 if __name__ == "__main__":
