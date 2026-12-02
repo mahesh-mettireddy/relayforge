@@ -26,26 +26,35 @@ from temporalio import activity
 from relayforge.domain.errors import StateConflict
 from relayforge.domain.run import TERMINAL, RunEvent, RunStatus
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
-from relayforge.worker.activities import run_db
+from relayforge.worker.activities import run_actions, run_db
 from relayforge.worker.activities.run_commands import apply_pending
 from relayforge.worker.activities.run_db import Conn, RunRow
 from relayforge.worker.workflows.run import (
     APPLY,
     BEGIN_PLAN,
+    CHECK_APPROVAL,
     COMPLETE_PLAN,
     EXECUTE_STEP,
     FINISH,
     FINISH_RUN,
     LIMITS,
+    NEXT_ACTION,
     NEXT_STEP,
     PROPOSAL_FINISH,
+    RECONCILE_STATE,
+    RECORD_DISPATCH,
     REPLAN,
     RETRY,
+    RETRY_BEGIN,
+    RETRY_FIRE,
+    REVALIDATE,
     SETTLE_CANCEL,
     SETTLE_PAUSE,
     START,
+    ActionPlan,
     ApplyInput,
     ApplyResult,
+    DispatchRecord,
     NextStep,
     PlanBegin,
     PlanDecision,
@@ -53,6 +62,7 @@ from relayforge.worker.workflows.run import (
     RunRef,
     RunSnapshot,
     StepRef,
+    WaitDecision,
 )
 from relayforge.worker.workflows.run import (
     TERMINAL as TERMINAL_ACTION,
@@ -114,9 +124,15 @@ def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]], key: st
 
 
 class RunActivities:
-    def __init__(self, dsn: str, read_executor: ReadStepExecutor | None = None) -> None:
+    def __init__(
+        self, dsn: str, read_executor: ReadStepExecutor | None = None, *, write_path: bool = False
+    ) -> None:
+        """`write_path` says that this worker also registers the dispatch activities (ADR-22, TASK-41). It is
+        False in every production composition until that gate is satisfied, and then a run that reaches a
+        write action fails closed with WRITE_NOT_REGISTERED. Tests set it on their own worker."""
         self._dsn = dsn
         self._reader = read_executor
+        self._write_path = write_path
 
     async def _tx(self, tenant_id: str, work: Callable[[Conn, uuid.UUID], T]) -> T:
         tid = uuid.UUID(tenant_id)
@@ -454,6 +470,9 @@ class RunActivities:
             row = run_db.load_run(conn, tid, rid, lock=True)
             if row.status is not RunStatus.PLANNING or row.current_plan_revision is None:
                 return row.snapshot()
+            if run_actions.manual_attestation_exists(conn, tid, rid):  # D-A23: never COMPLETED
+                reason = "MANUAL_ATTESTATION_NOT_COMPLETABLE"
+                return run_db.fail(conn, row, reason, "finish_attested").snapshot()
             open_steps = conn.execute(
                 "SELECT count(*) FROM steps WHERE tenant_id = %s AND run_id = %s AND plan_revision_no = %s "
                 "AND state IN ('PENDING','ACTIVE')",
@@ -468,6 +487,47 @@ class RunActivities:
 
         return await self._tx(ref.tenant_id, work)
 
+    # ---------------------------------------------------------------- L2 (approval, dispatch, reconcile)
+    @activity.defn(name=CHECK_APPROVAL)
+    async def check_approval(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.check_approval(conn, tid, rid))
+
+    @activity.defn(name=REVALIDATE)
+    async def revalidate(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.revalidate(conn, tid, rid))
+
+    @activity.defn(name=NEXT_ACTION)
+    async def next_action(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.next_action(conn, tid, rid, self._write_path)
+        )
+
+    @activity.defn(name=RECORD_DISPATCH)
+    async def record_dispatch(self, rec: DispatchRecord) -> WaitDecision:
+        return await self._tx(rec.tenant_id, lambda conn, tid: run_actions.record_dispatch(conn, rec))
+
+    @activity.defn(name=RETRY_BEGIN)
+    async def retry_begin(self, ref: RunRef) -> WaitDecision:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.retry_begin(conn, tid, rid))
+
+    @activity.defn(name=RETRY_FIRE)
+    async def retry_fire(self, ref: RunRef) -> RunSnapshot:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.retry_fire(conn, tid, rid).snapshot()
+        )
+
+    @activity.defn(name=RECONCILE_STATE)
+    async def reconcile_state(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.reconcile_state(conn, tid, rid, self._write_path)
+        )
+
 
 def run_activity_functions(a: RunActivities) -> list[Callable[..., object]]:
     return [
@@ -481,4 +541,11 @@ def run_activity_functions(a: RunActivities) -> list[Callable[..., object]]:
         a.begin_plan,
         a.complete_plan,
         a.finish,
+        a.check_approval,
+        a.revalidate,
+        a.next_action,
+        a.record_dispatch,
+        a.retry_begin,
+        a.retry_fire,
+        a.reconcile_state,
     ]

@@ -1,4 +1,5 @@
-"""Run workflow core (LLD REC-W-01..W-11, OBX-I-05, OBX-I-06). L1: read-only steps, no write dispatch.
+"""Run workflow (LLD REC-W-01..W-11, OBX-I-05, OBX-I-06). L1: read-only steps. L2 (TASK-53): approval wait,
+write dispatch states and reconciliation paths.
 
 Deterministic: no database, clock, randomness or network access here. Every decision is a function of activity
 results, and everything else is an activity called by name, so this module imports nothing from
@@ -13,6 +14,21 @@ Control flow, per iteration of the loop (REC-W-03):
 3. By status: PAUSING and CANCEL_REQUESTED settle once no effect is in flight, PAUSED and the other waiting
    statuses sleep until a wake-up or the poll timer, PLANNING runs the next pending read step or plans.
 
+L2 (behind `workflow.patched(L2_PATCH)`, so histories recorded before it still replay):
+
+- AWAITING_APPROVAL waits for the `approval_decision` signal (or the poll timer) at the AWAITING_APPROVAL
+  boundary and then reads the approval row (`run.check_approval`). The signal only wakes the loop.
+- EXECUTING and VERIFYING call `dispatch.action` for the next unresolved action. The activity loads the
+  state by logical action ID first, so a retry after a crash never sends a second time. The workflow
+  retries only what the activity raises as retryable (a live claim, a lock timeout, an audit outage).
+  An uncertain outcome is a returned status: it moves the run to NEEDS_RECONCILIATION, never to a second send.
+- NEEDS_RECONCILIATION calls `dispatch.reconcile` (reads only) until the action is resolved, then
+  `run.reconcile_state` applies the resolution to the run. It never calls `dispatch.action`.
+- RETRY_WAIT sleeps a backoff counted against the RETRIES budget, then returns to EXECUTING.
+`dispatch.*` activities exist only on a worker that registers the write capability (ADR-22, TASK-41). A worker
+without them runs with `write_path` off: `run.next_action` then fails the run closed, and nothing here
+schedules a dispatch activity.
+
 Planning never invents a plan. The planner activity returns a typed outcome. Today every outcome is a typed
 failure (the proposal path is TASK-26), and MODEL_UNAVAILABLE ends the run FAILED with that reason. The only
 success outcome the loop understands is PROPOSAL_FINISH. Any other outcome fails the run closed.
@@ -24,7 +40,15 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError
+
+with workflow.unsafe.imports_passed_through():
+    from relayforge.worker.activities.dispatch import (
+        DISPATCH_ACTIVITY,
+        RECONCILE_ACTIVITY,
+        DispatchInput,
+        DispatchOutput,
+    )
 
 RUN_WORKFLOW_TYPE = "RunWorkflow"
 
@@ -40,6 +64,17 @@ BEGIN_PLAN = "run.begin_plan"
 COMPLETE_PLAN = "run.complete_plan"
 FINISH = "run.finish"
 PLANNER = "planner.plan_next"
+CHECK_APPROVAL = "run.check_approval"
+NEXT_ACTION = "run.next_action"
+RECORD_DISPATCH = "run.record_action_result"
+RETRY_BEGIN = "run.retry_begin"
+RETRY_FIRE = "run.retry_fire"
+RECONCILE_STATE = "run.reconcile_state"
+REVALIDATE = "run.revalidate"
+L2_PATCH = "run-l2-write-path"
+L2_STATUSES = frozenset(
+    {"VALIDATING", "AWAITING_APPROVAL", "EXECUTING", "VERIFYING", "NEEDS_RECONCILIATION", "RETRY_WAIT"}
+)
 
 # Safe boundaries (OBX-I-06).
 BEFORE_STEP = "BEFORE_STEP"
@@ -57,6 +92,9 @@ RETRY, REPLAN, FINISH_RUN, TERMINAL = "RETRY", "REPLAN", "FINISH", "TERMINAL"
 
 POLL_SECONDS = 60.0  # a waiting run re-reads the database at least this often (missed signals, deadlines)
 SETTLE_POLL_SECONDS = 2.0  # waiting for an in-flight effect before PAUSED or CANCELLED
+RECONCILE_POLL_SECONDS = 30.0  # an unresolved effect is looked up again at least this often
+DISPATCH_PAUSE_SECONDS = 5.0  # a dispatch that is not final yet is asked again after this
+RECOVERY_POLL_SECONDS = 30.0  # reconcile-only mode: wait for the operator, claim nothing
 MAX_LOOPS_PER_EXECUTION = 200  # then Continue-As-New at the loop top (REC-W-05)
 
 _DB_RETRY = RetryPolicy(
@@ -65,6 +103,22 @@ _DB_RETRY = RetryPolicy(
 _DB_TIMEOUT = timedelta(seconds=60)
 _STEP_TIMEOUT = timedelta(minutes=10)
 _PLANNER_TIMEOUT = timedelta(seconds=120)
+_DISPATCH_TIMEOUT = timedelta(seconds=120)
+# Only what the activity raises as retryable is retried (a live claim, RETRY_LATER, an audit outage), and a
+# timed out or crashed attempt, which the executor resolves from the stored state and never by sending again
+# (REC-07).
+_DISPATCH_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=15),
+    maximum_attempts=6,
+)
+_RECONCILE_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=15),
+    maximum_attempts=3,
+)
 _PLANNER_RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2))
 
 
@@ -146,6 +200,43 @@ class PlanDecision:
     action: str
     snapshot: RunSnapshot
     retry_after_ms: int = 0
+
+
+@dataclass
+class ActionBrief:
+    """What a dispatch activity needs, read from the action and approval rows by `run.next_action`."""
+
+    action_id: str
+    action_hash: str  # hex
+    dependency_vector_hash: str  # hex
+    approval_id: str | None
+    status: str
+
+
+@dataclass
+class ActionPlan:
+    snapshot: RunSnapshot
+    action: ActionBrief | None = None
+    can_dispatch: bool = False  # the worker registers the write capability (ADR-22)
+
+
+@dataclass
+class DispatchRecord:
+    """The outcome of one dispatch activity, or the error that ended it. `run.record_action_result` decides
+    from the stored action row and uses this only as a hint."""
+
+    tenant_id: str
+    run_id: str
+    action_id: str
+    status: str
+    reason_code: str | None = None
+    error_type: str | None = None
+
+
+@dataclass
+class WaitDecision:
+    snapshot: RunSnapshot
+    wait_ms: int = 0
 
 
 def expected_workflow_id(tenant_id: str, run_id: str) -> str:
@@ -245,6 +336,8 @@ class RunWorkflow:
                 await self._wait(SETTLE_POLL_SECONDS, snap)
                 self._boundary = AFTER_RESULT
             return snap.status if snap.terminal else None
+        if status in L2_STATUSES and workflow.patched(L2_PATCH):
+            return await self._l2(ref, snap)
         if status in ("PAUSED", "NEEDS_RECONCILIATION", "AWAITING_APPROVAL", "RETRY_WAIT"):
             await self._wait(POLL_SECONDS, snap)
             self._boundary = {
@@ -255,7 +348,7 @@ class RunWorkflow:
             return None
         if status == "PLANNING":
             return await self._plan_or_step(ref)
-        # VALIDATING, EXECUTING and VERIFYING belong to the write path (TASK-53). L1 never enters them.
+        # VALIDATING belongs to the proposal path (TASK-26), EXECUTING and VERIFYING to L2 above.
         raise ApplicationError(f"UNSUPPORTED_STATUS:{status}", non_retryable=True)
 
     async def _plan_or_step(self, ref: RunRef) -> str | None:
@@ -301,4 +394,112 @@ class RunWorkflow:
         elif decision.action == FINISH_RUN:
             done: RunSnapshot = await self._call(FINISH, ref, RunSnapshot)
             return done.status if done.terminal else None
+        return None
+
+    # ---------------------------------------------------------------- L2 (TASK-53)
+    async def _l2(self, ref: RunRef, snap: RunSnapshot) -> str | None:
+        status = snap.status
+        if status == "VALIDATING":  # a resume or a retry of an existing action (the proposal path is TASK-26)
+            checked: ActionPlan = await self._call(REVALIDATE, ref, ActionPlan)
+            return checked.snapshot.status if checked.snapshot.terminal else None
+        if status == "AWAITING_APPROVAL":
+            plan: ActionPlan = await self._call(CHECK_APPROVAL, ref, ActionPlan)
+            if plan.snapshot.terminal:
+                return plan.snapshot.status
+            if plan.snapshot.status == "AWAITING_APPROVAL":
+                await self._wait(POLL_SECONDS, plan.snapshot)  # approval_decision wakes this
+                self._boundary = AWAITING_APPROVAL
+            return None
+        if status in ("EXECUTING", "VERIFYING"):
+            return await self._execute(ref)
+        if status == "RETRY_WAIT":
+            return await self._retry(ref)
+        return await self._reconcile(ref)
+
+    async def _execute(self, ref: RunRef) -> str | None:
+        plan: ActionPlan = await self._call(NEXT_ACTION, ref, ActionPlan)
+        if plan.snapshot.terminal:
+            return plan.snapshot.status
+        action = plan.action
+        if plan.snapshot.status not in ("EXECUTING", "VERIFYING"):
+            return None  # the run moved on: read it again
+        if action is None or not plan.can_dispatch:
+            await self._wait(DISPATCH_PAUSE_SECONDS, plan.snapshot)  # nothing to send now: never spin
+            return None
+        inp = DispatchInput(
+            ref.tenant_id,
+            ref.run_id,
+            action.action_id,
+            action.action_hash,
+            action.dependency_vector_hash,
+            action.approval_id,
+            plan.snapshot.control_revision,
+        )
+        try:
+            out: DispatchOutput = await workflow.execute_activity(
+                DISPATCH_ACTIVITY,
+                inp,
+                result_type=DispatchOutput,
+                start_to_close_timeout=_DISPATCH_TIMEOUT,
+                retry_policy=_DISPATCH_RETRY,
+            )
+            record = DispatchRecord(ref.tenant_id, ref.run_id, action.action_id, out.status, out.reason_code)
+        except ActivityError as exc:
+            # A typed refusal or exhausted retries. The record activity decides from the stored action state,
+            # never from a guess that nothing was sent.
+            cause = exc.cause
+            kind = cause.type if isinstance(cause, ApplicationError) and cause.type else "ACTIVITY_FAILED"
+            record = DispatchRecord(ref.tenant_id, ref.run_id, action.action_id, "ERROR", None, kind)
+        decision: WaitDecision = await self._call(RECORD_DISPATCH, record, WaitDecision)
+        self._boundary = AFTER_RESULT
+        if decision.snapshot.terminal:
+            return decision.snapshot.status
+        if decision.wait_ms > 0:
+            await self._wait(decision.wait_ms / 1000.0, decision.snapshot)
+        return None
+
+    async def _retry(self, ref: RunRef) -> str | None:
+        begun: WaitDecision = await self._call(RETRY_BEGIN, ref, WaitDecision)
+        if begun.snapshot.terminal:
+            return begun.snapshot.status
+        if begun.snapshot.status != "RETRY_WAIT":
+            return None
+        await self._wait(begun.wait_ms / 1000.0, begun.snapshot)
+        self._boundary = RETRY_WAIT
+        if self._wake:  # a command or signal arrived: apply it first, the timer restarts afterwards
+            return None
+        fired: RunSnapshot = await self._call(RETRY_FIRE, ref, RunSnapshot)
+        return fired.status if fired.terminal else None
+
+    async def _reconcile(self, ref: RunRef) -> str | None:
+        plan: ActionPlan = await self._call(RECONCILE_STATE, ref, ActionPlan)
+        if plan.snapshot.terminal:
+            return plan.snapshot.status
+        if plan.snapshot.status != "NEEDS_RECONCILIATION":
+            return None
+        action = plan.action
+        if action is not None and plan.can_dispatch:
+            inp = DispatchInput(
+                ref.tenant_id,
+                ref.run_id,
+                action.action_id,
+                action.action_hash,
+                action.dependency_vector_hash,
+                action.approval_id,
+                plan.snapshot.control_revision,
+            )
+            try:  # reads only: a lookup and a verification, never a write
+                out: DispatchOutput = await workflow.execute_activity(
+                    RECONCILE_ACTIVITY,
+                    inp,
+                    result_type=DispatchOutput,
+                    start_to_close_timeout=_DISPATCH_TIMEOUT,
+                    retry_policy=_RECONCILE_RETRY,
+                )
+                if out.status in ("VERIFIED_SUCCESS", "VERIFIED_NO_EFFECT", "ALREADY_RESOLVED"):
+                    return None  # resolved: run.reconcile_state applies it on the next pass
+            except ActivityError:
+                pass  # nothing to reconcile yet, or the lookup failed: wait and look again
+        await self._wait(RECONCILE_POLL_SECONDS, plan.snapshot)
+        self._boundary = AFTER_RESULT
         return None
