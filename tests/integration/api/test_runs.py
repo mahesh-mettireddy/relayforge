@@ -9,7 +9,7 @@ import uuid
 
 from api_helpers import add_revision, admin, create_run, idem, make_world, run_body, schema_check
 
-from relayforge.infrastructure.db.run_store import run_workflow_id
+from relayforge.infrastructure.outbox.relay import run_workflow_id
 
 
 def err(response, status, code):  # type: ignore[no-untyped-def]

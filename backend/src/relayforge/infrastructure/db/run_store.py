@@ -27,6 +27,7 @@ from relayforge.domain.command import CAS_OPTIONAL, CommandType
 from relayforge.infrastructure.db import idempotency
 from relayforge.infrastructure.db.pool import ConnectionProvider
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
+from relayforge.infrastructure.outbox.relay import run_workflow_id
 
 NOTIFY_CHANNEL = "rf_run_events"
 RUN_OPERATION = "POST /v1/runs"
@@ -51,11 +52,6 @@ PERMISSION_FOR_COMMAND: Mapping[CommandType, str] = {
     CommandType.REVOKE_CAPABILITY: "run:revoke_capability",
     CommandType.ADJUST_BUDGET: "run:adjust_budget",
 }
-
-
-def run_workflow_id(tenant_id: UUID, run_id: UUID) -> str:
-    """OBX-03: derived from tenant and run only, canonical lowercase hyphenated UUIDs."""
-    return f"rf-run-{tenant_id}-{run_id}"
 
 
 class RunError(Exception):
