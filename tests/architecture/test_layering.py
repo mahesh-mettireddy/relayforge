@@ -91,3 +91,25 @@ def test_no_fake_or_sample_adapters_in_src() -> None:
         stem = f.stem.lower()
         banned = ("fake", "mock", "sample", "demo", "stub")
         assert not any(w in stem for w in banned), f"suspicious module {f}"
+
+
+def test_importing_api_entrypoint_loads_no_temporal_or_model_modules() -> None:
+    import importlib
+    import sys
+
+    banned = ("temporalio", "presidio_analyzer", "presidio_anonymizer", "spacy", "mcp")
+
+    def is_banned(name: str) -> bool:
+        return name.split(".")[0] in banned
+
+    saved = dict(sys.modules)
+    try:
+        for name in list(sys.modules):
+            if name == "relayforge" or name.startswith("relayforge.") or is_banned(name):
+                del sys.modules[name]
+        importlib.import_module("relayforge.entrypoints.api")
+        loaded = sorted(n for n in sys.modules if is_banned(n))
+        assert not loaded, f"API entrypoint transitively loaded: {loaded[:5]}"
+    finally:
+        sys.modules.clear()
+        sys.modules.update(saved)
