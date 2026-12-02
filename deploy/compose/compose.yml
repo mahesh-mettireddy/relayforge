@@ -238,7 +238,15 @@ services:
     image: relayforge-api
     build: *backend_build
     profiles: [app]
-    command: ["python", "-m", "relayforge.entrypoints.api"]
+    # ApiSettings.from_env needs RELAYFORGE_API_DSN (role rf_api). The wrapper builds it from the pg_api secret
+    # file so the password is never in the Compose model. Secrets are alphanumeric (make_ci_secrets.sh).
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api password=$$(cat /run/secrets/pg_api)"
+        exec python -m relayforge.entrypoints.api
+    command: []
     environment:
       <<: *pg_env
       RF_OIDC_ISSUER: "${DEX_ISSUER:-http://localhost:8080/dex}"
