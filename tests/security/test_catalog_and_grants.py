@@ -3,10 +3,12 @@
 DATA-GEN-13 (table tier catalog), DATA-RLS-01, DATA-RLS-04, DATA-RLS-08, DATA-ROL-01, DATA-ROL-02, DATA-ROL-04.
 Expectations come from tests/security/expectations.py (written from DATA_MODEL.md), not from the migrations.
 """
+import psycopg
 import pytest
 from dbutil import q
 from expectations import (
     RECOVERY_RLS_TABLES,
+    RLS_DENY_ALL_TABLES,
     SCOPE_ID_TABLES,
     SERVICE_ROLES,
     TABLE_TIERS,
@@ -72,12 +74,46 @@ def test_every_table_with_tenant_id_has_enabled_forced_rls_and_a_policy(env):
         "WHERE n.nspname = 'public' AND c.relkind = 'r'",
     )
     by_name = {r[0]: r for r in rows}
-    bad = [t for t, r in by_name.items() if t not in TABLES_WITHOUT_RLS and not (r[1] and r[2] and r[3] >= 1)]
+    bad = [t for t, r in by_name.items()
+           if t not in TABLES_WITHOUT_RLS | RLS_DENY_ALL_TABLES and not (r[1] and r[2] and r[3] >= 1)]
     assert bad == []
-    assert sorted(t for t in by_name if t not in TABLES_WITHOUT_RLS) == sorted([*TENANT_TABLES, *RECOVERY_RLS_TABLES])
-    # the only tables without RLS hold no tenant data (DATA-RLS-01)
+    assert sorted(t for t in by_name if t not in TABLES_WITHOUT_RLS) == sorted(
+        [*TENANT_TABLES, *RECOVERY_RLS_TABLES, *RLS_DENY_ALL_TABLES])
+    # the only tables without RLS have no tenant_id column and hold no tenant data (DATA-RLS-01)
     for t in TABLES_WITHOUT_RLS & set(by_name):
         assert not by_name[t][1] and by_name[t][3] == 0
+    # deny-all tables: enabled and forced with zero policies, so a role without BYPASSRLS sees and writes nothing
+    for t in RLS_DENY_ALL_TABLES:
+        assert by_name[t][1:] == (True, True, 0), t
+
+
+def test_forced_rls_on_every_table_with_a_tenant_id_column_as_the_production_sre_check_asks(env):
+    """Same criterion as tests/operations/live/test_t06_production_roles.py::test_forced_rls_on_every_tenant_table."""
+    rows = _admin(env, "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c "
+                       "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' "
+                       "AND (c.relname = 'tenants' OR EXISTS (SELECT 1 FROM information_schema.columns k "
+                       "WHERE k.table_schema = 'public' AND k.table_name = c.relname AND k.column_name = 'tenant_id'))")
+    assert len(rows) > 20
+    assert [r[0] for r in rows if not (r[1] and r[2])] == []
+    assert "recovery_mode_events" in {r[0] for r in rows}
+
+
+def test_recovery_mode_events_is_invisible_to_every_non_bypass_role_even_with_a_grant(env):
+    """Default deny: forced RLS with no policy blocks a role that is (wrongly) granted SELECT, so a grant slip is not a leak."""
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        rid = c.execute("SELECT id FROM recovery_mode WHERE tenant_id IS NULL").fetchone()[0]
+        c.execute("GRANT SELECT ON recovery_mode_events TO rf_api")
+        try:
+            c.commit()
+            assert c.execute("SELECT count(*) FROM recovery_mode_events WHERE recovery_mode_id = %s", (rid,)).fetchone()[0] >= 1
+            c.commit()
+            assert q(env.dsn["rf_api"], "SELECT count(*) FROM recovery_mode_events", tenant=env.A.tenant) == [(0,)]
+            assert q(env.dsn["rf_api"], "SELECT count(*) FROM recovery_mode_events") == [(0,)]
+        finally:
+            c.execute("REVOKE SELECT ON recovery_mode_events FROM rf_api")
+            c.commit()
+    with psycopg.connect(env.dsn["rf_backup"]) as c:  # BYPASSRLS keeps the dump complete
+        assert c.execute("SELECT count(*) FROM recovery_mode_events").fetchone()[0] >= 1
 
 
 def test_tenant_id_column_exists_exactly_on_the_rls_tables(env):
@@ -261,3 +297,28 @@ def test_no_service_role_has_sequence_privileges(env):
         for role in SERVICE_ROLES:
             for priv in ("USAGE", "SELECT", "UPDATE"):
                 assert _admin(env, "SELECT has_sequence_privilege(%s, %s, %s)", (role, row[0], priv))[0][0] is False
+
+
+# ---- interface requests answered from the approved docs (docs/interface-requests/db-rfb-hardening-decisions.md) ----
+def test_eval_and_activation_state_vocabularies_are_exactly_the_documented_ones(env):
+    """DATA-T45, DATA-T46, DATA-T47. UNKNOWN, BLOCKED and INVALIDATED are not defined by the docs and are not invented."""
+    for table, column, values in (
+        ("eval_results", "outcome", {"PASS", "FAIL", "INCONCLUSIVE", "ERROR"}),
+        ("eval_runs", "state", {"QUEUED", "RUNNING", "COMPLETED", "FAILED", "INCONCLUSIVE"}),
+        ("activations", "status", {"ACTIVE", "STALE", "REVOKED", "EXPIRED"}),
+    ):
+        defs = [r[0] for r in _admin(env, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = %s::regclass "
+                                          "AND contype = 'c'", (table,)) if f"({column} = ANY" in r[0]]
+        assert len(defs) == 1, (table, defs)
+        assert {v for v in values if f"'{v}'" in defs[0]} == values, table
+        assert defs[0].count("::text") == len(values), (table, defs[0])
+
+
+def test_no_service_role_can_delete_and_worker_cannot_touch_activation_revision_columns(env):
+    """DATA-ROL-02: no DELETE for a service role (so none on contract_revision_capabilities). Matrix: rf_worker updates
+    activations.status and stale_reason only."""
+    for role in SERVICE_ROLES:
+        assert _admin(env, "SELECT has_table_privilege(%s, 'contract_revision_capabilities', 'DELETE')", (role,)) == [(False,)]
+    for column, allowed in (("status", True), ("stale_reason", True), ("revision", False), ("updated_at", False),
+                            ("manifest", False), ("revoked_at", False)):
+        assert _admin(env, "SELECT has_column_privilege('rf_worker', 'activations', %s, 'UPDATE')", (column,)) == [(allowed,)], column

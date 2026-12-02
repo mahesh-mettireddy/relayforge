@@ -30,12 +30,16 @@ TABLE_TIERS: dict[str, str] = {
 }
 # DATA-RLS-01. recovery_mode (RF-B09) has row level security with its own policy (recovery_scope: the platform row and the
 # current tenant's row) and column-restricted SELECT, so it is not in TENANT_TABLES (no tenant_isolation policy).
-# recovery_mode_events keeps a tenant_id scope column without RLS, because no service role has any privilege on it.
-TABLES_WITHOUT_RLS = {"security_audit_events", "alembic_version", "recovery_mode_events"}  # DATA-RLS-01
-SCOPE_ID_TABLES = {"recovery_mode_events"}  # tenant_id column without RLS
+# recovery_mode_events keeps a tenant_id scope column, so it has ENABLE and FORCE row level security with no policy at all:
+# default deny for every role without BYPASSRLS, on top of having no grant for any service role.
+# security_audit_events has no tenant_id column (DATA-RLS-01 covers tables that have one) and alembic_version is not data.
+TABLES_WITHOUT_RLS = {"security_audit_events", "alembic_version"}  # DATA-RLS-01, neither has a tenant_id column
+SCOPE_ID_TABLES = {"recovery_mode_events"}  # tenant_id column, forced RLS, no policy
 RECOVERY_RLS_TABLES = {"recovery_mode"}
+RLS_DENY_ALL_TABLES = {"recovery_mode_events"}  # forced RLS and zero policies
 RECOVERY_READ_COLUMNS = ["tenant_id", "state", "revision"]
-TENANT_TABLES = sorted(t for t in TABLE_TIERS if t not in TABLES_WITHOUT_RLS | RECOVERY_RLS_TABLES)  # 60, includes tenants
+TENANT_TABLES = sorted(t for t in TABLE_TIERS
+                       if t not in TABLES_WITHOUT_RLS | RECOVERY_RLS_TABLES | RLS_DENY_ALL_TABLES)  # 60, includes tenants
 
 SERVICE_ROLES = ("rf_api", "rf_worker", "rf_relay", "rf_grader")
 
