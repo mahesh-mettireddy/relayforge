@@ -1,6 +1,7 @@
 """TASK-49: SBOM, vulnerability wrapper, licence and clean-clone tools."""
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -65,8 +66,15 @@ def test_licences_and_notices():
     assert licences.python_inventory({"definitely-not-installed-xyz"})[0]["licence"] == "UNKNOWN"
 
 
+GIT = shutil.which("git") or pytest.fail("git executable not found on PATH")
+
+
 def _git(args, cwd):
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)  # noqa: S603  # absolute git path, fixed test args
+
+
+def _head(cwd):
+    return subprocess.run([GIT, "rev-parse", "HEAD"], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603  # absolute git path, fixed args
 
 
 def test_clean_clone_builds_only_tracked_files(tmp_path):
@@ -79,7 +87,7 @@ def test_clean_clone_builds_only_tracked_files(tmp_path):
     _git(["add", "tracked.txt"], src)
     _git(["commit", "-qm", "c"], src)
     (src / "untracked.txt").write_text("only in working tree")
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, capture_output=True, text=True, check=True).stdout.strip()
+    sha = _head(src)
     py = sys.executable
     ok = clean_clone.verify(str(src), sha, [[py, "-c", "import os; assert os.path.exists('tracked.txt')"]])
     assert ok == []
@@ -97,6 +105,6 @@ def test_clean_clone_accepts_relative_repo_path(tmp_path, monkeypatch):
     (src / "f").write_text("x")
     _git(["add", "f"], src)
     _git(["commit", "-qm", "c"], src)
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, capture_output=True, text=True, check=True).stdout.strip()
+    sha = _head(src)
     monkeypatch.chdir(src)
     assert clean_clone.verify(".", sha, []) == []

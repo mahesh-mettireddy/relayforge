@@ -9,22 +9,20 @@ the openssl test is SKIPPED_NO_OPENSSL.
 """
 import os
 import pathlib
-import random
+import secrets
 import shutil
 import subprocess
 import tempfile
 import time
 import uuid
-from datetime import datetime, timezone
-
-import pytest
-from conftest import ROOT
 
 import backup
 import ops_common
+import pytest
 import reconcile_sql
 import restore
-from ops_common import OpenSSLEncryptor, OpsError, SubprocessRunner, TestOnlyEncryptor
+from conftest import ROOT
+from ops_common import OpsError, SubprocessRunner, TestOnlyEncryptor
 
 pytestmark = pytest.mark.pg_integration
 SQL = ROOT / "backend" / "migrations" / "sql"
@@ -49,16 +47,16 @@ def cluster():
     root.chmod(0o755)
     data, sock = root / "data", root / "s"
     sock.mkdir()
-    port = str(random.randint(20000, 40000))
+    port = str(secrets.randbelow(20001) + 20000)
     prefix = []
     if os.geteuid() == 0:  # initdb refuses root: drop to an unprivileged uid
         os.chown(root, 1000, 1001)
         os.chown(sock, 1000, 1001)
         prefix = ["setpriv", "--reuid=1000", "--regid=1001", "--clear-groups"]
     env = {**os.environ, "PATH": bindir + os.pathsep + os.environ["PATH"]}
-    subprocess.run([*prefix, "initdb", "-D", str(data), "-U", "postgres", "--auth=trust", "-E", "UTF8"],
+    subprocess.run([*prefix, "initdb", "-D", str(data), "-U", "postgres", "--auth=trust", "-E", "UTF8"],  # noqa: S603  # fixed test argv, binaries from the test-selected PostgreSQL bin dir
                    check=True, capture_output=True, env=env)
-    proc = subprocess.Popen([*prefix, "postgres", "-D", str(data), "-p", port, "-k", str(sock), "-c", "listen_addresses="],
+    proc = subprocess.Popen([*prefix, "postgres", "-D", str(data), "-p", port, "-k", str(sock), "-c", "listen_addresses="],  # noqa: S603  # fixed test argv, binaries from the test-selected PostgreSQL bin dir
                             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ctx = {"bin": bindir, "host": str(sock), "port": port, "env": env}
     try:
@@ -78,7 +76,7 @@ def cluster():
 def _sql(ctx, db, sql=None, user="postgres", file=None, check=True):
     argv = ["psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-h", ctx["host"], "-p", ctx["port"], "-U", user, "-d", db]
     argv += ["-f", str(file)] if file else ["-c", sql]
-    r = subprocess.run(argv, capture_output=True, text=True, env=ctx["env"])
+    r = subprocess.run(argv, capture_output=True, text=True, env=ctx["env"])  # noqa: S603  # fixed test argv, binaries from the test-selected PostgreSQL bin dir
     if check and r.returncode:
         raise AssertionError(r.stderr)
     return r

@@ -1,8 +1,9 @@
 """TASK-49: lockfile, fixture, gitleaks, config and gate-review checks."""
-import pytest
 import json
 import pathlib
 import sys
+
+import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts" / "ops"))
 from supply_chain import checks, lockfiles  # noqa: E402
@@ -95,4 +96,4 @@ def test_repo_gitleaks_config_path_only_warning_is_reported():
 
 @pytest.mark.parametrize("secret", ["ghp_" + "a" * 30, "sk-" + "b" * 24, "AKIA" + "C" * 16, "xoxb-" + "1" * 12])
 def test_fixture_with_provider_token_shape_is_flagged(secret):
-    assert checks.validate_fixture_is_synthetic('{"k": "%s"}' % secret)
+    assert checks.validate_fixture_is_synthetic(f'{{"k": "{secret}"}}')

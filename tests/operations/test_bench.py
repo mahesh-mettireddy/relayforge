@@ -6,9 +6,15 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-
 from bench import cli
-from bench.common import BenchRefused, check_limits, check_target, is_local_host, label_for, summarize_latencies
+from bench.common import (
+    BenchRefused,
+    check_limits,
+    check_target,
+    is_local_host,
+    label_for,
+    summarize_latencies,
+)
 from ops_common import Result as RunResult
 
 ADMIT_LIMIT = 5

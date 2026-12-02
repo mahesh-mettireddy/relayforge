@@ -4,9 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import check_runbooks as cr
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,9 +42,9 @@ def test_real_runbooks_pass():
 
 
 def test_cli_exit_codes(tmp_path):
-    ok = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "check_runbooks.py")], capture_output=True, text=True, cwd=ROOT)
+    ok = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "check_runbooks.py")], capture_output=True, text=True, cwd=ROOT)  # noqa: S603  # fixed argv: this interpreter running a repo script
     assert ok.returncode == 0 and "0 finding(s)" in ok.stdout
-    bad = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "check_runbooks.py"), "--repo", str(tmp_path)], capture_output=True, text=True)
+    bad = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "check_runbooks.py"), "--repo", str(tmp_path)], capture_output=True, text=True)  # noqa: S603  # fixed argv: this interpreter running a repo script
     assert bad.returncode == 1 and "README.md: missing" in bad.stdout
 
 
@@ -122,5 +121,5 @@ def test_compose_refs_parsing():
 
 
 def test_bench_entry_point_refuses_non_local_target():
-    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "bench" / "run.py"), "reads", "--target-kind", "stub", "--target", "http://example.com"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "ops" / "bench" / "run.py"), "reads", "--target-kind", "stub", "--target", "http://example.com"], capture_output=True, text=True)  # noqa: S603  # fixed argv: this interpreter running a repo script
     assert p.returncode == 2 and "not local" in p.stderr

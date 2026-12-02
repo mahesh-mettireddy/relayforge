@@ -1,15 +1,14 @@
 import json
-from datetime import datetime, timezone
-
-import pytest
-from conftest import FakeRunner, backup_rules
+from datetime import UTC, datetime
 
 import backup
+import pytest
 import reopen_gate
+from conftest import FakeRunner, backup_rules
 from ops_common import OpsError, sha256_file
 
-T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-LATER = datetime(2030, 1, 3, tzinfo=timezone.utc)
+T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
+LATER = datetime(2030, 1, 3, tzinfo=UTC)
 
 
 @pytest.fixture

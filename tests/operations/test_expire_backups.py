@@ -1,16 +1,15 @@
 import json
 import os
-from datetime import datetime, timezone
-
-import pytest
-from conftest import FakeRunner, backup_rules
+from datetime import UTC, datetime
 
 import backup
 import expire_backups
+import pytest
+from conftest import FakeRunner, backup_rules
 from ops_common import OpsError
 
-T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-LATER = datetime(2030, 3, 1, tzinfo=timezone.utc)  # after a 30 day retention
+T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
+LATER = datetime(2030, 3, 1, tzinfo=UTC)  # after a 30 day retention
 
 
 @pytest.fixture
@@ -27,7 +26,7 @@ def test_dry_run_lists_expired_and_deletes_nothing(root):
 
 
 def test_unexpired_set_is_kept(root):
-    res = expire_backups.run(str(root), True, True, now=lambda: datetime(2030, 1, 10, tzinfo=timezone.utc))
+    res = expire_backups.run(str(root), True, True, now=lambda: datetime(2030, 1, 10, tzinfo=UTC))
     assert res["valid"] == ["rfbackup_20300102T030405Z"] and res["deleted"] == []
 
 

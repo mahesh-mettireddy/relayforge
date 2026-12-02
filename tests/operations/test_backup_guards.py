@@ -1,15 +1,14 @@
 import json
 import pathlib
-from datetime import datetime, timezone
-
-import pytest
-from conftest import KEY_TEXT, PGPASS_TEXT, ROOT, FakeRunner, backup_rules
+from datetime import UTC, datetime
 
 import backup
 import ops_common
+import pytest
+from conftest import KEY_TEXT, PGPASS_TEXT, ROOT, FakeRunner, backup_rules
 from ops_common import OpsError, sha256_file
 
-FIXED = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+FIXED = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
 def do_backup(kwargs, runner=None, **over):
@@ -60,7 +59,7 @@ def test_refuses_git_work_tree_elsewhere(allow_tmp, backup_kwargs, tmp_path):
 
 def test_refuses_tmp_path_without_test_override(backup_kwargs):
     # no allow_tmp fixture: the real ephemeral check applies and pytest's tmp_path is under /tmp
-    if not str(pathlib.Path(backup_kwargs["out_dir"]).resolve()).startswith("/tmp"):
+    if not str(pathlib.Path(backup_kwargs["out_dir"]).resolve()).startswith("/tmp"):  # noqa: S108  # detecting pytest tmp_path location, nothing is written
         pytest.skip("tmp_path is not under /tmp on this machine")
     with pytest.raises(OpsError, match="ephemeral"):
         do_backup(backup_kwargs)

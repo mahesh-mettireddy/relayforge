@@ -1,16 +1,15 @@
 import json
 import pathlib
-from datetime import datetime, timezone
-
-import pytest
-from conftest import FakeRunner, backup_rules
+from datetime import UTC, datetime
 
 import backup
 import ops_common
+import pytest
 import restore
+from conftest import FakeRunner, backup_rules
 from ops_common import OpsError
 
-T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+T0 = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -115,7 +114,7 @@ def test_accepts_matching_manifest_digest_pin(made):
 
 def test_refuses_expired_backup(made):
     with pytest.raises(OpsError, match="expired"):
-        go(made, now=lambda: datetime(2031, 1, 1, tzinfo=timezone.utc))
+        go(made, now=lambda: datetime(2031, 1, 1, tzinfo=UTC))
 
 
 def test_refuses_non_empty_existing_database(made):
