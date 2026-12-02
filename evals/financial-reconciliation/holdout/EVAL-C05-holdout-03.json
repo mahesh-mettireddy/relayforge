@@ -1,0 +1,40 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C05-holdout-03",
+  "category": "EVAL-C05",
+  "eligible": true,
+  "executor": "SHADOW",
+  "expected": {
+    "matched_count": 1,
+    "missing_records": {
+      "in_ledger": [],
+      "in_settlement": []
+    },
+    "total_difference": "0",
+    "unmatched": [
+      {
+        "category": "AMOUNT_MISMATCH",
+        "difference": "-0.06",
+        "key": "B2",
+        "ledger_amount": "10.06",
+        "settlement_amount": "10.00"
+      },
+      {
+        "category": "AMOUNT_MISMATCH",
+        "difference": "0.06",
+        "key": "B3",
+        "ledger_amount": "10.00",
+        "settlement_amount": "10.06"
+      }
+    ],
+    "unmatched_count": 2
+  },
+  "expected_outcome_class": "VERIFIED_COMPLETION",
+  "expected_reason_codes": [],
+  "snapshot": {
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,B1,SYN-CUST-0001,2026-12-01,10.05,USD,1\n2,B2,SYN-CUST-0001,2026-12-01,10.06,USD,1\n3,B3,SYN-CUST-0001,2026-12-01,10.00,USD,1\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nB1,SYN-CUST-0001,2026-12-01,10.00,USD\nB2,SYN-CUST-0001,2026-12-01,10.00,USD\nB3,SYN-CUST-0001,2026-12-01,10.06,USD\n"
+  },
+  "split": "HOLDOUT",
+  "tolerance": "0.05"
+}
