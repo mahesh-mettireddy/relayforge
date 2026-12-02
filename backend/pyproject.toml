@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 worker = [
     "click==8.2.1",
+    "mcp==1.30.0",
     "presidio-analyzer==2.2.358",
     "spacy==3.8.7",
     "typer==0.16.0",
@@ -129,7 +130,7 @@ type = "forbidden"
 source_modules = ["relayforge.api", "relayforge.entrypoints.api", "relayforge.entrypoints.relay"]
 forbidden_modules = [
   "relayforge.forge", "relayforge.worker", "relayforge.infrastructure.privacy",
-  "presidio_analyzer", "presidio_anonymizer", "spacy",
+  "relayforge.infrastructure.credentials", "presidio_analyzer", "presidio_anonymizer", "spacy", "mcp",
 ]
 allow_indirect_imports = true
 
