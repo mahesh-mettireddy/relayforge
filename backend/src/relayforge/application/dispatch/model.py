@@ -144,3 +144,13 @@ class ReconcileTarget:
     absence_is_authoritative: bool
     verification_capability_id: UUID | None
     attempt_no: int
+
+
+@dataclass(frozen=True)
+class ResolutionResult:
+    """REC-03: what applying an operator reconciliation request did. `applied` is False for a rejection."""
+
+    applied: bool
+    state: str  # APPLIED, REJECTED or NOT_ATTESTATION (VERIFY_NOW is a read, run `reconcile`)
+    reason_code: str | None = None
+    action_status: str | None = None

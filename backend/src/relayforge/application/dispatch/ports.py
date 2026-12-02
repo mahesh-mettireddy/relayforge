@@ -15,6 +15,7 @@ from relayforge.application.dispatch.model import (
     IntentRecord,
     PreSendCheck,
     ReconcileTarget,
+    ResolutionResult,
     ResultRecord,
 )
 from relayforge.application.ports.types import (
@@ -97,4 +98,9 @@ class DispatchStore(Protocol):
         verification_capability_id: UUID | None,
     ) -> None:
         """STM-A-16 with `resolution_basis = VERIFIED`. Releases the reservation with the verified basis."""
+        ...
+
+    async def apply_resolution(self, ref: ActionRef, reconciliation_id: UUID) -> ResolutionResult:
+        """REC-03: an independent attestation, by `reconciliations` row. Stored as MANUAL_ATTESTATION and
+        never as a verified receipt. Rejections (self attestation, no evidence, wrong state) are recorded."""
         ...

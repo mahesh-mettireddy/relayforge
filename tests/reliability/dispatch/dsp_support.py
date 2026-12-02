@@ -103,7 +103,8 @@ def hash_document(t: SimpleNamespace, run: uuid.UUID, cap: uuid.UUID, conn: "psy
 
 def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: bool = True,
                   reconcile_support: str = "LOOKUP_BY_IDEMPOTENCY_KEY", status: str = "AUTHORIZED",
-                  run_status: str = "EXECUTING", resource_key: str | None = None, checked: bool = True) -> Scenario:
+                  run_status: str = "EXECUTING", resource_key: str | None = None, checked: bool = True,
+                  absence_authoritative: bool = True) -> Scenario:
     """A LIVE EXECUTING run with one AUTHORIZED write action, an APPROVED approval bound to its exact hash, an
     ACTIVE activation that covers the capability, a CURRENT policy dependency, and budgets."""
     cap = uuid.uuid4()
@@ -111,9 +112,9 @@ def make_scenario(admin: "psycopg.Connection", t: SimpleNamespace, *, approval: 
         "INSERT INTO capabilities (tenant_id, id, connector_revision_id, capability_key, capability_version, "
         "effect_class, credential_class, risk_class, idempotency_support, reconcile_support, external_fencing, "
         "descriptor, descriptor_hash, verification_capability_id, absence_is_authoritative) "
-        "VALUES (%s, %s, %s, %s, 1, 'WRITE', 'WRITE', 'HIGH', 'KEY', %s, 'NONE', %s, %s, %s, true)",
+        "VALUES (%s, %s, %s, %s, 1, 'WRITE', 'WRITE', 'HIGH', 'KEY', %s, 'NONE', %s, %s, %s, %s)",
         (t.tenant, cap, t.connector_rev, f"tickets.create.{cap.hex[:8]}", reconcile_support,
-         Jsonb({"destination": "ticket-service"}), os.urandom(32), t.read_cap))
+         Jsonb({"destination": "ticket-service"}), os.urandom(32), t.read_cap, absence_authoritative))
     admin.execute("INSERT INTO contract_revision_capabilities (tenant_id, contract_revision_id, capability_id) "
                   "VALUES (%s, %s, %s)", (t.tenant, t.contract_rev, cap))
     admin.execute("INSERT INTO activation_capabilities (tenant_id, activation_id, capability_id) VALUES (%s, %s, %s)",

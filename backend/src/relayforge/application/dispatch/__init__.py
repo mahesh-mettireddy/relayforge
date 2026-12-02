@@ -15,6 +15,7 @@ from relayforge.application.dispatch.model import (
     ClaimStatus,
     DispatchReport,
     DispatchStatus,
+    ResolutionResult,
     derive_idempotency_key,
 )
 from relayforge.application.dispatch.ports import DispatchStore
@@ -32,5 +33,6 @@ __all__ = [
     "RecoveryConditionsNotMet",
     "RecoveryModeActive",
     "RecoveryModeUnavailable",
+    "ResolutionResult",
     "derive_idempotency_key",
 ]

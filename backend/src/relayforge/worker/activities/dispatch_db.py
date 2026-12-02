@@ -35,6 +35,7 @@ from relayforge.application.dispatch.model import (
     IntentRecord,
     PreSendCheck,
     ReconcileTarget,
+    ResolutionResult,
     ResultRecord,
     derive_idempotency_key,
 )
@@ -1212,3 +1213,135 @@ class PgDispatchStore:
             )
 
         await self._tx(ref.tenant_id, work)
+
+    # ------------------------------------------------------------------ REC-03 attestation
+
+    async def apply_resolution(self, ref: ActionRef, reconciliation_id: UUID) -> ResolutionResult:
+        def work(conn: Conn) -> ResolutionResult:
+            run = run_db.load_run(conn, ref.tenant_id, ref.run_id, lock=True)
+            a = self._action(conn, ref, lock=True)
+            rec = conn.execute(
+                "SELECT resolution, state, requested_by, reason, evidence_refs FROM reconciliations "
+                "WHERE tenant_id = %s AND id = %s AND action_id = %s AND run_id = %s FOR UPDATE",
+                (ref.tenant_id, reconciliation_id, ref.action_id, ref.run_id),
+            ).fetchone()
+            if rec is None:
+                raise NotFound("reconciliation request not found")
+            resolution, state, requester, reason, evidence_refs = rec
+            if state in ("APPLIED", "REJECTED"):
+                return ResolutionResult(False, state, None, a.status)  # idempotent repeat
+            if resolution == "VERIFY_NOW":
+                return ResolutionResult(False, "NOT_ATTESTATION", None, a.status)
+            code = self._attestation_refusal(conn, ref, run, a, resolution, requester, evidence_refs)
+            if code is not None:
+                conn.execute(
+                    "UPDATE reconciliations SET state = 'REJECTED', reject_reason_code = %s, resolved_at = now() "
+                    "WHERE tenant_id = %s AND id = %s",
+                    (code, ref.tenant_id, reconciliation_id),
+                )
+                self._audit(conn, ref, "reconciliation.rejected", code, {"resolution": resolution})
+                return ResolutionResult(False, "REJECTED", code, a.status)
+            intent = self._intent(conn, ref, lock=True)
+            if intent is None:
+                raise StateConflict("no recorded intent for this action")
+            target = {
+                "CONFIRM_SUCCESS": ActionStatus.VERIFIED_SUCCESS,
+                "CONFIRM_NO_EFFECT": ActionStatus.VERIFIED_NO_EFFECT,
+                "MARK_FAILED": ActionStatus.FAILED,
+            }[resolution]
+            att = conn.execute(
+                "SELECT id, attempt_no, claim_generation FROM action_attempts WHERE tenant_id = %s AND action_id = %s "
+                "ORDER BY attempt_no DESC LIMIT 1",
+                (ref.tenant_id, ref.action_id),
+            ).fetchone()
+            self._attest_receipt(conn, ref, att[0], requester, reason)
+            self._action_to(conn, ref, a, ActionEvent.RECONCILED, target, "MANUAL_ATTESTATION")
+            self._release(conn, ref, a, intent, int(att[2]), "AUTHORIZED_RESOLUTION")
+            conn.execute(
+                "UPDATE runs SET unresolved_effect_count = GREATEST(unresolved_effect_count - 1, 0) "
+                "WHERE tenant_id = %s AND id = %s",
+                (ref.tenant_id, ref.run_id),
+            )
+            conn.execute(
+                "UPDATE reconciliations SET state = 'APPLIED', resolution_basis = 'MANUAL_ATTESTATION', "
+                "resolved_at = now() WHERE tenant_id = %s AND id = %s",
+                (ref.tenant_id, reconciliation_id),
+            )
+            run = run_db.load_run(conn, ref.tenant_id, ref.run_id)
+            if run.status is RunStatus.NEEDS_RECONCILIATION and run.unresolved_effect_count == 0:
+                key = f"dispatch:{ref.action_id}:attested"
+                if (
+                    target is ActionStatus.VERIFIED_SUCCESS
+                ):  # STM-R-23: onward to VERIFYING, never to COMPLETED here
+                    run_db.transition(conn, run, RunEvent.RECONCILED_VERIFIED, key=key)
+                elif run.cancel_requested:
+                    run_db.transition(
+                        conn, run, RunEvent.RECONCILED_RESOLUTION, key=key, to=RunStatus.CANCELLED
+                    )
+                elif target is ActionStatus.FAILED:
+                    run_db.transition(
+                        conn,
+                        run,
+                        RunEvent.RECONCILED_RESOLUTION,
+                        key=key,
+                        to=RunStatus.FAILED,
+                        reason="ACTION_FAILED",
+                    )
+                else:
+                    run_db.transition(
+                        conn, run, RunEvent.RECONCILED_RESOLUTION, key=key, to=RunStatus.PLANNING
+                    )
+            self._audit(
+                conn,
+                ref,
+                "reconciliation.resolved",
+                resolution,
+                {"basis": "MANUAL_ATTESTATION", "reconciliation_id": str(reconciliation_id)},
+            )
+            return ResolutionResult(True, "APPLIED", None, target.value)
+
+        return await self._tx(ref.tenant_id, work)
+
+    @staticmethod
+    def _attestation_refusal(
+        conn: Conn, ref: ActionRef, run: RunRow, a: _Action, resolution: str, requester: UUID, evidence: Any
+    ) -> str | None:
+        if a.status != "OUTCOME_UNKNOWN":
+            return "ACTION_NOT_UNKNOWN"
+        if not evidence and resolution in ("CONFIRM_SUCCESS", "CONFIRM_NO_EFFECT"):
+            return "EVIDENCE_REQUIRED"  # the endpoint cannot force success without evidence input (REC-03)
+        involved = conn.execute(
+            "SELECT (SELECT requested_by FROM runs WHERE tenant_id = %s AND id = %s) = %s OR EXISTS ("
+            "SELECT 1 FROM approvals WHERE tenant_id = %s AND action_id = %s AND maker_principal_id = %s)",
+            (ref.tenant_id, ref.run_id, requester, ref.tenant_id, ref.action_id, requester),
+        ).fetchone()
+        if involved is not None and involved[0]:
+            return "SELF_ATTESTATION_FORBIDDEN"  # A2-18: the maker or the run requester cannot attest
+        principal = conn.execute(
+            "SELECT status FROM principals WHERE tenant_id = %s AND id = %s", (ref.tenant_id, requester)
+        ).fetchone()
+        if principal is None or principal[0] != "ACTIVE":
+            return "ATTESTER_NOT_ACTIVE"
+        return None
+
+    def _attest_receipt(
+        self, conn: Conn, ref: ActionRef, attempt_id: UUID, attester: UUID, reason: str
+    ) -> None:
+        """An attested receipt carries `attested_by` and no verification capability, and is never VERIFIED_*."""
+        pending = conn.execute(
+            "SELECT id FROM receipts WHERE tenant_id = %s AND action_id = %s AND verification_state = 'PENDING' "
+            "ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+            (ref.tenant_id, ref.action_id),
+        ).fetchone()
+        if pending is not None:
+            conn.execute(
+                "UPDATE receipts SET verification_state = 'UNKNOWN', attested_by = %s, attestation_reason = %s, "
+                "verified_at = now() WHERE tenant_id = %s AND id = %s",
+                (attester, reason, ref.tenant_id, pending[0]),
+            )
+            return
+        conn.execute(
+            "INSERT INTO receipts (tenant_id, id, action_id, attempt_id, verification_state, attested_by, "
+            "attestation_reason, verified_at) VALUES (%s, %s, %s, %s, 'UNKNOWN', %s, %s, now())",
+            (ref.tenant_id, uuid4(), ref.action_id, attempt_id, attester, reason),
+        )

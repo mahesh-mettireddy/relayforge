@@ -24,6 +24,7 @@ import asyncio
 import contextlib
 import re
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 from relayforge.application.dispatch.model import (
     ActionRef,
@@ -33,6 +34,7 @@ from relayforge.application.dispatch.model import (
     DispatchReport,
     DispatchStatus,
     FencedWriteCall,
+    ResolutionResult,
 )
 from relayforge.application.dispatch.ports import DispatchStore
 from relayforge.application.ports.adapters import ReconcilePort, WriteAdapter
@@ -250,6 +252,10 @@ class DispatchExecutor:
         return DispatchReport(
             DispatchStatus.NEEDS_RECONCILIATION, "VERIFICATION_" + outcome.value, report.attempt_no
         )
+
+    async def apply_resolution(self, ref: ActionRef, reconciliation_id: UUID) -> ResolutionResult:
+        """REC-03. Database only: never calls the target, so it is allowed in reconcile-only mode."""
+        return await self._store.apply_resolution(ref, reconciliation_id)
 
     async def reconcile(self, ref: ActionRef) -> DispatchReport:
         """REC-02. Reads only (lookup, verification). Allowed in reconcile-only mode, never sends a write."""
