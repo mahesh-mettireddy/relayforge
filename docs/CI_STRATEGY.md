@@ -36,13 +36,11 @@ Runner CPU, memory and disk (`nproc`, `free -m`, `df -h`), time to a ready stack
 
 ## 5. Branches and gates
 
-Work happens on development branches and pull requests. `main` is protected by the owner in repository settings. Required checks are the `ci-fast`, `ci-integration`, `ci-security`, `ci-browser` and `ci-reliability` jobs once they exist. No check is waived or skipped to get a green result.
+Work happens on development branches and pull requests. `main` is protected by the owner in repository settings. Required checks are the `ci-fast`, `ci-integration`, `ci-security`, `ci-browser` and `ci-reliability` jobs once they exist. No check is waived or skipped to get a green result. Pushes to other branches do not run CI until a pull request is opened (deliberate: it avoids duplicate push and `pull_request` runs). Stage workflows on `main` and `integration/**` have no `paths` filter on push, so every head SHA gets evidence for every stage; only `pull_request` runs may be path-filtered.
 
 ## 6. Failure handling
 
-On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI is installed on the development host and authenticated (keyring session, scopes 
-epo, 
-ead:org, gist). Use `gh run list`, `gh run view <id> --log-failed` and `gh run download <id>`. If `gh` is not on PATH in a shell, add `C:\Program Files\GitHub CLI`. `scripts/ci/junit_annotations.py` also publishes test failures as annotations for unauthenticated REST reads.
+On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI is installed on the development host and authenticated (keyring session, scopes repo, read:org, gist). Use `gh run list`, `gh run view <id> --log-failed` and `gh run download <id>`. If `gh` is not on PATH in a shell, add `C:\Program Files\GitHub CLI`. `scripts/ci/junit_annotations.py` also publishes test failures as annotations for unauthenticated REST reads.
 
 ## 7. Known limits
 

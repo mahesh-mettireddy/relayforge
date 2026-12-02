@@ -107,7 +107,11 @@ class WorkflowTriggers(unittest.TestCase):
         stage_wfs = sorted({k.split("/")[0] for k in POLICY["stages"]} - {"ci-eval"})
         for wf in stage_wfs:
             with self.subTest(wf):
-                self.assertTrue({"main", "integration/**"} <= set(on_block(wf)["push"]["branches"]))
+                push = on_block(wf)["push"]
+                self.assertTrue({"main", "integration/**"} <= set(push["branches"]))
+                # A paths filter would leave head SHAs that touch other files without evidence for this mandatory stage.
+                self.assertNotIn("paths", push)
+                self.assertNotIn("paths-ignore", push)
         self.assertEqual(on_block("ci-eval")["push"]["branches"], ["main"])
 
     def test_cancel_in_progress_only_for_pull_requests(self):

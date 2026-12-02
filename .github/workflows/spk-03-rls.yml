@@ -6,7 +6,6 @@ on:
     paths: ["spikes/spk03-rls/**", "scripts/ci/junit_annotations.py", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
   push:
     branches: [main, chore/ci-strategy, 'integration/**']
-    paths: ["spikes/spk03-rls/**", "scripts/ci/junit_annotations.py", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
   workflow_dispatch:
 
 permissions:
