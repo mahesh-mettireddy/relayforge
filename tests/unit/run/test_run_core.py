@@ -11,6 +11,7 @@ from relayforge.infrastructure.outbox.relay import SIGNAL_KINDS, START_KINDS
 from relayforge.worker.activities.planner import PlannerActivities, PlannerResult
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities, _reason, decide
+from relayforge.worker.activities.shadow import ShadowActivities
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.registry import build_registry
 from relayforge.worker.workflows import run as run_module
@@ -81,12 +82,14 @@ def test_the_registry_lists_the_run_workflow_and_no_write_dispatch() -> None:
         reconcile=ReconcileActivities("dsn", None, ReconcileConfig("q")),  # type: ignore[arg-type]
         run=RunActivities("dsn"),
         planner=PlannerActivities(object(), object(), object()),  # type: ignore[arg-type]
+        shadow=ShadowActivities(object(), object(), object()),  # type: ignore[arg-type]
         validation=ValidationActivities("dsn", object()),  # type: ignore[arg-type]
     )
     wf = {w.__temporal_workflow_definition.name for w in reg.workflows}  # type: ignore[attr-defined]
     acts = {a.__temporal_activity_definition.name for a in reg.activities}  # type: ignore[attr-defined]
     assert wf == {"RunWorkflow", "ReconciliationWorkflow", "RunRecoveryWorkflow", "ValidationWorkflow"}
     assert {"run.apply_pending_commands", "planner.plan_next", "reconcile_sweep", "recover_run"} <= acts
+    assert "shadow.run_comparison" in acts
     assert {"validation.prepare", "validation.run_checks", "validation.finalize"} <= acts
     assert len(acts) == len(reg.activities)  # no duplicate registration
     assert not [a for a in acts if "dispatch" in a or "write" in a]  # the write capability stays unregistered
