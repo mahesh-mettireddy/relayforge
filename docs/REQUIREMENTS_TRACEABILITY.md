@@ -529,7 +529,7 @@ Status counts: BLOCKED 0, DEFERRED 0, FAILED 0, IN_PROGRESS 5, NOT_STARTED 1142,
 | OBX-08 | LLD.md | L1 (derived) | T15, T19 | NOT_STARTED | - | Retry policy. Failed sends set next_attempt_at = now() + backoff(attempt) + jitt | TASK-21 | executable |
 | OBX-09 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Ordering. No per-run delivery ordering is promised. Correctness does not depend  | TASK-21 | executable |
 | OBX-10 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Lease length. lease_expires_at is longer than the configured relay request timeo | TASK-21 | executable |
-| OBX-11 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Orphan recovery and unapplied commands. The periodic reconciler (REC-06) handles | TASK-21 | executable |
+| OBX-11 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Orphan recovery and unapplied commands. The periodic sweep workflow (REC-06) han | TASK-21 | executable |
 | OBX-12 | LLD.md | L1 (derived) | T22 | NOT_STARTED | - | No telemetry queue. OpenTelemetry is never used as a delivery or recovery channe | TASK-21 | executable |
 | OBX-13 | LLD.md | L1 (derived) | T06, T15 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Cross-tenant relay access (A2-01, D-A17). rf_relay reads across tenants only the | TASK-21 | executable |
 | DSP-01 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Principles. No database lock is held during network I/O. Every step is repeatabl | TASK-34 | executable |
@@ -873,7 +873,7 @@ Status counts: BLOCKED 0, DEFERRED 0, FAILED 0, IN_PROGRESS 5, NOT_STARTED 1142,
 | SEC-89 | SECURITY.md | L1 | T07, T21, T26 | NOT_STARTED | - | The Pi gateway MUST join internal networks only. A dedicated egress proxy (Squid | TASK-16 | executable |
 | SEC-91 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Worker-to-gateway calls MUST carry a short-lived HS256 token signed with a per-d | TASK-26 | executable |
 | SEC-92 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Documentation MUST state that Temporal in dev and demo has no authentication and | TASK-16 | executable |
-| SEC-95 | SECURITY.md | L1 | T06, T15 | NOT_STARTED | - | The outbox relay database role MUST read only outbox and the commands id and sta | TASK-18 | executable |
+| SEC-95 | SECURITY.md | L1 | T06, T15 | NOT_STARTED | - | The outbox relay database role MUST read only outbox, the security-barrier view  | TASK-18 | executable |
 | SEC-96 | SECURITY.md | L1 | T15, T21, T22 | NOT_STARTED | - | The public API process MUST NOT run adapters, connector validation, Presidio or  | TASK-21 | executable |
 | SEC-50 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Connector configuration MUST store secret references only. No API or UI MUST ret | TASK-22 | executable |
 | SEC-51 | SECURITY.md | L1 | T09, T22 | NOT_STARTED | - | A secret MUST be resolved just in time, only after authorization of the capabili | TASK-22 | executable |

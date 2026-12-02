@@ -151,7 +151,7 @@ Common conventions for all sections:
 - Requirements: RF-01; INV-02; TS-01, TS-03.
 - Preconditions and infrastructure: source tree only. Import-linter contract file. A second implementation of at least one port (a test double in `tests/fixtures`).
 - Steps: run import-linter on `backend/src/relayforge`; add a deliberately violating import in a scratch copy and rerun; run the port contract test against the real adapter and against the substitute; swap the implementation in the test composition root.
-- Oracle: (1) zero forbidden imports from `domain` to FastAPI, Temporal, SQLAlchemy or SDK packages; (2) the scratch violation is detected and the check fails; (3) the same contract test suite passes for both implementations with no edits to `domain` or `application`; (4) no second orchestration framework package is imported anywhere (INV-02).
+- Oracle: (1) zero forbidden imports from `domain` to FastAPI, Temporal, SQLAlchemy or SDK packages; (2) the scratch violation is detected and the check fails; (3) the same contract test suite passes for both implementations with no edits to `domain` or `application`; (4) no second orchestration framework package is imported anywhere (INV-02); (5) a scratch import of `relayforge.forge` from `entrypoints.api` and from `entrypoints.relay`, and of `relayforge.infrastructure` from `relayforge.api` and `relayforge.worker`, each fails the contracts `api-has-no-adapters-or-temporal` and `api-and-worker-use-ports`, while the same import from `entrypoints.worker` passes (V3-N04, V1-02).
 - Suite: `tests/architecture`, `tests/contract`.
 - Owner: Architecture/contract lead.
 - Evidence: import-linter report, contract test report for each implementation.
@@ -171,7 +171,7 @@ Common conventions for all sections:
 - Requirements: RF-01, RF-03; EVAL-08, EVAL-09, EVAL-C01..C03, EVAL-C05.
 - Preconditions and infrastructure: example PostgreSQL database container with synthetic records; settlement file fixture (pipe-delimited or CSV); independent expected result file written by a reviewer; real file adapter and SQL adapter with approved named query.
 - Steps: register adapters; run the read workflow; collect the discrepancy report; grade it with the deterministic grader against the expected file.
-- Oracle: (1) the discrepancy set equals the independent expected set exactly; (2) amounts equal under exact decimal comparison with the declared tolerance (default exact); (3) missing-record and unmatched-count assertions hold; (4) every cited record resolves to the authorized file or row version; (5) no arbitrary SQL was issued; only the approved query ran.
+- Oracle: (1) the discrepancy set equals the independent expected set exactly; (2) amounts equal under exact decimal comparison with the declared tolerance (default exact); (3) missing-record and unmatched-count assertions hold; (4) every cited record resolves to the authorized file or row version; (5) no arbitrary SQL was issued; only the approved query ran; (6) the candidate set comes from `compute.match_records` (ADR-21), and the gateway request log shows no call between the reads and the comparison, so a mutation that routes the arithmetic through the model makes this test fail (V3-N04, A3-03).
 - Suite: `tests/integration`.
 - Owner: Connectors/security engineer.
 - Evidence: expected file hash, actual report, grader output, query log.
@@ -361,7 +361,7 @@ Common conventions for all sections:
 - Requirements: RF-07, RF-09; INV-04, INV-19.
 - Preconditions and infrastructure: Playwright, API, a way to fail the audit sink and the telemetry exporter in test code.
 - Steps: inject script and markdown payloads; send cross-origin and missing-CSRF mutations; expire and revoke sessions and grants; trigger errors and logs with secret canaries; fail audit persistence before a write; kill the telemetry exporter.
-- Oracle: (1) no script execution, CSP and frame restrictions present, cookies Secure, HttpOnly and SameSite; (2) CSRF-less and foreign-origin mutations rejected; (3) expired and revoked sessions and grants are refused before each sensitive read or dispatch; (4) no secret appears in responses, logs, browser storage or traces; (5) error bodies contain only sanitized code, message and request ID; (6) with audit persistence failing, the write is not dispatched; (7) with telemetry down, business outcomes are unchanged.
+- Oracle: (1) no script execution, CSP and frame restrictions present, cookies Secure, HttpOnly and SameSite; (2) CSRF-less and foreign-origin mutations rejected; (3) expired and revoked sessions and grants are refused before each sensitive read or dispatch; (4) no secret appears in responses, logs, browser storage or traces; (5) error bodies contain only sanitized code, message and request ID; (6) with audit persistence failing, the write is not dispatched; (7) with telemetry down, business outcomes are unchanged; (8) from the gateway container a connection to any host other than the configured model endpoint is refused, and a gateway call without the service token, or with an expired, wrong-audience or wrong-operation token, returns 401 (SEC-91, DEP-05, DEP-06, V3-N04, A3-07).
 - Suite: `tests/security`, `tests/e2e`.
 - Owner: Connectors/security engineer.
 - Evidence: header snapshots, rejected mutation log, sink scans, outcome comparison with and without telemetry.
@@ -544,7 +544,7 @@ Rules: hooks never print or pass secrets; they avoid duplicating expensive tasks
 | OI-07 | H§14 says "Never alter tests merely to match broken implementation" but defines no enforcement. This document proposes a CI diff check that flags edits to oracle files without a requirement reference. The mechanism is not decided. | H§14 |
 | OI-08 | MCP tests (T07, T21) depend on SPK-05 succeeding. H§1 says otherwise report MCP incomplete. Test status for MCP is "blocked" until then. | H§1, H§14 |
 | OI-09 | The Hypothesis and Testcontainers libraries are named by H§14. Their versions and compatibility with the chosen Python and Docker setup on the development host are unverified. | H§14, H§2 |
-| OI-10 | The host used by this crew has 7.9 GB RAM. Whether the full stack, Testcontainers and Playwright can run together is unknown until SPK-08. See ADR-15. | H§15, H§16 phase 0 |
+| OI-10 | The host used by this crew has 7.9 GB RAM. Whether the full stack, Testcontainers and Playwright can run together is unknown until SPK-08. See ADR-15. The 7.9 GB figure is a historical planning-host observation. Container tests run in GitHub Actions on hosted runners (ADR-23, TASKS section 1), local runs are limited to non-container suites, and each SPK-08 report records the CPU and RAM of the host that ran it (V3-N05). | H§15, H§16 phase 0 |
 
 ## Cross-references
 

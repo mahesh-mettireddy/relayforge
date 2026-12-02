@@ -32,6 +32,7 @@ Status of verification: no spike or test has run. "Verification" lists the plann
 | ADR-19 | Dex OIDC for dev and demo, JWKS validation, same-origin session | Accepted (Elephant, Round A) | T09, T22, T26 |
 | ADR-20 | Service authentication (HS256 gateway token), Temporal internal network, Caddy reverse proxy | Accepted (Elephant, Round A) | T20, T22, T26, SPK-06 |
 | ADR-21 | Deterministic `compute.*` capability family and baseline as an existing process | Accepted (Elephant, Round A) | T02, T03, T23 |
+| ADR-23 | GitHub Actions hosted runners as the temporary test laboratory | Accepted (owner instruction, 2 Dec 2026) | SPK-08, T26 |
 | ADR-22 | P0 release ladder L1/L2/L3 with write-capability registration gate | Accepted (Elephant, Round A) | T09, T12, T13, T14, T16, T17, T22 |
 
 Template for each record: Status, Context, Decision, Consequences (positive and negative), Rejected alternatives with reasons, Verification, Revisit trigger. Where H§2 states no rejected alternative, the record says so rather than inventing one.
@@ -481,7 +482,9 @@ Constraints that hold for every option (kept from the earlier draft): no HA clai
 **Rejected alternatives.** Replacing components with lighter substitutes for local runs (violates H§0 and INV-20). Running credential-dependent tests in pull request workflows (exposes the secret to untrusted code).
 **Verification.** The workflows under `.github/workflows/` and `scripts/ci/`. T26 is verified from the CI stack run. A hosted-runner result does not verify a requirement about a different host.
 **Revisit trigger.** Local resources become adequate, or SPK-08 shows the stack does not fit a standard runner.
----## Open issues for review
+---
+
+## Open issues for review
 
 | ID | Issue | H§ reference |
 |---|---|---|

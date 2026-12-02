@@ -273,6 +273,7 @@ Each contract has a name (not an ID), a type of rule, and the test that verifies
 | domain-is-pure | `relayforge.domain` MUST NOT import anything except the Python standard library and itself (no `pydantic`, `fastapi`, `starlette`, `temporalio`, `sqlalchemy`, `alembic`, `presidio_*`, `spacy`, `httpx`, any telemetry SDK, any model or MCP SDK, nor any other `relayforge` package) | Pure entities and invariants (H§3, T01) | T01 |
 | application-allowlist | `relayforge.application` MAY import `domain`, the standard library, `pydantic` and `typing_extensions` only. It MUST NOT import `infrastructure`, `forge`, `api`, `worker` or `entrypoints` | Use cases depend on ports only | T01 |
 | layers | One layered contract: `entrypoints` above `api` and `worker` above `infrastructure` and `forge` above `application` above `domain`. Lower layers never import upper layers | Enforce direction | T01 |
+| api-and-worker-use-ports | `relayforge.api` and `relayforge.worker` MUST NOT import `relayforge.infrastructure` or `relayforge.forge`. Only `relayforge.entrypoints` composes them (V1-02) | Enforces the port rule stated above. The `layers` contract alone permits any upper layer to import a lower one | T01 |
 | siblings-are-independent | `api` and `worker` MUST be independent of each other. `infrastructure` and `forge` MUST be independent of each other | Adapter substitution without core edits | T01 |
 | forge-does-not-import-db | `relayforge.forge` MUST NOT import `relayforge.infrastructure.db` | Adapters reach the Run Store only through ports | T01 |
 | forge-adapters-are-isolated | Each `forge` adapter package (SQL, files, REST, MCP) MUST NOT import another adapter package | Adapters independently replaceable, least privilege | T01 |
@@ -458,7 +459,7 @@ Single-host Compose has one host failure domain for everything. The table lists 
 | Outbox relay (COMP-04) | Delivery of new commands | Commands accumulate durably in the outbox. Delivery lag is visible | Restart. The reconciliation sweep finds stale claims | T15 |
 | Reconciliation workflows (COMP-05, on the worker) | Orphan and unknown-outcome recovery | Backlog grows. Alert on age. A late Schedule run is visible in the Operations view | Restart the worker | T15 |
 | Python worker (COMP-07) | Workflow progress, validation, shadow and evaluation runs, reconciliation | Workflows pause. No state lost. Resume on restart. API readiness is unaffected | Restart, version drain for upgrades | T05 |
-| Temporal server (COMP-06) | All orchestration | No progress, no new starts. Outbox holds commands. Run Store reads still work and API readiness stays OK with a degraded-dependency signal (D-A10) | Restart, then reconcile | T05, T15, T25 |
+| Temporal server (COMP-06) | All orchestration | No progress, no new starts. Outbox holds commands. Run Store reads still work and API readiness stays OK (D-A10). The API holds no Temporal client (COMP-03), so the visible signal is outbox delivery lag in the Operations view, owned by the relay (V1-06) | Restart, then reconcile | T05, T15, T25 |
 | Temporal database (COMP-26) | Orchestration history | Temporal unavailable | Restore. Reconcile application DB against Temporal after restore | T25 |
 | Run Store (COMP-17) | Admission, all business state | API readiness fails and the API returns 503. Workers fail activities and retry. No fabricated success | Restore from backup or restart | T19, T25 |
 | Pi gateway (COMP-11) | Planning and proposals | Model pool errors. Runs wait or fail explicitly with a typed failure. Worker readiness does not depend on the gateway (D-A10). Reads and writes already authorized are not affected | Restart | T19 |
@@ -528,4 +529,4 @@ The HLD adds no alternative that the handoff or ADR.md did not weigh. Where the 
 - [CONTEXT_ENGINE.md](CONTEXT_ENGINE.md): context pipeline.
 - [SECURITY.md](SECURITY.md): threat model and isolation.
 - [TEST_STRATEGY.md](TEST_STRATEGY.md): T01, T02, T05, T07, T09, T11, T12, T15, T19, T20, T21, T22, T25, T26.
-- [ADR.md](ADR.md): ADR-01..ADR-22.
+- [ADR.md](ADR.md): ADR-01..ADR-23.
