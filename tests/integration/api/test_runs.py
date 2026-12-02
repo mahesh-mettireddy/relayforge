@@ -55,9 +55,9 @@ def test_admission_commits_every_artifact_in_one_transaction(http, world, env) -
     r = http.post("/v1/runs", json=run_body(world), headers={**world.headers, **key})
     assert r.status_code == 202 and "idempotent-replayed" not in r.headers
     body = r.json()
-    schema_check("Run", http.get(body["status_link"]["href"], headers=world.headers).json())
+    schema_check("Run", http.get(body["status_link"], headers=world.headers).json())
     assert body["status"] == "QUEUED" and body["revision"] == 1
-    assert body["events_link"]["href"] == f"/v1/runs/{body['run_id']}/events"
+    assert body["events_link"] == f"/v1/runs/{body['run_id']}/events"
     run_id = uuid.UUID(body["run_id"])
     (run,) = admin(env, "SELECT status, mode, workflow_id, requested_by, last_event_sequence, submission_key FROM runs"
                    " WHERE tenant_id = %s AND id = %s", (world.tenant, run_id))

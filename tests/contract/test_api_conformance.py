@@ -19,10 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = json.loads((ROOT / "contracts" / "openapi.json").read_text(encoding="utf-8"))
 METHODS = ("get", "post", "put", "patch", "delete")
 IMPLEMENTED = {
-    "api_001", "api_002", "api_004", "api_040", "api_041", "api_042", "api_043", "api_044", "api_045", "api_049",
+    "api_001", "api_002", "api_004", "api_005", "api_006", "api_007", "api_040", "api_041", "api_042", "api_043",
+    "api_044", "api_045", "api_049", "api_020", "api_021", "api_022", "api_023", "api_024", "api_025", "api_026",
+    "api_027", "api_028", "api_010", "api_011", "api_012", "api_013", "api_014", "api_015", "api_016", "api_017",
+    "api_113", "api_114", "api_117",
 }
 # Added by TASK-19 and not part of the public contract (browser login flow).
-NOT_IN_CONTRACT = {("get", "/auth/login"), ("get", "/auth/callback"), ("post", "/auth/logout"), ("post", "/auth/session/rotate")}
+NOT_IN_CONTRACT = {("get", "/auth/login"), ("get", "/auth/callback"), ("post", "/auth/session/rotate")}
 CONSTRAINTS = ("type", "format", "minimum", "maximum", "minLength", "maxLength", "pattern", "default", "enum")
 
 
@@ -63,6 +66,73 @@ def schema_constraints(doc: dict[str, Any], schema: dict[str, Any]) -> dict[str,
     return {k: merged[k] for k in CONSTRAINTS if k in merged}
 
 
+SCHEMA_KEYS = (
+    "type", "format", "minimum", "maximum", "minLength", "maxLength", "pattern", "minItems", "maxItems",
+    "uniqueItems", "maxProperties",
+)
+
+
+def _nullable(doc: dict[str, Any], schema: Any) -> tuple[Any, bool]:
+    """Splits `X | null` (anyOf with a null branch, or a type list holding "null") into (X, True)."""
+    schema = deref(doc, schema)
+    if not isinstance(schema, dict):
+        return schema, False
+    branches = schema.get("anyOf")
+    if branches:
+        rest = [b for b in branches if deref(doc, b).get("type") != "null"]
+        if len(rest) < len(branches):
+            return (rest[0] if len(rest) == 1 else {"anyOf": rest}), True
+    kind = schema.get("type")
+    if isinstance(kind, list) and "null" in kind:
+        rest_types = [t for t in kind if t != "null"]
+        return {**schema, "type": rest_types[0] if len(rest_types) == 1 else rest_types}, True
+    return schema, False
+
+
+def _enum_values(doc: dict[str, Any], schema: Any) -> list[Any] | None:
+    schema = deref(doc, schema)
+    if "const" in schema:
+        return [schema["const"]]
+    if "enum" in schema:
+        return list(schema["enum"])
+    if "anyOf" in schema:
+        parts = [_enum_values(doc, b) for b in schema["anyOf"]]
+        if all(p is not None for p in parts):
+            return [v for p in parts if p for v in p]
+    return None
+
+
+def canon(doc: dict[str, Any], schema: Any) -> Any:
+    """A comparable form of a schema: refs resolved, `X | null` and enum spellings unified, prose dropped."""
+    schema, null = _nullable(doc, schema)
+    schema = deref(doc, schema)
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {"nullable": True} if null else {}
+    values = _enum_values(doc, schema)
+    if values is not None:
+        out["enum"] = sorted(values, key=repr)
+        return out  # the values decide the type
+    for key in SCHEMA_KEYS:
+        if key in schema:
+            out[key] = sorted(schema[key]) if isinstance(schema[key], list) else schema[key]
+    if "properties" in schema or schema.get("additionalProperties") is False:
+        out["properties"] = {k: canon(doc, v) for k, v in schema.get("properties", {}).items()}
+        out["required"] = sorted(schema.get("required", []))
+        out["closed"] = schema.get("additionalProperties") is False
+    elif isinstance(schema.get("additionalProperties"), dict):
+        out["values"] = canon(doc, schema["additionalProperties"])
+    if "propertyNames" in schema:
+        out["propertyNames"] = canon(doc, schema["propertyNames"])
+    if "items" in schema:
+        out["items"] = canon(doc, schema["items"])
+    for key in ("anyOf", "oneOf"):
+        if key in schema:
+            branches = sorted((canon(doc, b) for b in schema[key]), key=lambda b: json.dumps(b, sort_keys=True))
+            out["oneOf"] = branches
+    return out
+
+
 def params(doc: dict[str, Any], op: dict[str, Any]) -> dict[tuple[str, str], tuple[bool, dict[str, Any]]]:
     out = {}
     for raw in op.get("parameters", []):
@@ -93,22 +163,26 @@ def test_no_route_exists_outside_the_contract(generated: dict[str, Any]) -> None
 def test_operation_matches_the_contract(generated: dict[str, Any], op_id: str) -> None:
     (key,) = [k for k, op in operations(CONTRACT).items() if op["operationId"] == op_id]
     want, got = operations(CONTRACT)[key], operations(generated)[key]
-    if op_id != "api_004":  # api/auth owns /v1/me and keeps its generated operation ID
-        assert got["operationId"] == op_id
+    assert got["operationId"] == op_id
     # parameters: name, location, required flag and constraints
     assert params(generated, got) == params(CONTRACT, want)
     # request body: presence, required properties and property names of the object schema
     assert ("requestBody" in want) == ("requestBody" in got)
     if "requestBody" in want:
-        w = deref(CONTRACT, want["requestBody"]["content"]["application/json"]["schema"])
-        g = deref(generated, got["requestBody"]["content"]["application/json"]["schema"])
-        assert set(g["properties"]) == set(w["properties"])
-        assert set(g.get("required", [])) == set(w.get("required", []))
+        w = want["requestBody"]["content"]["application/json"]["schema"]
+        g = got["requestBody"]["content"]["application/json"]["schema"]
+        assert canon(generated, g) == canon(CONTRACT, w), (op_id, "request body")
         assert bool(want["requestBody"].get("required")) == bool(got["requestBody"].get("required"))
     # declared responses: the same status codes, the same success media type
     assert set(got["responses"]) == set(want["responses"]), (op_id, sorted(got["responses"]), sorted(want["responses"]))
     ok = next(c for c in want["responses"] if c.startswith("2"))
     assert set(got["responses"][ok].get("content", {})) == set(want["responses"][ok].get("content", {}))
+    # the success response schema, compared in full (names, required, types, formats, enums, bounds)
+    if "application/json" in want["responses"][ok].get("content", {}):
+        w = want["responses"][ok]["content"]["application/json"]["schema"]
+        assert "application/json" in got["responses"][ok].get("content", {}), (op_id, "no response_model")
+        g = got["responses"][ok]["content"]["application/json"]["schema"]
+        assert canon(generated, g) == canon(CONTRACT, w), (op_id, "response body")
 
 
 def test_contract_error_envelope_is_the_one_the_api_returns() -> None:
@@ -119,3 +193,24 @@ def test_contract_error_envelope_is_the_one_the_api_returns() -> None:
 
     assert set(STATUS_FOR_CODE) <= set(envelope["properties"]["code"]["enum"])
     assert set(RETRY_AFTER_SECONDS) <= set(STATUS_FOR_CODE)
+
+
+def test_every_served_contract_route_is_in_the_implemented_set(generated: dict[str, Any]) -> None:
+    """A route that is served but not listed would escape the request and response schema comparison."""
+    contract_ids = {key: op["operationId"] for key, op in operations(CONTRACT).items()}
+    served = {contract_ids[key] for key in operations(generated) if key in contract_ids}
+    assert served == IMPLEMENTED, sorted(served ^ IMPLEMENTED)
+
+
+def test_the_schema_comparison_detects_drift() -> None:
+    me = CONTRACT["components"]["schemas"]["Me"]
+    assert canon(CONTRACT, me) == canon(CONTRACT, {"$ref": "#/components/schemas/Me"})
+    for mutate in (
+        lambda s: s["required"].remove("roles"),
+        lambda s: s["properties"].pop("permissions"),
+        lambda s: s["properties"]["workspace_id"].update(format="date-time"),
+        lambda s: s["properties"]["roles"]["items"].update(maxLength=99),
+    ):
+        changed = json.loads(json.dumps(me))
+        mutate(changed)
+        assert canon(CONTRACT, changed) != canon(CONTRACT, me)

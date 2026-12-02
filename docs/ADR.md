@@ -36,6 +36,7 @@ Status of verification: no spike or test has run. "Verification" lists the plann
 | ADR-24 | Typed resource schemas replace the skeleton contract | Accepted (process, contract freeze rule) | T01, T27 |
 | ADR-25 | Cookie-session workspace switch rotates the session, logout joins the contract | Accepted (process, contract freeze rule) | T06, T09, T22, T27 |
 | ADR-26 | Additive routes for contract detail, draft from published, validation status and grant revoke | Accepted (process, contract freeze rule) | T10, T17, T27 |
+| ADR-27 | Handler clarifications for draft capability removal and connector revision preconditions | Accepted (process, contract freeze rule) | T10, T17, T27 |
 
 Template for each record: Status, Context, Decision, Consequences (positive and negative), Rejected alternatives with reasons, Verification, Revisit trigger. Where H§2 states no rejected alternative, the record says so rather than inventing one.
 
@@ -524,6 +525,17 @@ Constraints that hold for every option (kept from the earlier draft): no HA clai
 **Rejected alternatives.** Adding all gaps as routes (the preview and the compatibility runner have no approved semantics, and SEC-25 forbids a preview from authorizing). Merging draft creation into `POST /v1/contracts` (that route creates a contract and its first draft, a second draft path would hide the CAS on the contract).
 **Verification.** `tests/ci/test_openapi_contract.py` Session and GapDecisions, T10 and T17 once the handlers exist.
 **Revisit trigger.** The owner confirms the P1 model fallback or the Governance preview for a release.
+
+## ADR-27 Handler clarifications for draft capability removal and connector revision preconditions
+**Status:** Accepted (process).
+**Context.** The handlers for contracts, connectors and grants met three points where the approved text and the committed database grants (migration 0003) do not line up. `rf_api` has no DELETE on `contract_revision_capabilities`. `connector_revisions` has no `revision` counter, but API-016 asks for `If-Match` on the revision. A connector revision stores its configuration in the `manifest` column (DATA-T09 names it the adapter descriptor).
+**Decision.** (1) `PUT /v1/contracts/{id}/draft` (API-022) may add capabilities to a draft. A request that removes one answers `501 NOT_IMPLEMENTED` until the migration owner grants `DELETE ON contract_revision_capabilities TO rf_api`. The route lists 501 in the contract. (2) The `If-Match` of API-016 carries the revision of the owning connector (`connector_instances.revision`, the `ETag` of API-012 and API-013), because a connector revision row is immutable apart from its lifecycle columns. Creating a revision bumps that counter, so a revoke that was prepared against an older connector state fails with 412. (3) `ConnectorRevision.config` is the `manifest` column and `manifest_hash` and `config_hash` are SHA-256 digests computed by the API. `adapter_fingerprint` is `registered:<protocol>:v1` and `trust_state` is `UNVERIFIED` until the validation workflow runs.
+**Consequences.**
+- Positive: every route in the contract has a handler that matches the committed grants, and no migration is edited by the handler task.
+- Negative: removing a capability from a draft is unavailable until the grant exists. The ETag of a connector revision is shared with its connector.
+**Rejected alternatives.** Replacing the whole draft by a new row (breaks the stable `revision_no` and the draft ETag). Editing migration 0003 in the handler change (the migration owner owns it). A per-revision counter column (needs a migration and a column the contract does not expose).
+**Verification.** `tests/integration/api/test_contracts.py`, `tests/integration/api/test_connectors.py`, `tests/contract/test_api_conformance.py`.
+**Revisit trigger.** The migration owner adds the DELETE grant, then the 501 is removed.
 ---## Open issues for review
 
 | ID | Issue | H§ reference |

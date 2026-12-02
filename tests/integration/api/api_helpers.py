@@ -95,3 +95,53 @@ def create_run(http: httpx.Client, w, **overrides: Any) -> dict[str, Any]:  # ty
     r = http.post("/v1/runs", json=run_body(w, **overrides), headers={**w.headers, **idem()})
     assert r.status_code == 202, r.text
     return r.json()  # type: ignore[no-any-return]
+
+
+def err(response, status: int, code: str) -> dict[str, Any]:  # type: ignore[no-untyped-def]
+    """Asserts a typed ErrorEnvelope with the status and code, returns the body."""
+    assert response.status_code == status, response.text
+    body = response.json()
+    schema_check("ErrorEnvelope", body)
+    assert body["code"] == code, body
+    return body  # type: ignore[no-any-return]
+
+
+def provision_member(env, user_id: str, slug: str, role: str = "operator") -> dict[str, Any]:  # type: ignore[no-untyped-def]
+    """A Dex-shaped identity provisioned through the supported #38 entry point, as rf_admin."""
+    from relayforge.entrypoints import provisioning as cli
+
+    environ = {
+        "RELAYFORGE_MIGRATE_DSN": env.dsn["rf_admin"], "RELAYFORGE_PROVISIONING_PROFILE": "ci",
+        "RELAYFORGE_ENV": "ci", "RELAYFORGE_PROVISIONING_ISSUERS": ISSUER,
+    }
+    return cli.run(["ensure-member", "--profile", "ci", "--issuer", ISSUER, "--workspace", slug, "--role", role,
+                    "--email", "ci-user@example.test", "--dex-user-id", user_id], environ)
+
+
+def session_cookie(env, tenant, principal) -> tuple[dict[str, str], str]:  # type: ignore[no-untyped-def]
+    """A real server-side session for a principal. Returns (Cookie header, CSRF token)."""
+    from relayforge.api.auth.router import SESSION_COOKIE
+    from relayforge.infrastructure.identity.sessions import SessionService, Workspace
+
+    sessions = SessionService(lambda: psycopg.connect(env.dsn["rf_api"]), idle_seconds=600, absolute_seconds=3600)
+    issued = sessions.create(Workspace(uuid.UUID(str(tenant)), uuid.UUID(str(principal)), "slug", "Name"))
+    return {"Cookie": f"{SESSION_COOKIE}={issued.cookie_value}"}, issued.csrf_token
+
+
+def cookies_from(response) -> dict[str, str]:  # type: ignore[no-untyped-def]
+    """Name -> value of the Set-Cookie headers (the test server speaks http, so no cookie jar is used)."""
+    out: dict[str, str] = {}
+    for header in response.headers.get_list("set-cookie"):
+        name, _, rest = header.partition("=")
+        out[name] = rest.partition(";")[0]
+    return out
+
+
+def example(name: str, payload: Any) -> None:
+    """Writes a real, schema-checked response to $RF_EXAMPLE_DIR when it is set (used to publish examples)."""
+    import os
+
+    target = os.environ.get("RF_EXAMPLE_DIR")
+    if target:
+        Path(target).mkdir(parents=True, exist_ok=True)
+        (Path(target) / f"{name}.json").write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")

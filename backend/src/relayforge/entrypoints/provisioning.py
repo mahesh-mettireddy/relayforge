@@ -1,0 +1,120 @@
+"""Composition root of the provisioning job for dev, CI and demo workspaces (SEC-06, SEC-90).
+
+    python -m relayforge.entrypoints.provisioning ensure-member --profile ci --issuer ... --subject ... \
+        --workspace ... --role operator
+    python -m relayforge.entrypoints.provisioning ensure-demo-workspace --profile demo ...
+
+Connects as rf_admin through RELAYFORGE_MIGRATE_DSN. Refuses unless RELAYFORGE_PROVISIONING_PROFILE equals
+`--profile`, RELAYFORGE_ENV is not production and the issuer is in RELAYFORGE_PROVISIONING_ISSUERS (comma
+separated) or the file named by RELAYFORGE_PROVISIONING_ISSUERS_FILE. Prints one JSON object with IDs and
+flags on stdout. Exit codes: 0 done, 2 refused or invalid, 1 unexpected failure.
+"""
+import argparse
+import json
+import os
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import psycopg
+
+from relayforge.application.provisioning import guard
+from relayforge.application.provisioning.dex import LOCAL_CONNECTOR_ID, dex_subject
+from relayforge.application.provisioning.errors import ProvisioningRefused
+from relayforge.application.provisioning.model import PROFILES, Identity
+from relayforge.application.provisioning.roles import ROLE_GRANTS
+from relayforge.application.provisioning.service import ProvisioningService
+from relayforge.infrastructure.provisioning import PgProvisioningRepository
+
+
+def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str) -> None:
+    flag = f"--{prefix}-" if prefix else "--"
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(f"{flag}subject", dest=f"{prefix or 'member'}_subject",
+                       help=f"{label}: the ID token `sub` claim, used as given")
+    group.add_argument(f"{flag}dex-user-id", dest=f"{prefix or 'member'}_dex_user_id",
+                       help=f"{label}: the Dex static user's userID. `sub` is computed from it")
+    parser.add_argument(f"{flag}email", dest=f"{prefix or 'member'}_email", default=None,
+                        help=f"{label}: informational only, never matched")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="relayforge.entrypoints.provisioning", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def common(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--profile", required=True, choices=PROFILES)
+        p.add_argument("--issuer", required=True, help="exact OIDC issuer, for example http://localhost:8080/dex")
+        p.add_argument("--workspace", required=True, help="workspace slug, ^[a-z0-9-]{3,63}$")
+        p.add_argument("--dex-connector-id", default=LOCAL_CONNECTOR_ID,
+                       help="connector ID in the Dex subject (default: local, the password database)")
+
+    member = sub.add_parser("ensure-member", help="ensure workspace, principal, membership, grants")
+    common(member)
+    _add_identity(member, "", "member")
+    member.add_argument("--role", required=True, choices=sorted(ROLE_GRANTS))
+    member.add_argument("--workspace-name", default=None)
+
+    demo = sub.add_parser("ensure-demo-workspace", help="ensure the demo workspace, maker and checker")
+    common(demo)
+    _add_identity(demo, "operator", "operator (maker)")
+    _add_identity(demo, "reviewer", "reviewer (checker)")
+    return parser
+
+
+def _identity(args: argparse.Namespace, prefix: str) -> Identity:
+    key = prefix or "member"
+    subject = getattr(args, f"{key}_subject")
+    if subject is None:
+        subject = dex_subject(getattr(args, f"{key}_dex_user_id"), args.dex_connector_id)
+    return Identity(args.issuer, subject, getattr(args, f"{key}_email"))
+
+
+def _allowlist(environ: Mapping[str, str]) -> frozenset[str]:
+    sources = [environ.get(guard.ISSUERS_ENV, "")]
+    path = environ.get(guard.ISSUERS_FILE_ENV)
+    if path:
+        try:
+            sources.append(Path(path).read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise ProvisioningRefused("ISSUER_ALLOWLIST_BAD", "cannot read the allowlist file") from exc
+    return guard.parse_allowlist(*sources)
+
+
+def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
+    args = build_parser().parse_args(argv)
+    guard.require_profile(args.profile, environ)  # before any connection or file access
+    dsn = environ.get("RELAYFORGE_MIGRATE_DSN")
+    if not dsn:
+        raise ProvisioningRefused("DSN_MISSING", "RELAYFORGE_MIGRATE_DSN is not set")
+    service = ProvisioningService(
+        PgProvisioningRepository(lambda: psycopg.connect(dsn)),
+        profile=args.profile, environ=environ, allowed_issuers=_allowlist(environ),
+    )
+    if args.command == "ensure-member":
+        result = service.ensure_member(
+            workspace_slug=args.workspace, identity=_identity(args, ""), role_key=args.role,
+            workspace_name=args.workspace_name,
+        )
+        return {"profile": args.profile, **result.to_json()}
+    return {
+        "profile": args.profile,
+        **service.ensure_demo_workspace(
+            workspace_slug=args.workspace, operator=_identity(args, "operator"),
+            reviewer=_identity(args, "reviewer"),
+        ),
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        out = run(sys.argv[1:] if argv is None else argv, os.environ)
+    except ProvisioningRefused as refused:
+        sys.stderr.write(json.dumps({"refused": refused.code, "message": refused.message}) + "\n")
+        return 2
+    sys.stdout.write(json.dumps(out, sort_keys=True) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
