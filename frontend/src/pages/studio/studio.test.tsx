@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { errorEnvelope, json, page, renderPage } from "../../testing/configPages";
 import StudioPage from "./index";
 
 const READ = ["identity:read", "contract:read", "capability:read", "profile:read", "policy:read", "privacy:read", "activation:read"];
 const WRITE = [...READ, "contract:write", "contract:publish", "run:create"];
 
+const act = (o: Record<string, unknown> = {}) => ({ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p", expires_at: "2999-01-01T00:00:00Z", stale_reason: null, capability_ids: [], ...o });
 type Routes = Record<string, (r: Request) => Response | Promise<Response>>;
 const draftRev = { id: "rev-d", revision_no: 3, state: "DRAFT", revision: 5, content_hash: "h".repeat(64), input_schema: { type: "object" }, default_mode: "shadow", prompt_version_id: "pv-1", capability_ids: ["cap-1"] };
 
@@ -233,7 +234,7 @@ describe("Workflow Studio detail", () => {
 
   it("enables live only with an ACTIVE activation for the published revision", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }])) });
+    detail(WRITE, { "GET /v1/activations": () => json(page([act()])) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
   });
@@ -243,7 +244,7 @@ describe("Workflow Studio detail", () => {
     const posts: unknown[] = [];
     detail(WRITE, {
       "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)),
-      "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "STALE", status: "ACTIVE", contract_revision_id: "rev-p" }, { id: "ac-2", effective_status: "ACTIVE", contract_revision_id: "rev-other" }])),
+      "GET /v1/activations": () => json(page([act({ effective_status: "STALE", stale_reason: "prompt changed" }), act({ id: "ac-2", contract_revision_id: "rev-other" })])),
     });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     const live = await screen.findByRole("button", { name: "Start live run" });
@@ -256,7 +257,7 @@ describe("Workflow Studio detail", () => {
 
   it("shows a stale activation as not eligible", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "STALE", status: "ACTIVE", contract_revision_id: "rev-p" }])) });
+    detail(WRITE, { "GET /v1/activations": () => json(page([act({ effective_status: "STALE", stale_reason: "prompt changed" })])) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     expect(await screen.findByText(/No ACTIVE activation/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
@@ -280,7 +281,7 @@ describe("Workflow Studio detail", () => {
 
   it("disables live with a precise reason for an expired activation and for another revision", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", status: "ACTIVE", contract_revision_id: "rev-p", expires_at: "2000-01-01T00:00:00Z" }])) });
+    detail(WRITE, { "GET /v1/activations": () => json(page([act({ expires_at: "2000-01-01T00:00:00Z" })])) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     expect(await screen.findByText(/has expired/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
@@ -288,7 +289,7 @@ describe("Workflow Studio detail", () => {
 
   it("disables live when activations exist only for another revision", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-2", effective_status: "ACTIVE", contract_revision_id: "rev-old" }])) });
+    detail(WRITE, { "GET /v1/activations": () => json(page([act({ id: "ac-2", contract_revision_id: "rev-old" })])) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     expect(await screen.findByText(/only for other revisions/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
@@ -296,7 +297,7 @@ describe("Workflow Studio detail", () => {
 
   it("disables live with an explicit reason when the activation list is truncated", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }], "cursor-2")) });
+    detail(WRITE, { "GET /v1/activations": () => json(page([act()], "cursor-2")) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     expect(await screen.findByText(/activation state is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
@@ -304,9 +305,10 @@ describe("Workflow Studio detail", () => {
 
   it("does not enable live while activations are loading", async () => {
     const user = userEvent.setup();
-    detail(WRITE, { "GET /v1/activations": async () => (await new Promise((r) => setTimeout(r, 80)), json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }]))) });
+    detail(WRITE, { "GET /v1/activations": async () => (await new Promise((r) => setTimeout(r, 80)), json(page([act()]))) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+    expect(screen.getByText(/Activations are still loading/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
   });
 
@@ -314,7 +316,7 @@ describe("Workflow Studio detail", () => {
     const user = userEvent.setup();
     let activationReads = 0;
     detail(WRITE, {
-      "GET /v1/activations": () => (activationReads++, json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }]))),
+      "GET /v1/activations": () => (activationReads++, json(page([act()]))),
       "POST /v1/runs": () => errorEnvelope("ACTIVATION_STALE", 409),
     });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
@@ -335,6 +337,78 @@ describe("Workflow Studio detail", () => {
     await user.type(screen.getByLabelText("Goal"), "go");
     await user.click(screen.getByRole("button", { name: "Start run" }));
     expect(await screen.findByText(/does not allow write capabilities/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an unknown effective_status", act({ effective_status: "PENDING" }), /unknown effective_status/],
+    ["a missing expires_at", (() => { const a: Record<string, unknown> = act(); delete a.expires_at; return a; })(), /no valid expires_at/],
+    ["a missing capability set", (() => { const a: Record<string, unknown> = act(); delete a.capability_ids; return a; })(), /scope is unknown/],
+  ])("keeps live disabled with an explicit reason for %s", async (_n, item, reason) => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    detail(WRITE, { "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)), "GET /v1/activations": () => json(page([item])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    const liveBtn = screen.getByRole("button", { name: "Start live run" });
+    expect(liveBtn).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start dry run run" })).toBeEnabled();
+    await user.click(liveBtn);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts).toHaveLength(0);
+  });
+
+  it("keeps live disabled when a capability descriptor is malformed", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, {
+      "GET /v1/activations": () => json(page([act({ capability_ids: ["cap-1"] })])),
+      "GET /v1/capabilities": () => json(page([{ id: "cap-1", effect_class: "read" }])),
+    });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(/could not be read, so the activation scope is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+  });
+
+  it("re-disables live when the activation expires while the page is open", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": () => json(page([act({ expires_at: new Date(Date.now() + 1500).toISOString() })])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled(), { timeout: 4000 });
+    expect(screen.getByText(/The activation has expired/)).toBeInTheDocument();
+  });
+
+  it("disables Start run and shows the reason when expiry passes with the dialog open", async () => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    detail(WRITE, { "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)), "GET /v1/activations": () => json(page([act({ expires_at: new Date(Date.now() + 2500).toISOString() })])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Start live run" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Start run" })).toBeEnabled();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Start run" })).toBeDisabled(), { timeout: 5000 });
+    expect(within(dialog).getByTestId("run-refusal")).toHaveTextContent(/has expired.*Nothing was started/);
+    expect(posts).toHaveLength(0);
+  });
+
+  it("refuses at confirm when the activation expired between the last tick and the click", async () => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    detail(WRITE, { "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)), "GET /v1/activations": () => json(page([act({ expires_at: new Date(Date.now() + 60_000).toISOString() })])) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Start live run" }));
+    await user.type(await screen.findByLabelText("Goal"), "go");
+    // The clock jumps past expiry without the tick having fired (a throttled background timer).
+    const real = Date.now.bind(Date);
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => real() + 120_000);
+    try {
+      await user.click(screen.getByRole("button", { name: "Start run" }));
+      expect(await screen.findByTestId("run-refusal")).toHaveTextContent(/has expired.*Nothing was started/);
+      expect(posts).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("shows UNAVAILABLE when revisions cannot be read and not found for a scoped 404", async () => {

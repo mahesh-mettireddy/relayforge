@@ -110,6 +110,8 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 export interface DisplayError {
   status: number | null;
   kind: "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "unavailable" | "server" | "network" | "client";
+  /** True when the request was not sent because SHA-256 is unavailable (not a secure context). */
+  secureContextRequired?: true;
   /** ErrorEnvelope.code, present only when the body is a well-formed ErrorEnvelope. */
   code?: ErrorCode;
   /** ErrorEnvelope.retryable. */

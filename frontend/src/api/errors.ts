@@ -1,5 +1,6 @@
 import type { DisplayError } from "./client";
 import { toDisplayErrorFromResponse } from "./client";
+import { SecureContextRequiredError } from "./idempotency";
 
 /** Thrown by the data hooks. Carries only what the UI may show (UI-38). */
 export class ApiError extends Error {
@@ -32,6 +33,7 @@ export class ClientValidationError extends Error {
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   if (e instanceof ClientValidationError) return new ApiError({ status: null, kind: "client" });
+  if (e instanceof SecureContextRequiredError) return new ApiError({ status: null, kind: "client", secureContextRequired: true });
   // A network failure or an abort: no status.
   return new ApiError({ status: null, kind: "network" });
 }

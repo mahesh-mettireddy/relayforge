@@ -12,6 +12,7 @@ export function ConfirmDialog({
   onConfirm,
   destructive = false,
   busy = false,
+  confirmDisabled = false,
   children,
 }: {
   open: boolean;
@@ -22,6 +23,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   destructive?: boolean;
   busy?: boolean;
+  /** Disables the confirm button without implying a request is in flight. */
+  confirmDisabled?: boolean;
   children?: ReactNode;
 }) {
   const focus = useRestoreFocus();
@@ -39,7 +42,7 @@ export function ConfirmDialog({
             </Dialog.Close>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               onClick={onConfirm}
               className={`min-h-8 rounded-md border px-3 disabled:opacity-50 ${destructive ? "border-danger text-danger" : "border-focus font-semibold"}`}
             >

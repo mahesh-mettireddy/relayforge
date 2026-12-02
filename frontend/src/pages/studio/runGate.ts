@@ -1,3 +1,4 @@
+import { isInvalid, parseActivation, type EffectClass, type ParsedActivation } from "./activationDto";
 import type { Rec } from "./kit";
 
 export type RunMode = "dry_run" | "shadow" | "live";
@@ -10,8 +11,9 @@ export interface GateInput {
   canReadActivations: boolean;
   /** Activation list state. */
   activations: { unavailable: boolean; pending: boolean; items: Rec[]; /** The list has more pages (next_cursor set), so it is incomplete. */ truncated?: boolean };
-  /** Capability descriptors by id (effect_class), or undefined when they could not be read. */
-  capabilities: Map<string, string> | undefined;
+  /** Capability descriptors by id (effect_class), or undefined when they could not be read or were malformed. */
+  capabilities: Map<string, EffectClass> | undefined;
+  /** Epoch milliseconds. Injected so the gate is pure. */
   now: number;
 }
 
@@ -22,11 +24,6 @@ export interface GateResult {
   notes: string[];
 }
 
-const s = (r: Rec, k: string): string | undefined => (typeof r[k] === "string" && r[k] !== "" ? (r[k] as string) : undefined);
-
-/** Reads the activation state the backend reports. effective_status wins over status. */
-const statusOf = (a: Rec): string => (s(a, "effective_status") ?? s(a, "status") ?? "UNKNOWN").toUpperCase();
-
 /**
  * Derives run enablement from backend data only: the published revision, /v1/me permissions, activation validity
  * (status, expiry, stale reason, revision match) and capability classes. It never enables a mode on a guess.
@@ -36,43 +33,47 @@ export function evaluateRunGate(mode: RunMode, g: GateInput): GateResult {
   const notes: string[] = [];
   if (!g.published) return { reason: "No published revision exists.", notes };
   if (!g.canCreateRun) return { reason: "Your role does not include run:create.", notes };
-  const pubId = s(g.published, "id");
-  const mine = g.activations.items.filter((a) => s(a, "contract_revision_id") === pubId);
-  const caps = mine.flatMap((a) => (Array.isArray(a.capability_ids) ? a.capability_ids.filter((c): c is string => typeof c === "string") : []));
-  const writes = caps.filter((c) => g.capabilities?.get(c) === "WRITE");
+  const pubId = typeof g.published.id === "string" && g.published.id !== "" ? g.published.id : undefined;
+  const parsed = g.activations.items.map(parseActivation);
+  const valid = parsed.filter((p): p is ParsedActivation => !isInvalid(p));
+  const mine = valid.filter((a) => a.contractRevisionId === pubId);
+  // An invalid item that names another revision is irrelevant. One that names this revision, or none, is not.
+  const malformed = parsed.filter(isInvalid).filter((p) => p.contractRevisionId === undefined || p.contractRevisionId === pubId);
+  const writesOf = (a: ParsedActivation) => (a.capabilityIds ?? []).filter((c) => g.capabilities?.get(c) === "WRITE");
 
   if (mode === "live") {
     if (!g.canReadActivations) return { reason: "Your role cannot read activations, so live eligibility cannot be checked.", notes };
     if (g.activations.unavailable) return { reason: "Activations are UNAVAILABLE, so live eligibility is unknown.", notes };
     if (g.activations.truncated) return { reason: "The activation list is longer than one page, so activation state is unknown. Live runs stay disabled until it can be read in full.", notes };
     if (g.activations.pending) return { reason: "Activations are still loading.", notes };
+    if (malformed.length > 0) return { reason: `Live eligibility is unknown: ${malformed[0]!.reason}. Live runs stay disabled until the server reports a valid activation.`, notes };
     if (mine.length === 0) {
       return {
         reason: g.activations.items.length > 0 ? "Activations exist only for other revisions of this workflow, not the published revision." : "No ACTIVE activation covers the published revision.",
         notes,
       };
     }
-    const usable = mine.filter((a) => {
-      const exp = s(a, "expires_at");
-      return statusOf(a) === "ACTIVE" && !s(a, "stale_reason") && !(exp && Date.parse(exp) <= g.now);
-    });
+    const usable = mine.filter((a) => a.status === "ACTIVE" && a.staleReason === null && a.expiresAt > g.now);
     if (usable.length === 0) {
       const a = mine[0]!;
-      const st = statusOf(a);
-      const exp = s(a, "expires_at");
-      const why = st === "STALE" || s(a, "stale_reason") ? "is STALE (a dependency changed). Republish it." : exp && Date.parse(exp) <= g.now ? "has expired." : `is ${st}, not ACTIVE.`;
+      const why = a.status === "STALE" || a.staleReason !== null ? "is STALE (a dependency changed). Republish it." : a.status === "ACTIVE" || a.status === "EXPIRED" ? "has expired." : `is ${a.status}, not ACTIVE.`;
       return { reason: `No ACTIVE activation covers the published revision. The activation ${why}`, notes };
     }
-    if (g.capabilities) {
-      const known = g.capabilities;
-      const missing = usable.flatMap((a) => (Array.isArray(a.capability_ids) ? a.capability_ids : [])).filter((c): c is string => typeof c === "string" && !known.has(c));
-      if (missing.length > 0 && usable.every((a) => (Array.isArray(a.capability_ids) ? a.capability_ids : []).some((c) => typeof c === "string" && !known.has(c)))) {
-        return { reason: `The activation includes ${missing.length} capability(ies) that are not available to you or no longer configured.`, notes };
-      }
+    const scoped = usable.filter((a) => a.capabilityIds !== null);
+    if (scoped.length === 0) return { reason: "The activation does not report its approved capability set, so its scope is unknown.", notes };
+    const known = g.capabilities;
+    // An activation is covered when its whole approved set is described by readable, valid capability descriptors.
+    const covered = scoped.filter((a) => a.capabilityIds!.length === 0 || (known !== undefined && a.capabilityIds!.every((c) => known.has(c))));
+    if (covered.length === 0) {
+      if (!known) return { reason: "Capability classes (READ or WRITE) could not be read, so the activation scope is unknown.", notes };
+      const missing = scoped[0]!.capabilityIds!.filter((c) => !known.has(c)).length;
+      return { reason: `The activation includes ${missing} capability(ies) that are not available to you or no longer configured.`, notes };
     }
-    if (writes.length > 0) notes.push(`Includes ${writes.length} WRITE capability(ies). Each write action follows the approval policy and may wait for a decision.`);
-  } else if (writes.length > 0) {
-    notes.push(`This workflow has ${writes.length} WRITE capability(ies). In ${mode.replace("_", " ")} mode the server refuses writes (MODE_FORBIDS_WRITE).`);
+    const writes = new Set(covered.flatMap(writesOf));
+    if (writes.size > 0) notes.push(`Includes ${writes.size} WRITE capability(ies). Each write action follows the approval policy and may wait for a decision.`);
+  } else {
+    const writes = new Set(mine.flatMap(writesOf));
+    if (writes.size > 0) notes.push(`This workflow has ${writes.size} WRITE capability(ies). In ${mode.replace("_", " ")} mode the server refuses writes (MODE_FORBIDS_WRITE).`);
   }
   const policy = g.published.approval_policy;
   if (policy && typeof policy === "object" && !Array.isArray(policy) && Object.keys(policy).length > 0) notes.push("The published revision defines an approval policy.");

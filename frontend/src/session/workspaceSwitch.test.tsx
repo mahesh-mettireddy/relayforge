@@ -8,9 +8,17 @@ import { useSession } from "./SessionProvider";
 
 const KEY = scopedKey({ tenantId: "ws-a", principalId: "p-1" }, "runs");
 
+let posted = 0;
+const sentKeys: (string | null)[] = [];
+
 function setup(wrap: (inner: typeof fetch) => typeof fetch) {
   const queryClient = newTestQueryClient();
-  const base = createFakeBackend();
+  posted = 0;
+  sentKeys.length = 0;
+  // A write that always fails with 503, so its intent key stays pending and a retry would reuse it.
+  const base = createFakeBackend({
+    routes: { "POST /v1/connectors/c1/validate": (r) => (sentKeys.push(r.headers.get("Idempotency-Key")), new Response("{}", { status: 503 })) },
+  });
   const backend = { ...base, fetchImpl: wrap(base.fetchImpl) };
   const cleared = vi.fn();
   const closed = vi.fn();
@@ -32,6 +40,16 @@ function setup(wrap: (inner: typeof fetch) => typeof fetch) {
         <p data-testid="tenant">{s.scope?.tenantId ?? "none"}</p>
         <p data-testid="switch">{s.switchState}</p>
         <button onClick={() => void s.switchWorkspace("ws-b")}>switch</button>
+        <button onClick={() => s.sessionScope.reset()}>reset</button>
+        <button
+          onClick={() =>
+            void s.client
+              .POST("/v1/connectors/{id}/validate", { params: { path: { id: "c1" }, header: { "Idempotency-Key": `proposed-${++posted}` } }, body: { revision_id: "r1" } })
+              .catch(() => undefined)
+          }
+        >
+          post
+        </button>
       </div>
     );
   }
@@ -63,6 +81,14 @@ describe("workspace switch confirms with the backend first", () => {
     expect(t.cleared).not.toHaveBeenCalled();
     expect(t.closed).not.toHaveBeenCalled();
     expect(t.queryClient.getQueryData(KEY)).toEqual(["keep"]);
+    // The pending intent key survives, so a retry of the same write still reuses it.
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(1));
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(2));
+    expect(sentKeys[1]).toBe(sentKeys[0]);
+    // And the session still addresses the old workspace.
+    expect(t.backend.calls.filter((c) => c.method === "POST").every((c) => c.headers.get("x-workspace") === null)).toBe(true);
   });
 
   it("keeps all state when the confirmation request fails", async () => {
@@ -80,6 +106,7 @@ describe("workspace switch confirms with the backend first", () => {
     expect(t.isAborted()).toBe(false);
     expect(t.cleared).not.toHaveBeenCalled();
     expect(t.queryClient.getQueryData(KEY)).toEqual(["keep"]);
+    expect(screen.getByTestId("switch")).toHaveTextContent("failed");
   });
 
   it("aborts, closes streams and clears caches only after the server confirms", async () => {
@@ -105,5 +132,35 @@ describe("workspace switch confirms with the backend first", () => {
     expect(t.closed).toHaveBeenCalled();
     expect(t.cleared).toHaveBeenCalled();
     expect(t.queryClient.getQueryData(KEY)).toBeUndefined();
+    // No cache entry of the old workspace remains, and nothing from the aborted request was written.
+    expect(t.queryClient.getQueryCache().findAll().filter((q) => JSON.stringify(q.queryKey).includes("ws-a"))).toEqual([]);
+  });
+
+  it("clears pending intent keys when the session scope resets (logout or identity change)", async () => {
+    const user = userEvent.setup();
+    setup((inner) => inner);
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a"));
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(1));
+    await user.click(screen.getByText("reset"));
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(2));
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+  });
+
+  it("clears pending intent keys on a confirmed switch, so the retry is a new intent and targets the new workspace", async () => {
+    const user = userEvent.setup();
+    const t = setup((inner) => inner);
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a"));
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(1));
+    await user.click(screen.getByText("switch"));
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-b"));
+    const before = t.backend.calls.length;
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(2));
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+    const post = t.backend.calls.slice(before).find((c) => c.method === "POST")!;
+    expect(post.headers.get("x-workspace")).toBe("beta");
   });
 });

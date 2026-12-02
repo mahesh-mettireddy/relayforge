@@ -10,7 +10,9 @@ import { EmptyState, ForbiddenState } from "../../components/PageState";
 import { Tabs } from "../../components/Tabs";
 import { useSession } from "../../session/SessionProvider";
 import { DraftForm } from "./draft";
+import { isInvalid, parseActivation, parseCapabilities } from "./activationDto";
 import { evaluateRunGate, type RunMode } from "./runGate";
+import { useNow } from "./useNow";
 import {
   buttonCls,
   ChangeError,
@@ -111,6 +113,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   const [goal, setGoal] = useState("");
   const [inputs, setInputs] = useState("{}");
   const [error, setError] = useState<DisplayError | undefined>();
+  const [refusal, setRefusal] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | undefined>();
   const [inputsError, setInputsError] = useState<string | undefined>();
   const start = useApiMutation<unknown, { mode: "live" | "shadow" | "dry_run"; goal: string; inputs: unknown; rev: string }>({
@@ -119,22 +122,24 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   });
   const pubId = text(published ?? {}, "id");
   const actItems = recs(acts.q.data?.items);
-  const activeFor = actItems.find((a) => (text(a, "effective_status") ?? text(a, "status")) === "ACTIVE" && text(a, "contract_revision_id") === pubId);
-  const hasCaps = actItems.some((a) => Array.isArray(a.capability_ids) && a.capability_ids.length > 0);
+  const expiries = actItems.map(parseActivation).flatMap((p) => (isInvalid(p) || p.contractRevisionId !== pubId ? [] : [p.expiresAt]));
+  // A ticking clock, so an activation that expires while the page is open disables live without a re-read.
+  const now = useNow(expiries);
+  const parsedActs = actItems.map(parseActivation).flatMap((p) => (isInvalid(p) ? [] : [p]));
+  const activeFor = parsedActs.find((a) => a.status === "ACTIVE" && a.staleReason === null && a.expiresAt > now && a.contractRevisionId === pubId);
+  const hasCaps = parsedActs.some((a) => (a.capabilityIds?.length ?? 0) > 0);
   const capsQ = useListQuery("/v1/capabilities", { enabled: can("capability:read") && can("activation:read") && hasCaps, limit: 100 });
-  const capabilities = capsQ.q.data && capsQ.q.data.next_cursor === null ? new Map(recs(capsQ.q.data.items).map((c) => [text(c, "id") ?? "", text(c, "effect_class") ?? ""])) : undefined;
-  // Expiry is judged at the time of the last activation read (pure, and a re-read re-evaluates it).
-  const now = acts.q.dataUpdatedAt;
-  const gate = (m: RunMode) =>
+  const capabilities = capsQ.q.data && capsQ.q.data.next_cursor === null ? parseCapabilities(capsQ.q.data.items) : undefined;
+  const gate = (m: RunMode, at: number) =>
     evaluateRunGate(m, {
       published,
       canCreateRun: can("run:create"),
       canReadActivations: can("activation:read"),
       activations: { unavailable: acts.q.unavailable, pending: acts.q.isPending && !acts.q.unavailable && !acts.q.displayError, items: actItems, truncated: acts.q.data?.next_cursor != null },
       capabilities,
-      now,
+      now: at,
     });
-  const gates = { dry_run: gate("dry_run"), shadow: gate("shadow"), live: gate("live") };
+  const gates = { dry_run: gate("dry_run", now), shadow: gate("shadow", now), live: gate("live", now) };
   const reasons: Record<string, string | null> = { dry_run: gates.dry_run.reason, shadow: gates.shadow.reason, live: gates.live.reason };
   const invalidate = useInvalidate();
   /** Admission answers are authoritative. 403 and 409 are shown as the server's decision and the gating data is re-read. */
@@ -152,13 +157,13 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
       <KeyValue
         items={[
           { label: "Published revision", value: published ? `Revision ${text(published, "revision_no") ?? "?"}` : "None" },
-          { label: "Active activation for it", value: !can("activation:read") ? undefined : acts.q.isPending ? "Loading" : acts.q.unavailable ? "UNAVAILABLE" : activeFor ? (text(activeFor, "id") ?? "Yes") : "None" },
+          { label: "Active activation for it", value: !can("activation:read") ? undefined : acts.q.isPending ? "Loading" : acts.q.unavailable ? "UNAVAILABLE" : activeFor ? activeFor.id : "None" },
         ]}
       />
       <ul className="mt-4 grid gap-3">
         {(["dry_run", "shadow", "live"] as const).map((m) => (
           <li key={m}>
-            <button type="button" className={buttonCls} disabled={reasons[m] !== null} onClick={() => { setError(undefined); setFormError(undefined); setInputsError(undefined); setMode(m); }}>
+            <button type="button" className={buttonCls} disabled={reasons[m] !== null} onClick={() => { setError(undefined); setFormError(undefined); setInputsError(undefined); setRefusal(undefined); setMode(m); }}>
               Start {m.replace("_", " ")} run
             </button>
             {reasons[m] ? <DisabledReason>Not eligible: {reasons[m]}</DisabledReason> : <DisabledReason>Eligible according to the data above. The server decides when you start.{gates[m].notes.length ? ` ${gates[m].notes.join(" ")}` : ""}</DisabledReason>}
@@ -173,11 +178,19 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
         description={`Starts a ${mode ?? ""} run of revision ${text(published ?? {}, "revision_no") ?? "?"}. The run is accepted for processing. Its outcome is shown in Runs.`}
         confirmLabel="Start run"
         busy={start.isPending}
+        confirmDisabled={mode !== null && reasons[mode] !== null}
         onConfirm={() => {
           const parsed = parseJsonObjectField(inputs);
           setFormError(!goal.trim() ? "A goal is required" : undefined);
           setInputsError(parsed.error);
-          if (!goal.trim() || parsed.error || !parsed.value || !mode || !pubId || gates[mode].reason !== null) return;
+          if (!goal.trim() || parsed.error || !parsed.value || !mode || !pubId) return;
+          // Re-evaluate against the real clock right before sending. The rendered state may be a tick old.
+          const fresh = gate(mode, Date.now()).reason;
+          if (fresh !== null) {
+            setRefusal(fresh);
+            return;
+          }
+          setRefusal(undefined);
           start.mutate(
             { mode, goal: goal.trim(), inputs: parsed.value, rev: pubId },
             {
@@ -195,6 +208,11 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
           );
         }}
       >
+        {mode !== null && (reasons[mode] ?? refusal) ? (
+          <p role="alert" data-testid="run-refusal" className="mb-2 text-sm text-danger">
+            Not eligible: {reasons[mode] ?? refusal} Nothing was started.
+          </p>
+        ) : null}
         <Field id="run-goal" label="Goal" error={formError}>
           <textarea id="run-goal" className={inputCls} rows={2} maxLength={4000} value={goal} onChange={(e) => setGoal(e.target.value)} />
         </Field>

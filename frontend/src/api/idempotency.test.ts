@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./client";
-import { createIntentKeys, newIdempotencyKey } from "./idempotency";
+import { toApiError } from "./errors";
+import { createIntentKeys, fingerprintIntent, INTENT_MAX_ENTRIES, INTENT_TTL_MS, newIdempotencyKey, SecureContextRequiredError } from "./idempotency";
 import { looksLikeSecretValue } from "./redaction";
 import { redact } from "../pages/studio/kit";
 import { toSafeArtifact } from "../pages/runs/runModel";
@@ -124,5 +125,53 @@ describe("intent key store bounds", () => {
     scope.registerClear(() => k.clear());
     scope.reset();
     expect(k.size).toBe(0);
+  });
+});
+
+describe("SHA-256 intent fingerprint without a fallback (C)", () => {
+  it("matches the SHA-256 test vector for a single part", async () => {
+    expect(await fingerprintIntent(["abc"])).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  it("joins parts with NUL so ['ab','c'] and ['a','bc'] differ", async () => {
+    expect(await fingerprintIntent(["ab", "c"])).not.toBe(await fingerprintIntent(["a", "bc"]));
+    expect(await fingerprintIntent(["a", "b"])).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("throws SecureContextRequiredError when SubtleCrypto is missing", async () => {
+    vi.stubGlobal("crypto", { randomUUID: () => "x" });
+    await expect(fingerprintIntent(["a"])).rejects.toBeInstanceOf(SecureContextRequiredError);
+    await expect(fingerprintIntent(["a"])).rejects.toThrow(/HTTPS .*localhost/);
+  });
+
+  it("sends no request when SubtleCrypto is missing, and the failure maps to a non-sending display error", async () => {
+    let sent = 0;
+    const client = createApiClient("http://localhost", ((): Promise<Response> => (sent++, Promise.resolve(new Response("{}", { status: 200 })))) as unknown as typeof fetch);
+    vi.stubGlobal("crypto", { randomUUID: () => "11111111-1111-4111-8111-111111111111" });
+    const err = await (client as unknown as { POST: (p: string, i: unknown) => Promise<unknown> })
+      .POST("/v1/connectors/{id}/validate", { params: { path: { id: "c1" }, header: { "Idempotency-Key": "k-1" } }, body: { a: 1 } })
+      .then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(SecureContextRequiredError);
+    expect(sent).toBe(0);
+    expect(toApiError(err).display).toEqual({ status: null, kind: "client", secureContextRequired: true });
+  });
+
+  it("still sends requests that carry no Idempotency-Key without SubtleCrypto", async () => {
+    let sent = 0;
+    const client = createApiClient("http://localhost", ((): Promise<Response> => (sent++, Promise.resolve(new Response("{}", { status: 200 })))) as unknown as typeof fetch);
+    vi.stubGlobal("crypto", {});
+    await (client as unknown as { GET: (p: string, i?: unknown) => Promise<unknown> }).GET("/v1/me");
+    expect(sent).toBe(1);
+  });
+
+  it("never stores the request body, keeps the documented bounds, and has no weaker fallback in source", async () => {
+    expect(INTENT_MAX_ENTRIES).toBe(200);
+    expect(INTENT_TTL_MS).toBe(15 * 60 * 1000);
+    const fp = await fingerprintIntent(["ws", "POST", "http://x/y", "", '{"secret":"hunter2"}']);
+    expect(fp).not.toContain("hunter2");
+    expect(fp).toHaveLength(64);
+    const src = (await import("./idempotency?raw")).default as string;
+    expect(src).not.toMatch(/cyrb53/);
+    expect(src).toMatch(/SHA-256/);
   });
 });

@@ -122,6 +122,7 @@ const CODE_TEXT: Partial<Record<string, string>> = {
 };
 
 export function describeError(d: DisplayError): string {
+  if (d.secureContextRequired) return "The request was not sent: this page needs a secure context (HTTPS or localhost) to protect repeated submissions. Nothing was sent.";
   const byCode = d.code ? CODE_TEXT[d.code] : undefined;
   if (byCode) return byCode;
   if (d.kind === "forbidden") return CODE_TEXT.FORBIDDEN!;
