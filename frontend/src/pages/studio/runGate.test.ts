@@ -27,4 +27,9 @@ describe("run gate", () => {
   it("warns that write capabilities are refused in dry run", () => {
     expect(evaluateRunGate("dry_run", base).notes.join(" ")).toMatch(/MODE_FORBIDS_WRITE/);
   });
+  it("treats a truncated activation list as unknown and disables live with a reason", () => {
+    const r = evaluateRunGate("live", { ...base, activations: { ...base.activations, truncated: true } });
+    expect(r.reason).toMatch(/longer than one page.*unknown/);
+    expect(evaluateRunGate("dry_run", { ...base, activations: { ...base.activations, truncated: true } }).reason).toBeNull();
+  });
 });

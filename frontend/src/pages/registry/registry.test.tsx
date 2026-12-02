@@ -114,6 +114,18 @@ describe("Register connector (secret references only)", () => {
     expect(bodies).toHaveLength(0);
   });
 
+  it.each(["[]", "42", '"x"', "null"])("rejects non-object configuration %s and sends nothing", async (raw) => {
+    const { user, bodies, dialog } = await open();
+    await fill(user, dialog, "orders/read");
+    const cfg = within(dialog).getByLabelText(/Safe configuration/);
+    await user.clear(cfg);
+    await user.click(cfg);
+    await user.paste(raw);
+    await user.click(within(dialog).getByRole("button", { name: "Register connector" }));
+    expect(await within(dialog).findByText(/Must be a JSON object/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+
   it("registers with a reference object only and shows the connector as not enabled", async () => {
     const { user, bodies, dialog } = await open();
     await fill(user, dialog, "orders/read");

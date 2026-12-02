@@ -294,6 +294,14 @@ describe("Workflow Studio detail", () => {
     expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
   });
 
+  it("disables live with an explicit reason when the activation list is truncated", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }], "cursor-2")) });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(/activation state is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+  });
+
   it("does not enable live while activations are loading", async () => {
     const user = userEvent.setup();
     detail(WRITE, { "GET /v1/activations": async () => (await new Promise((r) => setTimeout(r, 80)), json(page([{ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p" }]))) });

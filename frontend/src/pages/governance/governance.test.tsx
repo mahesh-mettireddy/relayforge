@@ -170,4 +170,25 @@ describe("Governance Center", () => {
     expect(screen.getByText(/Grants cannot be revoked here/)).toBeInTheDocument();
     expect(screen.getByText(/Outcome preview .* UNAVAILABLE/)).toBeInTheDocument();
   });
+
+  it("blocks publishing when the scope is not a JSON object and sends nothing", async () => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    setup(ALL, { "POST /v1/activations": async (r) => (posts.push(await r.clone().json()), json({}, 201)) });
+    await user.click(await screen.findByRole("tab", { name: "Activations" }));
+    await user.click(await screen.findByRole("button", { name: "Publish activation" }));
+    const d = await screen.findByRole("dialog", { name: "Publish activation" });
+    await user.type(within(d).getByLabelText("Contract revision ID"), "cr-1");
+    await user.type(within(d).getByLabelText(/Evaluation run ID/), "ev-1");
+    await user.type(within(d).getByLabelText("Expires"), "2030-01-01T00:00");
+    await user.click(await within(d).findByRole("checkbox", { name: /orders.read/ }));
+    const scope = within(d).getByLabelText(/Scope/);
+    await user.clear(scope);
+    await user.click(scope);
+    await user.paste("[1]");
+    await user.click(within(d).getByRole("button", { name: "Review and publish" }));
+    expect(await within(d).findByText(/Must be a JSON object/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Publish this activation?" })).not.toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+  });
 });

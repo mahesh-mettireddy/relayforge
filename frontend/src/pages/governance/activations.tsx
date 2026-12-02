@@ -257,8 +257,14 @@ export function ActivationPanel() {
             busy={publish.isPending}
             onConfirm={() => {
               setError(undefined);
+              const scope = parseJsonObjectField(f.scope);
+              if (scope.value === undefined) {
+                setConfirmPublish(false);
+                setFormError(scope.error ?? "Scope must be a JSON object");
+                return;
+              }
               publish.mutate(
-                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: parseJsonObjectField(f.scope).value ?? {} },
+                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: scope.value },
                 {
                   onSuccess: async () => {
                     setConfirmPublish(false);

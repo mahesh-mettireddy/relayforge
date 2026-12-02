@@ -9,7 +9,7 @@ export interface GateInput {
   canCreateRun: boolean;
   canReadActivations: boolean;
   /** Activation list state. */
-  activations: { unavailable: boolean; pending: boolean; items: Rec[] };
+  activations: { unavailable: boolean; pending: boolean; items: Rec[]; /** The list has more pages (next_cursor set), so it is incomplete. */ truncated?: boolean };
   /** Capability descriptors by id (effect_class), or undefined when they could not be read. */
   capabilities: Map<string, string> | undefined;
   now: number;
@@ -44,6 +44,7 @@ export function evaluateRunGate(mode: RunMode, g: GateInput): GateResult {
   if (mode === "live") {
     if (!g.canReadActivations) return { reason: "Your role cannot read activations, so live eligibility cannot be checked.", notes };
     if (g.activations.unavailable) return { reason: "Activations are UNAVAILABLE, so live eligibility is unknown.", notes };
+    if (g.activations.truncated) return { reason: "The activation list is longer than one page, so activation state is unknown. Live runs stay disabled until it can be read in full.", notes };
     if (g.activations.pending) return { reason: "Activations are still loading.", notes };
     if (mine.length === 0) {
       return {

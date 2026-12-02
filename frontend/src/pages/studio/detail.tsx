@@ -130,7 +130,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
       published,
       canCreateRun: can("run:create"),
       canReadActivations: can("activation:read"),
-      activations: { unavailable: acts.q.unavailable, pending: acts.q.isPending && !acts.q.unavailable && !acts.q.displayError, items: actItems },
+      activations: { unavailable: acts.q.unavailable, pending: acts.q.isPending && !acts.q.unavailable && !acts.q.displayError, items: actItems, truncated: acts.q.data?.next_cursor != null },
       capabilities,
       now,
     });

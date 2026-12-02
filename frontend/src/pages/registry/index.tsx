@@ -25,7 +25,7 @@ import {
   ListFooter,
   looksLikeSecretConfig,
   newIdempotencyKey,
-  parseJsonField,
+  parseJsonObjectField,
   primaryCls,
   QueryGate,
   quoted,
@@ -128,7 +128,7 @@ function ConnectorForm({ mode, initial, submitting, error, onSubmit, onCancel }:
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   function submit(e: FormEvent) {
     e.preventDefault();
-    const cfg = parseJsonField(s.config);
+    const cfg = parseJsonObjectField(s.config);
     const next: Record<string, string | undefined> = {
       name: mode === "register" && (!s.name.trim() || s.name.length > 120) ? "Name is required (up to 120 characters)" : undefined,
       config: cfg.error ?? (cfg.value !== undefined && looksLikeSecretConfig(cfg.value) ? "Configuration must not contain secret values. Use the secret reference fields." : undefined),
