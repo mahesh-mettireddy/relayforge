@@ -21,19 +21,26 @@ from relayforge.domain.policy import PolicySet
 from relayforge.forge.registry import ForgeRegistry
 from relayforge.infrastructure.context.gateway import PiGatewayClient
 from relayforge.infrastructure.context.repository import PgContextStore
+from relayforge.infrastructure.credentials import FileSecretResolver
 from relayforge.infrastructure.db.dsn import ConfigError, require_env, service_dsn
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.validation import ValidationActivities
+from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
 from relayforge.worker.schedule import ensure_reconciliation_schedule
 from relayforge.worker.workflows.reconciliation import SweepInput
 
 
+def _secrets_dir() -> Path:
+    return Path(os.environ.get("RELAYFORGE_SECRETS_DIR") or "/run/secrets")
+
+
 def _gateway_secret() -> bytes:
-    secrets_dir = Path(os.environ.get("RELAYFORGE_SECRETS_DIR") or "/run/secrets")
+    secrets_dir = _secrets_dir()
     try:
         return (secrets_dir / "gateway_hs256").read_text(encoding="utf-8").strip().encode("utf-8")
     except OSError as exc:
@@ -83,6 +90,8 @@ async def main() -> None:
         shadow=ShadowActivities(
             ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
         ),
+        # The resolver fails explicitly when the secrets directory is missing.
+        validation=ValidationActivities(dsn, SqlTargetFactory(FileSecretResolver(_secrets_dir()), privacy)),
     )
     await ensure_reconciliation_schedule(
         client,
