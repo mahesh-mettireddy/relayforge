@@ -43,6 +43,9 @@ class ImagePins(unittest.TestCase):
         self.assertEqual(len(re.findall(r"(?m)^FROM python:3\.12\.\d+-slim-trixie@sha256:", text)), 2)
         self.assertIn("--uid 10001", text)
         self.assertIn("--only-upgrade libzstd1", text)
+        # packages with no fix that are neither Essential nor depended on are purged, never the shell, apt or ca-certificates
+        self.assertRegex(text, r"apt-get purge -y mount login libncursesw6 openssl-provider-legacy")
+        self.assertNotRegex(text, r"--allow-remove-essential|--force-depends|dpkg (-P|--purge)")
         self.assertIn("--require-hashes", text)
         self.assertEqual(text.count("USER 10001"), 2)
 
@@ -55,6 +58,17 @@ class ImagePins(unittest.TestCase):
         self.assertLess(frontend.index("USER root"), frontend.index("USER 101"))
         gateway = (ROOT / "deploy/docker/gateway.Dockerfile").read_text()
         self.assertLess(gateway.index("apk upgrade"), gateway.index("USER node"))
+
+    def test_frontend_nginx_is_the_pinned_fixed_nginx_org_package(self):
+        # run 46899986852: `apk upgrade nginx` did not touch the nginx.org package, so 1.30.6-r1 stayed (4 CRITICAL, 2 HIGH)
+        text = (ROOT / "deploy/docker/frontend.Dockerfile").read_text()
+        self.assertRegex(text, r"ARG NGINX_APK_URL=https://nginx\.org/packages/alpine/v3\.24/main/x86_64/nginx-1\.30\.(?:[8-9]|\d\d)-r\d+\.apk")
+        self.assertRegex(text, r"ARG NGINX_APK_SHA256=[0-9a-f]{64}")
+        self.assertIn('sha256sum -c -', text)
+        self.assertIn("apk del nginx-module-xslt nginx-module-geoip nginx-module-image-filter nginx-module-njs", text)
+        self.assertIn('test "$(nginx -v 2>&1)" = "nginx version: nginx/1.30.8"', text)
+        self.assertNotRegex(text, r"apk upgrade --no-cache nginx\b")
+        self.assertLess(text.index("apk add --no-cache --allow-untrusted /tmp/nginx.apk"), text.index("USER 101"))
 
     def test_no_trivy_ignore_files(self):
         ignored = [p for p in ROOT.rglob("*") if p.name in (".trivyignore", ".trivyignore.yaml", "trivy.yaml")

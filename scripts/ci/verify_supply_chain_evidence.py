@@ -14,10 +14,12 @@ IMAGES = ("relayforge-api", "relayforge-worker", "relayforge-frontend", "relayfo
 
 
 def expected(image: str) -> list[str]:
-    return [f"supply-{image}/{image}.{kind}" for kind in ("digest.json", "cdx.json", "trivy.json")]
+    return [f"supply-{image}/{image}.{kind}" for kind in ("digest.json", "cdx.json", "trivy.json", "trivy-db.json")]
 
 
 EXPECTED_SINGLE = [
+    "supply-trivy-db/trivy-db-metadata.json",
+    "supply-trivy-db/trivy-version.json",
     "supply-python-audit/pip-audit.json",
     "supply-npm-audit-frontend/npm-audit-frontend.json",
     "supply-npm-audit-reasoning-worker/npm-audit-reasoning-worker.json",

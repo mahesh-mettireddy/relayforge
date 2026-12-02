@@ -1,7 +1,7 @@
 """Prove that a scanner executed, and read its verdict, from the report file it wrote.
 
 Usage: verify_scan_report.py <kind> <report> [--subject NAME] [--min N]
-kinds: trivy (JSON image report), cyclonedx (SBOM), pip-audit (JSON), npm-audit (JSON), gitleaks (JSON array).
+kinds: trivy (JSON image report), trivy-db (metadata.json of the vulnerability DB), cyclonedx (SBOM), pip-audit (JSON), npm-audit (JSON), gitleaks (JSON array).
 Exit 0: the tool ran and found nothing. 1: it ran and reported findings. 2: no usable report, so the tool did not
 run (missing file, empty file, wrong shape, too few packages). Exit 2 fails the job like exit 1 and says why.
 No ignore list. Every vulnerability or leak counts, except that trivy accepts --fail-on SEV[,SEV] to set the failing
@@ -44,6 +44,16 @@ def trivy(data, subject: str | None, minimum: int, fail_on: frozenset[str] = fro
                         f"{len(gated)} at {'/'.join(sorted(fail_on))}")
 
 
+def trivy_db(data, subject: str | None, minimum: int) -> tuple[int, str]:
+    """Trivy DB metadata.json: proves a database was downloaded and records when it was built."""
+    if not isinstance(data, dict) or data.get("Version") != 2:
+        raise LookupError("not a Trivy DB metadata file (Version 2 expected)")
+    missing = [k for k in ("UpdatedAt", "NextUpdate", "DownloadedAt") if not data.get(k)]
+    if missing:
+        raise LookupError(f"Trivy DB metadata lacks {', '.join(missing)}")
+    return 0, f"Trivy DB v{data['Version']}: UpdatedAt {data['UpdatedAt']}, NextUpdate {data['NextUpdate']}, DownloadedAt {data['DownloadedAt']}"
+
+
 def cyclonedx(data, subject: str | None, minimum: int) -> tuple[int, str]:
     if not isinstance(data, dict) or data.get("bomFormat") != "CycloneDX":
         raise LookupError("not a CycloneDX document")
@@ -77,7 +87,7 @@ def gitleaks(data, subject: str | None, minimum: int) -> tuple[int, str]:
     return len(data), f"gitleaks: {len(data)} leaks"
 
 
-KINDS = {"trivy": trivy, "cyclonedx": cyclonedx, "pip-audit": pip_audit, "npm-audit": npm_audit, "gitleaks": gitleaks}
+KINDS = {"trivy": trivy, "trivy-db": trivy_db, "cyclonedx": cyclonedx, "pip-audit": pip_audit, "npm-audit": npm_audit, "gitleaks": gitleaks}
 
 
 def main(argv: list[str]) -> int:

@@ -3,7 +3,10 @@ name: ci-supply-chain
 # scans, Syft CycloneDX SBOMs, image digest capture, dependency audits, licence report and a full-history gitleaks scan.
 # Every job proves that its tool executed by reading the report the tool wrote (scripts/ci/verify_scan_report.py,
 # exit 2 when the report is absent or empty) and fails otherwise. Findings are never suppressed: no ignore file. The
-# Trivy report keeps every severity; the gate fails on CRITICAL and HIGH, fixed or unfixed (TRIVY_FAIL_ON). Evidence job set, not part of the release policy stages until a green run on the candidate commit
+# Trivy report keeps every severity; the gate fails on CRITICAL and HIGH, fixed or unfixed (TRIVY_FAIL_ON). The
+# vulnerability database is downloaded once by the trivy-db job (bounded retry of the download only, two registries)
+# and handed to the image scans, which run with --skip-db-update. A missing database fails the image jobs; a scan is
+# never retried. Evidence job set, not part of the release policy stages until a green run on the candidate commit
 # proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md).
 on:
   pull_request:
@@ -30,9 +33,60 @@ env:
   PIP_AUDIT_VERSION: "2.7.3"
   # Failing severities for image scans. Owner confirmation pending (docs/operations/INTEGRATION_FINDINGS.md, F-SC-1).
   TRIVY_FAIL_ON: "CRITICAL,HIGH"
+  # Tried in order by the one DB download. Both are the same aquasecurity/trivy-db:2 artifact.
+  TRIVY_DB_REPOSITORIES: "ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2"
 
 jobs:
+  trivy-db:
+    # One database download for all image scans. Only the download is retried (three attempts, each against ghcr.io
+    # then mirror.gcr.io); no scan result is ever retried. The DB metadata (version, UpdatedAt, NextUpdate,
+    # DownloadedAt) is part of the evidence bundle.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Trivy ${{ env.TRIVY_VERSION }} (pinned by SHA-256)
+        run: |
+          curl -fsSL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz trivy
+          ./trivy --version | grep -F "${TRIVY_VERSION}"
+      - name: Download the Trivy vulnerability DB (bounded retry of the download only)
+        run: |
+          mkdir -p evidence
+          ok=""
+          for attempt in 1 2 3; do
+            if ./trivy image --download-db-only --cache-dir trivy-cache --db-repository "$TRIVY_DB_REPOSITORIES"; then ok=1; break; fi
+            echo "DB download attempt ${attempt} failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          test -n "$ok" || { echo "Trivy DB download failed after 3 attempts"; exit 1; }
+          test -s trivy-cache/db/trivy.db
+          cp trivy-cache/db/metadata.json evidence/trivy-db-metadata.json
+          ./trivy version --format json --cache-dir trivy-cache > evidence/trivy-version.json
+          python3 scripts/ci/verify_scan_report.py trivy-db evidence/trivy-db-metadata.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-db
+          path: trivy-cache/db/
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-trivy-db
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
   images:
+    needs: [trivy-db]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -95,10 +149,17 @@ jobs:
           echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
           tar -xzf trivy.tgz trivy
           ./trivy --version | grep -F "${TRIVY_VERSION}"
-      - name: Trivy image scan (report keeps all severities, no ignore file; fails on CRITICAL and HIGH, fixed or unfixed)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: trivy-db
+          path: trivy-cache/db
+      - name: Trivy image scan (shared DB, --skip-db-update; report keeps all severities, no ignore file; fails on CRITICAL and HIGH, fixed or unfixed)
         run: |
           mkdir -p evidence
-          ./trivy image --exit-code 0 --format json --output "evidence/${{ matrix.image }}.trivy.json" "${{ matrix.image }}"
+          test -s trivy-cache/db/trivy.db || { echo "Trivy DB is missing, no scan is possible"; exit 1; }
+          cp trivy-cache/db/metadata.json "evidence/${{ matrix.image }}.trivy-db.json"
+          python3 scripts/ci/verify_scan_report.py trivy-db "evidence/${{ matrix.image }}.trivy-db.json"
+          ./trivy image --skip-db-update --cache-dir trivy-cache --exit-code 0 --format json --output "evidence/${{ matrix.image }}.trivy.json" "${{ matrix.image }}"
           python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" --subject "${{ matrix.image }}" --fail-on "$TRIVY_FAIL_ON"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -224,7 +285,7 @@ jobs:
     # Collects the per-job artifacts and fails unless every expected file exists. Runs after failed jobs too, so the
     # reports of a failed scan are still bundled; it never turns a failed needed job into a pass (the check below
     # fails when a file is missing, and the final step fails when any needed job did not succeed).
-    needs: [images, python-audit, npm-audit, secrets, licences]
+    needs: [trivy-db, images, python-audit, npm-audit, secrets, licences]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

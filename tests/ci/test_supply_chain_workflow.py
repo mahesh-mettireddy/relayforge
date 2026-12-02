@@ -38,7 +38,7 @@ class WorkflowWiring(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read", WF)
         jobs = WF.split("\njobs:\n", 1)[1]
         names = re.findall(r"^  ([a-z-]+):\s*$", jobs, flags=re.M)
-        self.assertEqual(names, ["images", "python-audit", "npm-audit", "secrets", "licences", "evidence"])
+        self.assertEqual(names, ["trivy-db", "images", "python-audit", "npm-audit", "secrets", "licences", "evidence"])
         self.assertEqual(len(re.findall(r"timeout-minutes:", jobs)), len(names))
 
     def test_the_five_images_are_built_from_their_dockerfiles(self):
@@ -52,7 +52,7 @@ class WorkflowWiring(unittest.TestCase):
         for tool in ("SYFT", "TRIVY", "GITLEAKS"):
             self.assertRegex(WF, rf"{tool}_SHA256: [0-9a-f]{{64}}")
             self.assertIn(f'${{{tool}_SHA256}}  ', WF)
-        self.assertEqual(WF.count("sha256sum -c -"), 3)
+        self.assertEqual(WF.count("sha256sum -c -"), 4)  # trivy is installed in trivy-db and in images
         self.assertRegex(WF, r"PIP_AUDIT_VERSION: \"\d+\.\d+\.\d+\"")
 
     def test_each_tool_run_is_followed_by_a_report_check(self):
@@ -75,8 +75,47 @@ class WorkflowWiring(unittest.TestCase):
         self.assertIn('--fail-on "$TRIVY_FAIL_ON"', WF)
 
     def test_evidence_is_uploaded_even_when_a_scan_fails(self):
-        self.assertEqual(WF.count("if: always()"), 10)
-        self.assertEqual(WF.count("if-no-files-found: error"), 6)
+        self.assertEqual(WF.count("if: always()"), 11)
+        self.assertEqual(WF.count("if-no-files-found: error"), 8)
+
+
+class TrivyDb(unittest.TestCase):
+    """The DB is downloaded once, passed to the image scans, and its absence still fails them."""
+
+    def test_db_job_downloads_with_fallback_repositories_and_bounded_retry_of_the_download_only(self):
+        job = WF.split("  trivy-db:\n", 1)[1].split("\n  images:\n", 1)[0]
+        self.assertIn('TRIVY_DB_REPOSITORIES: "ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2"', WF)
+        self.assertIn('--download-db-only --cache-dir trivy-cache --db-repository "$TRIVY_DB_REPOSITORIES"', job)
+        self.assertIn("for attempt in 1 2 3", job)
+        self.assertNotIn("trivy image --exit-code", job)
+        self.assertIn("test -n \"$ok\" ||", job)
+        self.assertIn("trivy-db-metadata.json", job)
+        self.assertIn("trivy version --format json", job)
+        self.assertIn("name: trivy-db", job)
+        self.assertIn("name: supply-trivy-db", job)
+
+    def test_image_scans_use_the_shared_db_and_fail_without_it(self):
+        images = WF.split("\n  images:\n", 1)[1].split("\n  python-audit:\n", 1)[0]
+        self.assertIn("needs: [trivy-db]", images)
+        self.assertEqual(images.count("--skip-db-update --cache-dir trivy-cache"), 1)
+        self.assertIn("--skip-db-update --cache-dir trivy-cache", images)
+        self.assertIn("name: trivy-db\n          path: trivy-cache/db", images)
+        self.assertIn("test -s trivy-cache/db/trivy.db ||", images)
+        self.assertIn("verify_scan_report.py trivy-db", images)
+        self.assertNotIn("--download-db-only", images)
+        # the scan itself is not retried
+        self.assertNotRegex(images, r"for attempt|until |retry")
+
+    def test_evidence_job_waits_for_the_db_job(self):
+        self.assertIn("needs: [trivy-db, images, python-audit, npm-audit, secrets, licences]", WF)
+
+    def test_db_metadata_verdicts(self):
+        meta = {"Version": 2, "UpdatedAt": "2025-01-01T00:00:00Z", "NextUpdate": "2025-01-02T00:00:00Z", "DownloadedAt": "2025-01-01T01:00:00Z"}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(run("verify_scan_report.py", "trivy-db", write(d, "ok.json", meta)).returncode, 0)
+            self.assertEqual(run("verify_scan_report.py", "trivy-db", f"{d}/none.json").returncode, 2)
+            self.assertEqual(run("verify_scan_report.py", "trivy-db", write(d, "v.json", {**meta, "Version": 1})).returncode, 2)
+            self.assertEqual(run("verify_scan_report.py", "trivy-db", write(d, "n.json", {**meta, "NextUpdate": ""})).returncode, 2)
 
 
 class ScanReports(unittest.TestCase):

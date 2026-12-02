@@ -12,6 +12,7 @@ or inspected locally.
 | Backup and restore round trip on a native cluster, no skips | `ci-t06` (pgserver binaries) and `ci-fast/operations` | `tests/operations/test_backup_restore_pg.py` (skips without PostgreSQL binaries) |
 | Clean-clone build of api, worker, frontend, caddy, gateway | `ci-supply-chain` job `images` (matrix, needs Docker) | Dockerfile structure tests in `tests/ci` |
 | Image content verification (no tests, docs, secrets, dev dependencies; spaCy model only in worker) | `ci-supply-chain/images`, `scripts/ci/verify_image_content.py` | `tests/ci/test_supply_chain_workflow.py` runs `check_names` on synthetic file lists |
+| Trivy DB download once, shared with the image scans, DB timestamps recorded | `ci-supply-chain/trivy-db` | `tests/ci/test_supply_chain_workflow.py::TrivyDb` |
 | Trivy image scan, Syft CycloneDX SBOM, image digest | `ci-supply-chain/images` | report parser tests only |
 | pip-audit on the locked production set | `ci-supply-chain/python-audit` | report parser tests only |
 | `npm audit --omit=dev` for frontend and reasoning-worker | `ci-supply-chain/npm-audit` | report parser tests only |
@@ -51,7 +52,7 @@ creates its own scratch databases and roles, which would collide with the bootst
 
 ## Release policy
 
-`ci-t06/production-roles` and the six `ci-supply-chain` jobs are registered in `docs/evidence/release_policy.json` under
+`ci-t06/production-roles` and the seven `ci-supply-chain` jobs are registered in `docs/evidence/release_policy.json` under
 `non_gate_jobs`, so `tests/ci/test_workflow_policy.py::test_no_job_outside_policy` passes. They are not stages and do
 not block release. Promote a job to a mandatory stage only after a green run on the candidate commit, and add its JUnit
 spec at that time. `ci-supply-chain` produces no JUnit, so a promoted stage would need the evidence bundle checked by

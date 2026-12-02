@@ -27,8 +27,15 @@ FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453
 # pinned base digest does not yet carry the libzstd security update (CVE-2026-124851, fixed in 1.5.7+dfsg-1+deb13u1).
 # Only that package is upgraded; findings Debian has not fixed are documented in
 # docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md and stay visible to the CRITICAL,HIGH Trivy gate.
+# Run 46899986852 (trixie) left 53 OS findings, none with a Debian fixed version (trixie-security carries nothing
+# newer). Four packages are not needed at runtime, are not Essential and have no reverse dependency in the base image
+# (checked in its dpkg status): mount, login (su, login binaries), libncursesw6 (Python curses module) and
+# openssl-provider-legacy (OpenSSL legacy algorithms; the openssl CLI that ca-certificates needs stays). They are
+# purged. The rest (util-linux, ncurses, perl-base, sqlite, systemd libraries, libssl3t64) is Essential or depended on
+# by coreutils, bash, apt or ca-certificates, so it stays and is documented.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+ && apt-get purge -y mount login libncursesw6 openssl-provider-legacy \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin relayforge
 # The non-editable install puts the package in site-packages, so the migration job finds alembic.ini and the
