@@ -62,3 +62,16 @@ The encrypted (openssl) round trip, behavior on `postgres:16.6`, the Temporal re
 
 Also fixed from the details: UTF-16 or NUL-containing JUnit is rejected before parsing (gate and extension, with tests). Not changed: the `declare -A` bash 4 requirement in `detect.sh` (CI runs on Linux), the download size cap and 19-page limit (availability only), the `integration-gate` collect-only limit (documented), the duplicated ops run in the `backend` job, the `img` filename path check (images come from a fixed list in the supply-chain CLI; not re-traced), the 613-line notices file and the request to split the branch (the orchestrator owns branch layout).
 
+
+## Review task-final-sre-wave5: digest pins and verifier hardening
+
+| # | Decision | What changed or why not |
+|---|---|---|
+| 1 | FIXED | The `latest_attempt` check, its API call and its test are removed (it had been removed once before and came back). `RELEASE_GATE_EVIDENCE.md` no longer claims it. Staleness is caught by artifact binding to the run and `run_started_at`, and by the evidence index `run_attempt`. |
+| 2 | JUSTIFIED, documented | `promotion` and `dev-integration` stay as advisory modes. [RELEASE_GATE_EVIDENCE.md](RELEASE_GATE_EVIDENCE.md) says so and describes the base-branch checkout needed to make them a merge gate. Wiring that needs a `pull_request_target` workflow, which is a repository-security decision for the owner. `release` mode is unchanged. |
+| 3 | FIXED | The verifier writes `operations-evidence` to `RELEASE_GATE_EVIDENCE_OUT` through `read_zip_safely`, and `ci-release` no longer runs `gh run download`. |
+| 4 | DOCUMENTED | Partial re-runs fail closed. Re-run all jobs. Stated in `RELEASE_GATE_EVIDENCE.md`. |
+| 5 | JUSTIFIED, documented | Kept, because a newer base digest does not carry the fixes yet. Trade-off and removal condition are in [IMAGE_VULNERABILITY_REMEDIATION.md](IMAGE_VULNERABILITY_REMEDIATION.md). Versions are recorded in the per-image SBOM. |
+| 6 | FIXED | `download_artifact` catches `OSError` (covers `URLError`, timeouts) and returns a finding. Test added. |
+
+Not changed: `main()` wiring tests and image builds (no Docker or network here), the ignored manifest `classname_prefix`, and the overwrite semantics of `required_identities`.

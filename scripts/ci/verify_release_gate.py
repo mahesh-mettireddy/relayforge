@@ -165,7 +165,7 @@ def download_artifact(repo: str, token: str, run: dict, name: str, open_fn=_defa
         return None, findings
     try:
         return read_zip_safely(fetch_archive(str(art["archive_download_url"]), token, open_fn)), []
-    except ArtifactError as exc:
+    except (ArtifactError, OSError) as exc:  # OSError covers URLError and timeouts
         return None, [f"artifact {name}: {exc}"]
 
 
@@ -196,7 +196,6 @@ def main() -> int:
         r = cands[0]
         runs[wf] = {k: r.get(k) for k in ("id", "path", "head_sha", "status", "conclusion", "run_attempt", "run_started_at")}
         runs[wf]["wf"] = wf  # type: ignore[index]
-        runs[wf]["latest_attempt"] = api(repo, token, f"actions/runs/{r['id']}").get("run_attempt")  # type: ignore[index]
         if "@" not in str(r.get("path", "")):  # push runs report the bare path; rebuild the ref from the branch
             runs[wf]["path"] = f"{r.get('path', '')}@refs/heads/{r.get('head_branch', '')}"  # type: ignore[index]
         run_ids[wf] = r["id"]
@@ -222,6 +221,14 @@ def main() -> int:
             except ValueError:
                 indexes[stage] = None
                 extra.append(f"{stage}: evidence index {jspec['index']} is not valid JSON")
+    ev_out = os.environ.get("RELEASE_GATE_EVIDENCE_OUT")
+    if ev_out and "ci-fast" in run_ids:  # later steps read this copy instead of running an unbounded `gh run download`
+        files, found = download_artifact(repo, token, runs["ci-fast"], "operations-evidence")  # type: ignore[arg-type]
+        extra += [f"operations-evidence: {f}" for f in found]
+        for fname, content in (files or {}).items():
+            dest = pathlib.Path(ev_out) / fname
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(content)
     ids_out = os.environ.get("RELEASE_GATE_RUN_IDS_OUT")
     if ids_out:  # lets later steps reuse the exact runs this verifier checked
         pathlib.Path(ids_out).write_text(json.dumps(run_ids), encoding="utf-8")

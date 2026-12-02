@@ -94,6 +94,23 @@ class Download(unittest.TestCase):
             v.fetch_archive("https://h.example/a", "t", f)
 
 
+class NetworkErrors(unittest.TestCase):
+    def test_url_error_during_download_is_a_finding(self):
+        import urllib.error
+        from unittest import mock
+
+        def boom(url, headers):
+            raise urllib.error.URLError("timed out")
+
+        arts = [{"name": "ev", "expired": False, "created_at": "2026-01-02T00:05:00Z", "workflow_run": {"id": 7},
+                 "archive_download_url": "https://api.github.com/a"}]
+        r = {"id": 7, "wf": "ci-fast", "run_started_at": "2026-01-02T00:00:00Z"}
+        with mock.patch.object(v, "paged", return_value=arts):
+            files, findings = v.download_artifact("o/r", "t", r, "ev", open_fn=boom)
+        self.assertIsNone(files)
+        self.assertTrue(any("timed out" in f for f in findings))
+
+
 class Zip(unittest.TestCase):
     def test_good_zip_reads(self):
         self.assertEqual(v.read_zip_safely(make_zip({"a.xml": b"<x/>"})), {"a.xml": b"<x/>"})
@@ -148,7 +165,7 @@ class Zip(unittest.TestCase):
 
 def run(**kw):
     r = {"id": 7, "path": ".github/workflows/ci-fast.yml@refs/heads/main", "head_sha": HEAD, "status": "completed",
-         "run_attempt": 2, "latest_attempt": 2, "run_started_at": "2026-01-02T00:00:00Z"}
+         "run_attempt": 2, "run_started_at": "2026-01-02T00:00:00Z"}
     r.update(kw)
     return r
 
@@ -162,9 +179,6 @@ def art(**kw):
 class Binding(unittest.TestCase):
     def test_latest_attempt_passes(self):
         self.assertEqual(check_run("ci-fast", run(), HEAD), [])
-
-    def test_stale_attempt_rejected(self):
-        self.assertTrue(check_run("ci-fast", run(run_attempt=1, latest_attempt=2), HEAD))
 
     def test_artifact_of_older_run_rejected(self):
         got, findings = select_artifact("ci-fast", run(), [art(workflow_run={"id": 3})], "ev")

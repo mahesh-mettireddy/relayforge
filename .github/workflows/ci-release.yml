@@ -27,17 +27,16 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           RELEASE_GATE_RUN_IDS_OUT: ${{ runner.temp }}/gate-run-ids.json
+          RELEASE_GATE_EVIDENCE_OUT: ${{ github.workspace }}/ops-evidence
         run: python scripts/ci/verify_release_gate.py
       - name: Mandatory suites are proven by JUnit evidence for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-          GATE_RUN_IDS: ${{ runner.temp }}/gate-run-ids.json
         run: |
-          # Same run the verifier validated (path, ref, head SHA, completed), not a fresh "latest success" lookup.
-          run_id=$(python -c 'import json,os; print(json.load(open(os.environ["GATE_RUN_IDS"]))["ci-fast"])')
-          test -n "$run_id"
-          gh run download "$run_id" --name operations-evidence --dir ops-evidence
+          # ops-evidence comes from the run the verifier validated (path, ref, head SHA, completed), downloaded
+          # through its bounded zip reader. There is no second download here.
+          test -d ops-evidence
           python scripts/ops/release_gate_extension.py --manifest docs/operations/mandatory_suites.json \
             --evidence-dir ops-evidence --commit "$SHA" --require operations
       - name: Traceability has no VERIFIED row without evidence

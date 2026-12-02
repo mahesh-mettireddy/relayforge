@@ -216,9 +216,6 @@ def check_run(wf: str, run: dict[str, object] | None, head_sha: str, trusted_ref
         out.append(f"{wf}: run is for {run.get('head_sha')!r}, candidate head SHA is {head_sha}")
     if run.get("status") != "completed":
         out.append(f"{wf}: run status is {run.get('status')!r}, not completed")
-    latest = run.get("latest_attempt")
-    if latest is not None and run.get("run_attempt") != latest:
-        out.append(f"{wf}: run attempt {run.get('run_attempt')!r} is not the latest attempt {latest!r}")
     return out
 
 

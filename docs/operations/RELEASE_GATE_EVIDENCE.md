@@ -26,7 +26,7 @@ For the candidate head SHA, each workflow in the policy must have a run that:
 
 1. comes from `.github/workflows/<workflow>.yml` at a ref matching `trusted_refs` in the policy,
 2. has `head_sha` equal to the candidate and `status` completed,
-3. is the latest attempt: the verifier reads `actions/runs/<id>` and fails when the run's `run_attempt` differs from the latest attempt (jobs are read with `filter=latest`), and
+3. is the latest attempt of that run (the runs API returns the latest attempt and jobs are read with `filter=latest`; the verifier does not compare two values from the same API, which could not fail), and
 4. has `success` for every stage job. Skipped, missing, neutral, cancelled and unknown conclusions fail.
 
 Stages with a `junit` entry also need the named artifact from that same run, containing at least `min_tests` executed
@@ -92,14 +92,17 @@ streaming. `read_zip_safely` validates all entries before reading and then reads
 | Rejected names | absolute, `..` segment, backslash, drive letter, duplicate |
 | Rejected entry types | symlink |
 
-A violation becomes a gate finding for that stage. It never crashes the verifier and never passes.
+A violation becomes a gate finding for that stage. A network error or timeout while downloading (`OSError`, including `URLError`) is reported the same way. `ci-release` does not run a second `gh run download`: the verifier writes the operations evidence to `RELEASE_GATE_EVIDENCE_OUT` through the same bounded reader.
 
 ### Binding to the latest attempt and run
 
 An artifact is accepted only when its name matches exactly, it is not expired, `workflow_run.id` equals the verified run,
 and `created_at` is not before the run's `run_started_at` (the start of the latest attempt). Artifacts of older attempts
 or older runs are rejected with a finding. The run must have `head_sha` equal to the candidate, a trusted workflow path
-and ref, status completed and the latest `run_attempt`. Job names are matched exactly.
+and ref, and status completed. Job names are matched exactly.
+
+A partial re-run ("re-run failed jobs") cannot satisfy the gate: artifacts of jobs that did not re-run were created before the
+new `run_started_at` and are rejected as older attempts. This fails closed. Re-run all jobs instead.
 
 ### Named test identities
 
@@ -120,4 +123,10 @@ as malformed instead of as a test count shortfall.
 The mandatory stages, their non-deferrability, SHA binding, JUnit, identity and attempt checks are identical in all modes.
 A non-release pass prints that it does not authorize a release. Because `promotion` accepts the candidate branch, main
 does not need to be green before it can receive its first candidate (no bootstrap deadlock), while `release` still
-requires main or a tag. `ci-release` keeps the default and is unchanged.
+requires main or a tag. `ci-release` keeps the default.
+
+**Non-release modes are advisory.** Policy, manifest and the verifier are read from the checked-out candidate tree, and a
+candidate can lower `min_tests`, drop identities or edit the workflow that produced the JUnit. A `promotion` pass is
+feedback for the author, not proof. To make it a merge gate, run it from the base branch's checkout (policy, manifest
+and scripts from base) against the candidate SHA, for example from a `pull_request_target` workflow without checking out
+the PR head. That is not set up here. An unknown `RELEASE_GATE_MODE` fails the job with a `ValueError`.
