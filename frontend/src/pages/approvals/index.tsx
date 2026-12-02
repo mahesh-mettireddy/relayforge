@@ -1,3 +1,4 @@
+import { isDefinitiveResponse } from "../../api/idempotency";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -204,7 +205,8 @@ function ApprovalReview({ id }: { id: string }) {
       const display = (e as { display?: DisplayError }).display;
       setError(display);
       setIntent(null);
-      key.current = newIdempotencyKey();
+      // Keep the key when the outcome is unknown (network error, timeout, 5xx) so a retry replays the same decision.
+      if (display?.status != null && isDefinitiveResponse(display.status)) key.current = newIdempotencyKey();
       if (display?.kind === "conflict") {
         const fresh = (await q.refetch()).data;
         const changes = fresh ? changedFields(before, fresh) : [];

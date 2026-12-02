@@ -78,9 +78,7 @@ export function Time({ value }: { value: string | null | undefined }) {
   return <time dateTime={value}>{value.replace("T", " ").replace(/\.\d+/, "").replace("Z", " UTC")}</time>;
 }
 
-export function newIdempotencyKey(): string {
-  return globalThis.crypto.randomUUID();
-}
+export { newIdempotencyKey } from "../../api/idempotency";
 
 export function runPath(id: string, sub?: "mission" | "context"): string {
   return `/runs/${encodeURIComponent(id)}${sub ? `/${sub}` : ""}`;
@@ -121,6 +119,8 @@ export function QueryBoundary<D>({
 }
 
 /** Keys that could carry a storage location. They are never rendered (UI-109). */
+import { looksLikeSecretValue } from "../../api/redaction";
+
 const STORAGE_KEY = /(^|_)(url|uri|href|path|location|bucket|object_key|storage|presigned|signed)(_|$)/i;
 
 export interface SafeArtifact {
@@ -137,7 +137,12 @@ export function toSafeArtifact(raw: unknown): SafeArtifact | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
   const pick = (...keys: string[]): unknown => {
-    for (const k of keys) if (!STORAGE_KEY.test(k) && o[k] !== undefined && o[k] !== null) return o[k];
+    for (const k of keys) {
+      const v = o[k];
+      if (STORAGE_KEY.test(k) || v === undefined || v === null) continue;
+      if (typeof v === "string" && looksLikeSecretValue(v)) continue;
+      return v;
+    }
     return undefined;
   };
   const id = pick("id", "artifact_id");

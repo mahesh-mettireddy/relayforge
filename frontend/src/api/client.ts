@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import { createIntentKeys } from "./idempotency";
 import type { components, paths } from "./generated/schema";
 
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
@@ -67,8 +68,17 @@ export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, 
       }
     },
   });
+  const intents = createIntentKeys();
+  const scopes = new WeakMap<Request, string>();
   client.use({
-    onRequest({ request }) {
+    async onRequest({ request }) {
+      const proposed = request.headers.get("Idempotency-Key");
+      if (proposed) {
+        const body = await request.clone().text();
+        const scope = `${request.method} ${request.url} ${request.headers.get("If-Match") ?? ""} ${body}`;
+        scopes.set(request, scope);
+        request.headers.set("Idempotency-Key", intents.keyFor(scope, proposed));
+      }
       const workspace = options.getWorkspace?.();
       if (workspace) request.headers.set(WORKSPACE_HEADER, workspace);
       if (!SAFE_METHODS.has(request.method.toUpperCase())) {
@@ -76,6 +86,10 @@ export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, 
         if (token) request.headers.set(CSRF_HEADER, token);
       }
       return request;
+    },
+    onResponse({ request, response }) {
+      const scope = scopes.get(request);
+      if (scope) intents.settle(scope, response.status);
     },
   });
   return client;

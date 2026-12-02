@@ -33,8 +33,10 @@ export const num = (r: Rec, key: string): number | undefined => (typeof r[key] =
 export const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /** Idempotency-Key for one user intent. The key is created when the form is submitted and reused by retries of that intent. */
-export const newIdempotencyKey = (): string => globalThis.crypto?.randomUUID?.() ?? `rf-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+export { newIdempotencyKey } from "../../api/idempotency";
 export const quoted = (revision: string | number): string => `"${String(revision).replace(/^"|"$/g, "")}"`;
+
+import { looksLikeSecretValue as valueLooksSecret } from "../../api/redaction";
 
 const SECRET_NAME = /(password|passwd|token|api[_-]?key|private[_-]?key|secret|credential|authorization|bearer)/i;
 const REF_NAME = /(^|_)refs?$/i;
@@ -59,6 +61,7 @@ export function redact(value: unknown, parentKey = "", depth = 0): unknown {
       }),
     );
   }
+  if (typeof value === "string" && valueLooksSecret(value)) return "[redacted]";
   return value;
 }
 

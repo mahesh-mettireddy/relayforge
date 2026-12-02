@@ -123,6 +123,18 @@ No budget is defined in the repository, so no pass or fail is claimed. The Opera
 
 Independent Goldfish review status: PENDING_INDEPENDENT_REVIEW. No independent review has been performed. The findings above were found by the implementing agents' own tests and axe.
 
+### Review v1 (2026-12-02) resolution
+
+| # | Finding | Severity | Resolution |
+|---|---------|----------|------------|
+| 1 | Idempotency key minted per attempt | High | Fixed. `createApiClient` middleware (`src/api/client.ts`, `src/api/idempotency.ts`) binds the key to the intent (method, URL, If-Match, body). A retry after a network error, timeout, 408, 429 or 5xx reuses the key. A definitive response drops it. Covers every write path without per-page edits. Test: `src/api/idempotency.test.ts`. |
+| 2 | Approval key rotated on every error | High | Fixed. `approvals/index.tsx` rotates the key only for a definitive response (below 500, not 408 or 429). Also covered by the middleware test. |
+| 3 | SSE persistent gap not recovered | Medium | Fixed. `gapTimeoutMs` (default 10 s) starts when an early event is buffered and forces a resync if the gap stays open. Test: `src/sse/sse.test.ts`. |
+| 4 | Snapshot 401/403 loops | Medium | Fixed. A 401 or 403 from `fetchSnapshot` closes the stream without retry. 401 also calls `reportUnauthenticated` through `useRunStream`. Test: `src/sse/sse.test.ts`. |
+| 5 | Untyped write bodies via `raw()` | Medium | Not fixed, release gate. The generated schema declares no body properties for these endpoints, so the compiler cannot check them, and no backend is available here to confirm names. The assumed names stay listed in `endpoint-dependencies.md` item 2. Confirm against a running backend before merge. |
+| 6 | Key-name redaction only | Medium | Fixed for display. `src/api/redaction.ts` also redacts string values shaped like storage URLs, credentialed or presigned URLs, bearer tokens, cloud keys and JWTs, in `redact()` and `toSafeArtifact`. Test: `src/api/idempotency.test.ts`. Approval `material_arguments` stay unfiltered on purpose: the approver must see the exact bound payload, and the server rejects approvals whose material fields cannot be shown safely. Server redaction remains the control. |
+| 7 | Weak idempotency fallback | Low | Fixed. `newIdempotencyKey` uses `randomUUID`, then `getRandomValues`, and throws if neither exists. Test: `src/api/idempotency.test.ts`. |
+
 ## Known gaps
 
 - No Settings logout: the session provider has no logout and `contracts/openapi.json` defines no logout endpoint (no `/auth` paths), so none was added.

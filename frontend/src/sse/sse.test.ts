@@ -37,7 +37,7 @@ async function settle() {
   for (let i = 0; i < 8; i++) await tick();
 }
 
-function harness(opts: { snapshots: number[]; responses: (Response | (() => Response))[]; maxBuffered?: number; staleAfterAttempts?: number }) {
+function harness(opts: { snapshots: number[]; responses: (Response | (() => Response))[]; maxBuffered?: number; staleAfterAttempts?: number; gapTimeoutMs?: number; fetchSnapshot?: () => Promise<RunSnapshotInfo>; onAuthFailure?: (s: 401 | 403) => void }) {
   const applied: number[] = [];
   const snapshots: number[] = [];
   const states: StreamState[] = [];
@@ -55,13 +55,21 @@ function harness(opts: { snapshots: number[]; responses: (Response | (() => Resp
   const stream = createRunStream<RunSnapshotInfo>({
     runId: RUN,
     url: "http://localhost/v1/runs/x/events",
-    fetchSnapshot: () => Promise.resolve({ lastEventSequence: opts.snapshots[Math.min(snap++, opts.snapshots.length - 1)]! }),
+    fetchSnapshot: opts.fetchSnapshot ?? (() => Promise.resolve({ lastEventSequence: opts.snapshots[Math.min(snap++, opts.snapshots.length - 1)]! })),
     onSnapshot: (s) => snapshots.push(s.lastEventSequence),
     onEvent: (e) => applied.push(e.sequence),
     onState: (s) => states.push(s),
     fetchImpl,
-    setTimer: (fn) => timers.push(fn),
-    clearTimer: () => {},
+    setTimer: (fn) => {
+      timers.push(fn);
+      return fn;
+    },
+    clearTimer: (t) => {
+      const i = timers.indexOf(t as () => void);
+      if (i >= 0) timers.splice(i, 1);
+    },
+    ...(opts.gapTimeoutMs !== undefined ? { gapTimeoutMs: opts.gapTimeoutMs } : {}),
+    ...(opts.onAuthFailure ? { onAuthFailure: opts.onAuthFailure } : {}),
     ...(opts.maxBuffered !== undefined ? { maxBuffered: opts.maxBuffered } : {}),
     ...(opts.staleAfterAttempts !== undefined ? { staleAfterAttempts: opts.staleAfterAttempts } : {}),
   });
@@ -134,6 +142,39 @@ describe("run stream", () => {
     await settle();
     expect(h.applied).toEqual([1, 2, 3]);
     h.stream.close();
+  });
+
+  it("resyncs when a small gap does not fill before the gap timer fires", async () => {
+    const c1 = connection();
+    const c2 = connection();
+    const h = harness({ snapshots: [0, 3], responses: [c1.response, c2.response], gapTimeoutMs: 1000 });
+    h.stream.start();
+    await settle();
+    c1.push(frame(ev(1)) + frame(ev(3)));
+    await settle();
+    expect(h.applied).toEqual([1]);
+    expect(h.timers.length).toBe(1);
+    h.timers.shift()!();
+    await settle();
+    h.timers.shift()!(); // reconnect after the forced resync
+    await settle();
+    expect(h.snapshots).toEqual([0, 3]);
+    h.stream.close();
+  });
+
+  it("stops without retrying when the snapshot returns 401 and reports it", async () => {
+    const seen: number[] = [];
+    const h = harness({
+      snapshots: [0],
+      responses: [],
+      fetchSnapshot: () => Promise.reject({ display: { status: 401 } }),
+      onAuthFailure: (s) => seen.push(s),
+    });
+    h.stream.start();
+    await settle();
+    expect(seen).toEqual([401]);
+    expect(h.stream.state).toBe("closed");
+    expect(h.timers.length).toBe(0);
   });
 
   it("takes a new snapshot when a gap overflows the buffer", async () => {

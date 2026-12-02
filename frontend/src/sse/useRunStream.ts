@@ -15,7 +15,11 @@ export function useRunStream<S extends RunSnapshotInfo>(args: {
   onEvent: (event: RunEvent) => void;
   onState?: (state: StreamState) => void;
 }): void {
-  const { sessionScope, connection } = useSession();
+  const { sessionScope, connection, reportUnauthenticated } = useSession();
+  const report = useRef(reportUnauthenticated);
+  useEffect(() => {
+    report.current = reportUnauthenticated;
+  });
   const latest = useRef(args);
   useEffect(() => {
     latest.current = args;
@@ -31,6 +35,9 @@ export function useRunStream<S extends RunSnapshotInfo>(args: {
       fetchSnapshot: (s) => latest.current.fetchSnapshot(s),
       onSnapshot: (s) => latest.current.onSnapshot(s),
       onEvent: (e) => latest.current.onEvent(e),
+      onAuthFailure: (status) => {
+        if (status === 401) report.current();
+      },
       onState: (state, info) => {
         latest.current.onState?.(state);
         const map = { connected: "connected", reconnecting: "reconnecting", stale: "stale" } as const;

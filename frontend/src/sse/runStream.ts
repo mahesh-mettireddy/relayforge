@@ -30,6 +30,10 @@ export interface RunStreamOptions<S extends RunSnapshotInfo> {
   fetchImpl?: typeof fetch;
   /** Maximum out-of-order events held while waiting for a gap to fill. Beyond it the stream resyncs. */
   maxBuffered?: number;
+  /** Milliseconds an out-of-order event may wait for its gap to fill before the stream resyncs. */
+  gapTimeoutMs?: number;
+  /** Called when the snapshot read fails with 401 or 403. The stream closes and does not retry. */
+  onAuthFailure?: (status: 401 | 403) => void;
   baseDelayMs?: number;
   maxDelayMs?: number;
   /** Failed reconnect attempts before the state becomes `stale`. */
@@ -95,6 +99,7 @@ type Outcome = "ended" | "resync" | "terminal";
 export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOptions<S>): RunStream {
   const maxBuffered = opts.maxBuffered ?? 64;
   const baseDelay = opts.baseDelayMs ?? 500;
+  const gapTimeout = opts.gapTimeoutMs ?? 10000;
   const maxDelay = opts.maxDelayMs ?? 15000;
   const staleAfter = opts.staleAfterAttempts ?? 3;
   const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
@@ -108,12 +113,26 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
   let abort: AbortController | undefined;
   let timer: unknown;
   let attempts = 0;
+  let gapTimer: unknown;
+  let onGapTimeout: (() => void) | undefined;
   let needSnapshot = true;
   const buffer = new Map<number, RunEvent>();
 
   const setState = (s: StreamState, reason?: string) => {
     state = s;
     opts.onState?.(s, { ...(lastEventAt ? { lastEventAt } : {}), ...(reason ? { reason } : {}) });
+  };
+
+  const clearGapTimer = () => {
+    if (gapTimer !== undefined) clearTimer(gapTimer);
+    gapTimer = undefined;
+  };
+  const armGapTimer = () => {
+    if (gapTimer !== undefined || gapTimeout <= 0) return;
+    gapTimer = setTimer(() => {
+      gapTimer = undefined;
+      if (buffer.size > 0) onGapTimeout?.();
+    }, gapTimeout);
   };
 
   const apply = (e: RunEvent) => {
@@ -134,9 +153,11 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
         apply(b);
       }
       for (const k of buffer.keys()) if (k <= watermark) buffer.delete(k);
+      if (buffer.size === 0) clearGapTimer();
       return false;
     }
     buffer.set(e.sequence, e);
+    armGapTimer();
     return buffer.size > maxBuffered;
   };
 
@@ -168,9 +189,15 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
     const parser = new SseParser();
     const onAbort = () => void reader.cancel().catch(() => {});
     signal.addEventListener("abort", onAbort, { once: true });
+    let gapExpired = false;
+    onGapTimeout = () => {
+      gapExpired = true;
+      onAbort();
+    };
     try {
       for (;;) {
         const { done, value } = await reader.read();
+        if (gapExpired) return "resync";
         if (done) return "ended";
         for (const m of parser.push(decoder.decode(value, { stream: true }))) {
           const outcome = handleMessage(m.event, m.data);
@@ -178,6 +205,8 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
         }
       }
     } finally {
+      onGapTimeout = undefined;
+      clearGapTimer();
       signal.removeEventListener("abort", onAbort);
       void reader.cancel().catch(() => {});
     }
@@ -198,7 +227,19 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
     try {
       if (needSnapshot) {
         setState("snapshot");
-        const snap = await opts.fetchSnapshot(signal);
+        let snap: S;
+        try {
+          snap = await opts.fetchSnapshot(signal);
+        } catch (err) {
+          const e = err as { status?: unknown; display?: { status?: unknown } } | null;
+          const status = e?.status ?? e?.display?.status;
+          if (!closed && (status === 401 || status === 403)) {
+            setState("closed", String(status));
+            opts.onAuthFailure?.(status);
+            return;
+          }
+          throw err;
+        }
         if (closed) return;
         buffer.clear();
         watermark = snap.lastEventSequence;
@@ -243,6 +284,7 @@ export function createRunStream<S extends RunSnapshotInfo>(opts: RunStreamOption
     close() {
       closed = true;
       if (timer !== undefined) clearTimer(timer);
+      clearGapTimer();
       abort?.abort();
       buffer.clear();
       if (state !== "closed") setState("closed");
