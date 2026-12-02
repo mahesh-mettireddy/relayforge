@@ -17,14 +17,14 @@ Scope notes:
 
 | ID | Requirement | Source | Verification | Owner role |
 |---|---|---|---|---|
-| API-C-01 | Versioning. All business endpoints are under `/v1`. Health endpoints are unversioned (`/health/*`). The internal reasoning gateway uses `/internal/v1` and is never exposed publicly. Additive changes stay in `/v1`. A breaking change needs `/v2` and an ADR. | H§10 | T01, T26 | Backend |
+| API-C-01 | Versioning. All business endpoints are under `/v1`. Health endpoints are unversioned (`/health/*`). The browser session route `POST /auth/logout` is unversioned because it mirrors the cookie flow (ADR-25). The internal reasoning gateway uses `/internal/v1` and is never exposed publicly. Additive changes stay in `/v1`. A breaking change needs `/v2` and an ADR. | H§10 | T01, T26 | Backend |
 | API-C-02 | OpenAPI. The OpenAPI document is generated from Pydantic models. Models use strict mode and `extra = forbid`. The generated document is committed as a snapshot, and CI fails when code and snapshot differ. The UI uses a client generated from the snapshot. Hand-written duplicate DTOs need a recorded reason. | H§3, H§10 | T01, T27 | Backend, Frontend |
 | API-C-03 | Tenant resolution. The tenant is resolved from the authenticated identity plus the permitted workspace (session selection or a workspace claim verified against memberships). No request body, query or path field supplies a tenant ID. A request that names a tenant in a body field is rejected with 422 for the unknown field. The resolved tenant is set as transaction-local database context (DATA-RLS-03). | H§7, H§10 | T06 | Backend |
-| API-C-04 | Authentication. Bearer OIDC or verified JWT for API clients, same-origin session cookie for the browser. Details (issuer, audience, algorithms, rotation, CSRF) are in SECURITY.md. Mutations authenticated by cookie require the CSRF mechanism defined there. Bearer tokens are never accepted in a URL, including for SSE. | H§9, H§10 | T06, T22 | Backend, Security |
+| API-C-04 | Authentication. Bearer OIDC or verified JWT for API clients, same-origin session cookie for the browser. Details (issuer, audience, algorithms, rotation, CSRF) are in SECURITY.md. Mutations authenticated by cookie require the CSRF mechanism defined there. Bearer tokens are never accepted in a URL, including for SSE. A bearer client selects the workspace per request with `X-Workspace`. A cookie session changes workspace only through API-006, which rotates the session (ADR-25). | H§9, H§10 | T06, T22 | Backend, Security |
 | API-C-05 | Representations. IDs are UUID strings (lowercase, hyphenated). Timestamps are RFC 3339 UTC with `Z`. Money is `{ "amount": "<decimal string>", "currency": "<ISO 4217 uppercase>" }`. A decimal is always a JSON string, never a JSON number (DATA-HSH-01). Unknown values are `null` with a companion `state` field where it matters (for example `{ "value": null, "state": "UNKNOWN" }`). Unknown is never `0`. Enumerations are uppercase strings, except health states (`healthy`, `degraded`, `unavailable`, `unknown`) and run modes (`live`, `shadow`, `dry_run`), which follow H§8 and H§10. | H§7, H§10 | T03, T19, T24 | Backend |
 | API-C-06 | Pagination. List endpoints use cursor pagination: `limit` (default 50, maximum 200, proposed defaults) and opaque `cursor`. Response is `{ "items": [...], "next_cursor": "<opaque>|null" }`. Order is `(created_at DESC, id DESC)` unless stated. A cursor is signed, bound to the tenant, the endpoint and the filter set, and a modified or foreign cursor returns 400 `CURSOR_INVALID`. Filters are applied on the server. No total count is promised. | H§10 | T06, T24 | Backend |
 | API-C-07 | Limits. Maximum JSON body 1 MiB (proposed default). Artifact upload uses the per-artifact quota (DATA-ART-02) and returns 413 above it. Strings, arrays and object depth are bounded by the Pydantic models. Request header size and URL length are bounded at the proxy. Limits are configuration, and each limit has a test. | H§10 | T19, T21 | Backend |
-| API-C-08 | Idempotency. Every `POST`, `PUT` and `PATCH` that creates or changes state requires an `Idempotency-Key` header (8 to 200 printable ASCII characters). Missing key returns 400 `IDEMPOTENCY_KEY_REQUIRED`. The key is scoped to actor, tenant and operation (DATA-T07). Same key and same request hash returns the stored response with the original status and `Idempotent-Replayed: true`. Same key and a different hash returns 409 `IDEMPOTENCY_KEY_REUSED`. A request still running returns 409 `IDEMPOTENCY_IN_PROGRESS` with `Retry-After`. Concurrent requests with one key produce one effect (T11). | H§10, INV-16 | T11 | Backend |
+| API-C-08 | Idempotency. Every `POST`, `PUT` and `PATCH` that creates or changes state requires an `Idempotency-Key` header (8 to 200 printable ASCII characters). Missing key returns 400 `IDEMPOTENCY_KEY_REQUIRED`. The key is scoped to actor, tenant and operation (DATA-T07). Same key and same request hash returns the stored response with the original status and `Idempotent-Replayed: true`. Same key and a different hash returns 409 `IDEMPOTENCY_KEY_REUSED`. A request still running returns 409 `IDEMPOTENCY_IN_PROGRESS` with `Retry-After`. Concurrent requests with one key produce one effect (T11). Two session routes are exempt and are marked `NO-IK` with a reason in section 5: API-006 and API-007, because their responses set or clear cookies and a stored response must not be replayed. | H§10, INV-16 | T11 | Backend |
 | API-C-09 | Compare-and-swap. A revisioned resource returns `ETag: "<revision>"`. A change request sends `If-Match: "<revision>"`. Missing header where required returns 428 `PRECONDITION_REQUIRED`. A stale value returns 412 `PRECONDITION_FAILED`. Where the contract uses an explicit body field (`expected_control_revision`, `expected_goal_revision`), a stale value returns 409 `REVISION_CONFLICT`. `expected_control_revision` is optional for the dominating, idempotent commands PAUSE, CANCEL and REVOKE_CAPABILITY and is recorded when present (D-A20). A stale approval or activation dependency returns 409 with its specific code (`APPROVAL_STALE`, `ACTIVATION_STALE`). The response of every conflict carries the current `ETag` when the caller may see it. The client must refetch and, for approvals, review again. | H§10, INV-08 | T09, T10 | Backend |
 | API-C-10 | Asynchronous work. Endpoints that accept work and finish later return `202 Accepted` with a status link and never claim completion. Applies to run creation, commands, connector validation, evaluation runs, audit exports and reconciliation requests. The response is returned only after the durable commit (RF-05). | H§4 RF-05, H§10 | T05, T11, T14 | Backend |
 | API-C-11 | Overload and availability. Rate limits return 429 `RATE_LIMITED` with `Retry-After` in seconds. Admission limits and quotas return 429 with a quota code. An unavailable dependency or a full bounded queue returns 503 with `Retry-After` and retry advice in the envelope. Invalid input returns 422. | H§7, H§10 | T19, T24 | Backend |
@@ -218,51 +218,288 @@ EvidenceRef      { artifact_id: Id, locator: string(..200)|null, revision: int|n
 PrincipalRef     { id: Id, display_name: string|null, kind: "HUMAN"|"SERVICE" }
 ```
 
-Further resource schemas (`Connector`, `ConnectorRevision`, `Capability`, `Contract`, `ContractRevision`, `ModelProfile`, `PromptVersion`, `Policy`, `PrivacyPolicy`, `EvalDataset`, `EvalRun`, `Activation`, `Feedback`, `AuditEvent`, `AuditExport`, `Artifact`, `Membership`, `Grant`, `WorkspaceSettings`, `Operations`, `Me`, `Workspace`) follow the columns of the matching tables in DATA_MODEL.md, minus tenant ID, secret material and internal lease fields. Secret references are shown as `{provider, ref, version}`. Pydantic models are the source of truth and the generated OpenAPI is the published form.
+### 4.1 Resource schemas
+
+These schemas replace the earlier placeholder list (ADR-24). Each follows the matching DATA_MODEL.md table minus `tenant_id`, secret material and internal lease fields. Every object forbids extra fields. No schema is a bare object: where a field holds a JSON document, the schema says so, bounds it and states why (`x-relayforge-json-document`). Secrets appear only as `SecretRef` names. `PrincipalRef`, `Count`, `Usage`, `Link`, `RunMode` and `RunBudget` are defined above. Persisted decimals are `Dec` strings (API-C-05). Hashes are lowercase hex of 64 characters. Fields marked `?` are optional. All others are always present, and `|null` means the value may be null. Comments after `//` are part of the contract.
+
+```text
+SecretRef      { provider: string(1..64), ref?: string(1..200), version?: string(..100)|null }   // ref is required unless provider is "none". No field can carry a value.
+Classification "PUBLIC"|"INTERNAL"|"CONFIDENTIAL"|"RESTRICTED"
+ReasonRequest  { reason: string(1..2000) }
+
+// Identity and session
+Me                     { principal: PrincipalRef, workspace_id: Id, roles: string[], permissions: string[] }
+Workspace              { id: Id, slug: string(3..63), display_name: string(..200) }
+SwitchWorkspaceRequest { workspace_id: Id }
+HealthComponent        { name: string(1..100), state: "healthy"|"degraded"|"unavailable"|"unknown", checked_at: Ts }
+HealthDetail           { components: HealthComponent[] }
+
+// Connectors and capabilities (DATA-T08..T12)
+ConnectorHealth        { health_state: "healthy"|"degraded"|"unavailable"|"unknown", circuit_state: "CLOSED"|"OPEN"|"HALF_OPEN",
+                         last_probe_at: Ts|null, detail_code: string(..100)|null }
+ConnectorRevision      { id: Id, connector_id: Id, revision_no: int(>=1),
+                         lifecycle_state: "DISCONNECTED"|"REGISTERED"|"VALIDATING"|"VALIDATED"|"FAILED"|"SHADOW_READY"|"REVOKED"|"STALE",
+                         config: JsonDocument, config_hash: hex(64), manifest_hash: hex(64), adapter_fingerprint: string(1..200),
+                         read_secret_ref: SecretRef, write_secret_ref: SecretRef|null, network_scopes: string[],
+                         trust_state: "VERIFIED"|"UNVERIFIED", validated_at: Ts|null, created_by: Id, created_at: Ts, updated_at: Ts,
+                         revoked_at: Ts|null, revoke_reason: string(..2000)|null }
+Connector              { id: Id, name: string(1..120), protocol: "SQL"|"FILE"|"REST"|"MCP"|"BUILTIN", current_revision_id: Id|null,
+                         effective_state: ConnectorRevision.lifecycle_state or "ACTIVE", latest_revision: ConnectorRevision|null,
+                         health: ConnectorHealth|null, created_by: Id, created_at: Ts, updated_at: Ts, revision: int(>=1) }
+ConnectorDetail        { id: Id, name: string(1..120), protocol: "SQL"|"FILE"|"REST"|"MCP"|"BUILTIN", current_revision_id: Id|null,
+                         effective_state: ConnectorRevision.lifecycle_state or "ACTIVE", latest_revision: ConnectorRevision|null,
+                         health: ConnectorHealth|null, created_by: Id, created_at: Ts, updated_at: Ts, revision: int(>=1),
+                         revisions: ConnectorRevision[], capabilities: Capability[], latest_validation: ValidationReport|null }
+ConnectorCreate        { name: string(1..120), protocol: Connector.protocol, config: JsonDocument, read_secret_ref: SecretRef,
+                         write_secret_ref?: SecretRef, network_scopes: string[] }
+ConnectorRevisionCreate { config: JsonDocument, read_secret_ref: SecretRef, write_secret_ref?: SecretRef, network_scopes: string[],
+                         base_revision_no: int(>=1) }
+ConnectorValidateRequest { revision_id: Id }
+ValidationAccepted     { validation_id: Id, status_link: string }
+ValidationCheck        { check_id: string(1..100), outcome: "PASS"|"FAIL"|"INCONCLUSIVE", critical: bool, detail_code: string(..100)|null }
+ValidationReport       { id: Id, subject_type: "CONNECTOR_REVISION"|"CONTRACT_REVISION", subject_id: Id,
+                         outcome: "PENDING"|"PASSED"|"FAILED"|"INCONCLUSIVE", checks: ValidationCheck[], not_tested: string[],
+                         config_hash: hex(64), started_at: Ts, finished_at: Ts|null, artifact_id: Id|null, requested_by: Id }
+Capability             { id: Id, connector_id: Id, connector_revision_id: Id, capability_key: string(1..200), capability_version: int(>=1),
+                         descriptor_hash: hex(64), effect_class: "READ"|"WRITE", risk_class: "LOW"|"MEDIUM"|"HIGH",
+                         idempotency_support: "NONE"|"KEY"|"NATURAL",
+                         reconcile_support: "NONE"|"LOOKUP_BY_IDEMPOTENCY_KEY"|"LOOKUP_BY_MARKER",
+                         external_fencing: "NONE"|"VERSION_PRECONDITION"|"CONDITIONAL_UPDATE", absence_is_authoritative: bool,
+                         credential_class: "READ"|"WRITE", verification_capability_id: Id|null,
+                         verification_guarantee: "INDEPENDENT_CREDENTIAL"|"SAME_CREDENTIAL", freshness: "SOURCE_CHECK"|"NONE",
+                         input_schema: JsonDocument, output_schema: JsonDocument, data_classification: Classification,
+                         validation_state: ConnectorRevision.lifecycle_state, health_state: "healthy"|"degraded"|"unavailable"|"unknown",
+                         created_at: Ts }
+
+// Contracts (DATA-T13..T15)
+BusinessAssertion      { description: string(1..500), capability_key?: string(1..200), parameters: map<string, string|number|bool> }   // typed parameters only, no code or expressions (RF-02.17)
+ApprovalPolicy         { minimum_risk_class?: "LOW"|"MEDIUM"|"HIGH", expires_in_seconds?: int(60..604800) }
+EvaluationRequirements { required_kinds?: EvalKind[], min_cases?: int(>=1), min_pass_rate?: Dec }
+StepNode               { step_key: string(1..100), title: string(1..200), capability_ids: Id[], depends_on: string[] }
+StepGraphContext       { field_allowlist?: map<string, string[]>, constraints?: string[] }   // read by the context engine (default deny)
+StepGraph              { steps?: StepNode[], context?: StepGraphContext }
+ContractDraft          { input_schema: JsonDocument, output_schema: JsonDocument, business_assertions: map<string, BusinessAssertion>,
+                         budgets: map<RunBudget.kind, number(>=0)>, default_mode: RunMode, approval_policy: ApprovalPolicy,
+                         evaluation_requirements: EvaluationRequirements, step_graph: StepGraph, capability_ids: Id[],
+                         prompt_version_id: Id, model_profile_id: Id, policy_version_id: Id, privacy_version_id: Id }
+ContractValidationIssue { path: string(..500), code: string(..100), severity: "ERROR"|"WARNING", message: string(..500) }
+ContractValidation     { valid: bool, issues: ContractValidationIssue[] }
+ContractRevision       { id: Id, contract_id: Id, revision_no: int(>=1), state: "DRAFT"|"PUBLISHED",
+                         input_schema: JsonDocument, output_schema: JsonDocument, business_assertions: map<string, BusinessAssertion>,
+                         budgets: map<RunBudget.kind, number(>=0)>, default_mode: RunMode, approval_policy: ApprovalPolicy,
+                         evaluation_requirements: EvaluationRequirements, step_graph: StepGraph, capability_ids: Id[],
+                         prompt_version_id: Id, model_profile_id: Id, policy_version_id: Id, privacy_version_id: Id,
+                         content_hash: hex(64), published_at: Ts|null, published_by: Id|null,
+                         validation: ContractValidation|null, created_at: Ts, updated_at: Ts, revision: int(>=1) }   // content_hash of a DRAFT is computed on read and is the value publish expects. validation is null once PUBLISHED.
+ContractRevisionSummary { id: Id, contract_id: Id, revision_no: int(>=1), state: "DRAFT"|"PUBLISHED", content_hash: hex(64),
+                         prompt_version_id: Id, model_profile_id: Id, policy_version_id: Id, privacy_version_id: Id,
+                         published_at: Ts|null, created_at: Ts, updated_at: Ts, revision: int(>=1) }
+Contract               { id: Id, name: string(1..120), latest_published_revision_id: Id|null, draft_revision_id: Id|null,
+                         created_by: Id, created_at: Ts, updated_at: Ts, revision: int(>=1) }
+ContractCreate         { name: string(1..120), draft: ContractDraft }
+ContractDraftCreate    { base_revision_id?: Id }   // default: the latest published revision
+ContractPublishRequest { draft_revision_id: Id, expected_content_hash: hex(64) }
+ContractDiffChange     { path: string(1..500), before: JsonValue|null, after: JsonValue|null }
+ContractDiff           { from_revision_no: int(>=1), to_revision_no: int(>=1), changes: ContractDiffChange[] }
+
+// Profiles and versions (DATA-T16..T19)
+ModelCapabilities      { structured_output: bool, reasoning_tokens?: bool, cached_tokens?: bool }
+ModelCost              { input_per_mtok: Dec|null, output_per_mtok: Dec|null, currency: string(3)|null, state: "KNOWN"|"UNKNOWN" }
+PromptVersion          { id: Id, name: string(1..120), version_no: int(>=1), fingerprint: hex(64), author: Id,
+                         lifecycle: "DRAFT"|"APPROVED"|"RETIRED", template_ref: Id, variables_schema: JsonDocument, created_at: Ts }
+PromptVersionCreate    { name: string(1..120), template_ref: Id, variables_schema: JsonDocument, base_version_no?: int(>=1) }
+ModelProfile           { id: Id, name: string(1..120), version_no: int(>=1), fingerprint: hex(64), author: Id,
+                         lifecycle: "DRAFT"|"APPROVED"|"RETIRED", provider: string(1..64), model_id: string(1..200),
+                         capabilities: ModelCapabilities, region: string(..64)|null, context_limit_tokens: int(>=1),
+                         max_output_tokens: int(>=1), temperature: Dec|null, tokenizer_strategy: string(1..64), cost: ModelCost,
+                         allowed_destination_class: Classification, fallback_profile_id: Id|null, secret_ref: SecretRef, created_at: Ts }
+ModelProfileCreate     { name: string(1..120), provider: string(1..64), model_id: string(1..200), capabilities: ModelCapabilities,
+                         region?: string(..64), context_limit_tokens: int(>=1), max_output_tokens: int(>=1), temperature?: Dec,
+                         tokenizer_strategy: string(1..64), cost?: ModelCost, allowed_destination_class: Classification,
+                         fallback_profile_id?: Id, secret_ref: SecretRef, base_version_no?: int(>=1) }
+PolicyRule             { rule_id: string(1..100), effect: "ALLOW"|"APPROVAL"|"HARD_DENY", capabilities?: Id[], destinations?: string[],
+                         data_classes?: ("PUBLIC"|"INTERNAL"|"CONFIDENTIAL"|"PII"|"RESTRICTED")[], modes?: RunMode[],
+                         effects?: ("READ"|"WRITE")[] }   // absent selector means any, allowed only for HARD_DENY. ALLOW and APPROVAL need capabilities, destinations and data_classes (default deny, domain/policy/model.py)
+Policy                 { id: Id, name: string(1..120), version_no: int(>=1), fingerprint: hex(64), author: Id,
+                         lifecycle: "DRAFT"|"APPROVED"|"RETIRED", rules: PolicyRule[], diff_from_version_no: int(>=1)|null,
+                         diff_summary: string(..2000)|null, created_at: Ts }
+PolicyCreate           { name: string(1..120), rules: PolicyRule[], base_version_no?: int(>=1) }
+ClassificationRule     { rule_id: string(1..100), entity_type: string(1..100), field?: string(1..200), data_class: Classification,
+                         handling: "ALLOW"|"MASK"|"PSEUDONYMIZE"|"BLOCK" }
+CustomRecognizer       { recognizer_id: string(1..100), kind: "REGEX"|"DENY_LIST", pattern: string(1..500), data_class: Classification }
+RecognizerConfig       { entities: string[], min_score: Dec, custom_recognizers: CustomRecognizer[] }   // the privacy filter always fails closed, there is no switch for it
+DestinationRule        { destination: string(1..200), max_data_class: Classification }
+PrivacyPolicy          { id: Id, name: string(1..120), version_no: int(>=1), fingerprint: hex(64), author: Id,
+                         lifecycle: "DRAFT"|"APPROVED"|"RETIRED", classification_rules: ClassificationRule[],
+                         recognizer_config: RecognizerConfig, destination_allowlist: DestinationRule[], created_at: Ts }
+PrivacyPolicyCreate    { name: string(1..120), classification_rules: ClassificationRule[], recognizer_config: RecognizerConfig,
+                         destination_allowlist: DestinationRule[], base_version_no?: int(>=1) }
+
+// Runs, context and stream (DATA-T24, T49, T56)
+RunAccepted            { run_id: Id, status: "QUEUED", status_link: string, events_link: string, revision: int(>=1) }
+CancelRequest          { expected_control_revision?: int, reason?: string(..500) }
+ContextSectionView     { kind: "TRUSTED_INSTRUCTIONS"|"TASK_STATE"|"TOOL_SCHEMAS"|"EVIDENCE"|"HISTORY", item_count: int(>=0), estimated_tokens: int(>=0) }
+ContextFactRef         { entity_id: Id, revision_no: int(>=1), provenance_ref: string(..200)|null }
+ContextNote            { kind: "COMPACTION"|"INVALIDATION", code: string(1..100), detail: string(..300)|null }
+ContextEnvelopeView    { envelope_id: Id, step_id: Id|null, plan_revision_no: int(>=1), envelope_hash: hex(64), dependency_vector_hash: hex(64),
+                         composition: ContextSectionView[], fact_revisions: ContextFactRef[], selected_capability_ids: Id[],
+                         notes: ContextNote[], token_budget: int(>=1), estimated_input_tokens: int(>=0), input_tokens: Count,
+                         invalidated_at: Ts|null, invalidation_reason: string(..200)|null, created_at: Ts }   // metadata only, never prompt text
+RunContext             { run_id: Id, step_id: Id|null, envelopes: ContextEnvelopeView[] }
+RunEventDataRunCreated       { status: "QUEUED", mode: RunMode, contract_revision_id: Id }
+RunEventDataStatusChanged    { from: RunStatus, to: RunStatus, event: string(..100), reason_code: string(..100)|null }
+RunEventDataCommandAccepted  { command_id: Id, command_seq: int, type: CommandType }
+RunEventDataCommandApplied   { command_id: Id, command_type: CommandType, boundary: string(..100) }
+RunEventDataCommandRejected  { command_id: Id, reason_code: string(..100), boundary: string(..100) }
+RunEventDataStepStarted      { kind: string(..100) }
+RunEventDataStepFinished     { kind: string(..100), ok?: bool, reason_code?: string(..100)|null, outcome?: string(..100) }
+RunEventDataOther            { }   // map of scalar values, at most 50 keys. The data shape of the other event types is added with the handler that emits them (additive, API-S-02).
+RunEvent               { event_id: Id, run_id: Id, sequence: int(>=1), type: RunEventType, occurred_at: Ts, control_revision: int(>=0),
+                         step_id?: Id, action_id?: Id, attempt_id?: Id, trace_id?: string(32 hex), data?: RunEventData, data_ref?: ArtifactRef }   // exactly one of data and data_ref
+ArtifactRef            { artifact_id: Id }
+StreamSnapshotRequired { reason: "CURSOR_EXPIRED" }
+StreamClosing          { reason: "AUTH_EXPIRED"|"PERMISSION_REVOKED"|"SESSION_REVOKED"|"SLOW_CLIENT"|"SHUTDOWN"|"RUN_UNAVAILABLE" }
+
+// Evaluation and activation (DATA-T43..T48)
+EvalKind               "OFFLINE"|"SHADOW"|"REGRESSION"|"ADVERSARIAL"|"REPLAY"
+EvalProvenance         { source: string(1..200), description?: string(..1000) }
+EvalCaseInput          { case_key: string(1..100), split: "TRAIN_DEV"|"HOLDOUT", adversarial?: bool, input_artifact_id: Id,
+                         expected: JsonDocument, assertions: string[], feedback_id?: Id }
+EvalDataset            { id: Id, name: string(1..120), version_no: int(>=1), content_hash: hex(64),
+                         designation: "SYNTHETIC"|"PUBLIC"|"SANITIZED_FEEDBACK", provenance: EvalProvenance, data_handling: string(1..500),
+                         case_count: int(>=0), holdout_count: int(>=0), created_by: Id, created_at: Ts }   // holdout cases are counted, never listed (DATA-RLS-07)
+EvalDatasetCreate      { name: string(1..120), designation: EvalDataset.designation, cases?: EvalCaseInput[], artifact_id?: Id,
+                         provenance: EvalProvenance, data_handling: string(1..500) }   // exactly one of cases and artifact_id
+EvalRunCreate          { dataset_id: Id, contract_revision_id: Id, kind: EvalKind, baseline_run_id?: Id, snapshot_ref?: Id }
+EvalRunAccepted        { eval_run_id: Id, status_link: string }
+EvalCaseFailure        { case_key: string(1..100), outcome: "FAIL"|"INCONCLUSIVE"|"ERROR", reason_code: string(..100)|null }
+EvalBaselineComparison { baseline_run_id: Id, pass_rate_delta: Dec|null, regressions: int(>=0) }
+EvalSummary            { denominator: int(>=0), passed: int(>=0), failed: int(>=0), inconclusive: int(>=0), errored: int(>=0),
+                         pass_rate: Dec|null, critical_failures: int(>=0), case_failures: EvalCaseFailure[],
+                         baseline: EvalBaselineComparison|null, usage: Usage|null, known_limitations: string[] }   // pass_rate is null when the denominator is 0
+EvalEnvironment        { app_version: string(1..100), runtime: string(1..100), model_profile_id: Id|null }
+EvalRunSummary         { id: Id, dataset_id: Id, contract_revision_id: Id, kind: EvalKind,
+                         state: "QUEUED"|"RUNNING"|"COMPLETED"|"FAILED"|"INCONCLUSIVE", baseline_run_id: Id|null,
+                         denominator: int(>=0)|null, passed: int(>=0)|null, started_at: Ts|null, finished_at: Ts|null,
+                         created_at: Ts, updated_at: Ts, revision: int(>=1) }
+EvalRun                { id: Id, dataset_id: Id, contract_revision_id: Id, kind: EvalKind,
+                         state: "QUEUED"|"RUNNING"|"COMPLETED"|"FAILED"|"INCONCLUSIVE", dataset_hash: hex(64), grader_hash: hex(64),
+                         config_hash: hex(64), snapshot_ref: Id|null, baseline_run_id: Id|null, replay_marker: bool,
+                         write_count: int(>=0), summary: EvalSummary|null, environment: EvalEnvironment, started_at: Ts|null,
+                         finished_at: Ts|null, requested_by: Id, created_at: Ts, updated_at: Ts, revision: int(>=1) }
+ActivationScope        { modes: RunMode[] }   // the capability set is Activation.capability_ids, the tenant comes from identity. No other scope dimension exists (RF-04.08).
+ActivationCreate       { contract_revision_id: Id, eval_run_id: Id, capability_ids: Id[], expires_at: Ts, scope: ActivationScope }
+Activation             { id: Id, contract_revision_id: Id, scope: ActivationScope, capability_ids: Id[], manifest_hash: hex(64),
+                         hash_version: int(>=1), status: "ACTIVE"|"STALE"|"REVOKED"|"EXPIRED",
+                         effective_status: "ACTIVE"|"STALE"|"REVOKED"|"EXPIRED", stale_reason: string(..100)|null, eval_run_id: Id,
+                         approver_principal_id: Id, expires_at: Ts, revoked_by: Id|null, revoked_at: Ts|null,
+                         revoke_reason: string(..2000)|null, created_at: Ts, updated_at: Ts, revision: int(>=1) }
+
+// Feedback (DATA-T51)
+FeedbackCreate         { run_id?: Id, action_id?: Id, kind: "PLAN"|"INCORRECT_RESULT"|"FAILURE"|"OTHER", annotation: string(1..4000) }
+FeedbackReview         { decision: "ACCEPT"|"REJECT", sanitized_annotation?: string(1..4000), reason: string(1..2000) }
+Feedback               { id: Id, run_id: Id|null, action_id: Id|null, kind: FeedbackCreate.kind, annotation: string(1..4000), sanitized: bool,
+                         review_state: "PENDING"|"ACCEPTED"|"REJECTED", reviewed_by: Id|null, reviewed_at: Ts|null, submitted_by: Id,
+                         created_at: Ts, updated_at: Ts, revision: int(>=1) }
+
+// Audit, operations and artifacts (DATA-T40, T50, T53)
+AuditEvent             { id: Id, occurred_at: Ts, run_id: Id|null, action_id: Id|null, event_type: string(1..100),
+                         actor_kind: "HUMAN"|"SERVICE"|"SYSTEM", actor_principal_id: Id|null,
+                         decision: "ALLOW"|"DENY"|"APPROVAL_REQUIRED"|"N_A"|null, rule_ids: string[]|null, reason_code: string(..100)|null,
+                         request_id: string(..64)|null, trace_id: string(32 hex)|null, data: JsonDocument, data_ref: Id|null }   // data holds counts, rule IDs, hashes and references, never sensitive strings, at most 8 KiB
+AuditExportFilter      { from: Ts, to: Ts, run_id?: Id, action_id?: Id, event_type?: string(1..100) }
+AuditExportCreate      { filter: AuditExportFilter, format: "ndjson"|"csv" }
+AuditExport            { id: Id, requested_by: Id, filter: AuditExportFilter, format: "ndjson"|"csv",
+                         state: "REQUESTED"|"RUNNING"|"READY"|"FAILED"|"EXPIRED", artifact_id: Id|null, row_count: int(>=0)|null,
+                         expires_at: Ts, error_code: string(..100)|null, links: AuditExportLinks, created_at: Ts, updated_at: Ts,
+                         revision: int(>=1) }
+AuditExportLinks       { self: Link, artifact?: Link }   // artifact is present when state is READY
+OperationsMetric       { name: string(1..100), value: Dec|null, state: "MEASURED"|"UNKNOWN"|"UNAVAILABLE", unit: string(..20) }
+OperationsQueue        { name: string(1..100), depth: Count, oldest_age_seconds: Count }
+OperationsConnector    { connector_revision_id: Id, health_state: "healthy"|"degraded"|"unavailable"|"unknown", circuit_state: "CLOSED"|"OPEN"|"HALF_OPEN" }
+OperationsRecovery     { state: "OK"|"DEGRADED"|"UNKNOWN", pending_reconciliations: Count }
+OperationsFreshness    { computed_at: Ts, max_age_seconds: int(>=0) }
+Operations             { window: string(2..8), sample_count: Count, metrics: OperationsMetric[], queues: OperationsQueue[],
+                         connectors: OperationsConnector[], recovery_status: OperationsRecovery, freshness: OperationsFreshness }   // unknown is never zero
+Artifact               { id: Id, kind: "INPUT_FILE"|"REVIEW_PAYLOAD"|"CONTEXT_REF"|"RESPONSE"|"REPORT"|"EXPORT"|"PROMPT_TEMPLATE"|"ATTACHMENT",
+                         content_type: "text/csv"|"text/plain"|"application/json"|"application/pdf"|"application/x-ndjson",
+                         byte_size: int(>=0), checksum_sha256: hex(64), sensitivity: Classification, retention_class: string(1..100),
+                         expires_at: Ts|null, legal_hold: bool, state: "ACTIVE"|"DELETED", created_by: Id|null, source_run_id: Id|null,
+                         original_name: string(..255)|null, created_at: Ts }   // no storage reference is exposed
+ArtifactUpload         { file: binary, kind: "INPUT_FILE"|"ATTACHMENT", sensitivity: Classification, original_name?: string(1..255) }
+
+// Administration (DATA-T03, T04, T06)
+ExternalPrincipalRef   { issuer: string(1..500), subject: string(1..255) }
+Membership             { id: Id, principal: PrincipalRef, role_key: string(1..100), status: "ACTIVE"|"REVOKED", granted_by: Id,
+                         revoked_by: Id|null, revoked_at: Ts|null, reason: string(..2000)|null, created_at: Ts, updated_at: Ts,
+                         revision: int(>=1) }
+MembershipCreate       { principal_ref: ExternalPrincipalRef, role_key: string(1..100) }
+MembershipUpdate       { status?: "REVOKED", role_key?: string(1..100), reason: string(1..2000) }   // at least one of status and role_key
+Grant                  { id: Id, principal_id: Id, permission: string, resource_type: string(1..100), resource_id: Id|null,
+                         status: "ACTIVE"|"REVOKED", expires_at: Ts|null, granted_by: Id, revoked_at: Ts|null, created_at: Ts,
+                         updated_at: Ts, revision: int(>=1) }
+GrantCreate            { principal_id: Id, permission: string, resource_type: string(1..100), resource_id?: Id, expires_at?: Ts }
+WorkspaceQuotas        { max_concurrent_runs: int(>=0)|null, max_runs_per_hour: int(>=0)|null, max_artifact_bytes_each: int(>=0)|null,
+                         max_artifact_bytes_total: int(>=0)|null }   // null means not configured and is treated as deny where a quota must exist
+WorkspaceQuotasUpdate  { max_concurrent_runs?: int(>=0)|null, max_runs_per_hour?: int(>=0)|null, max_artifact_bytes_each?: int(>=0)|null,
+                         max_artifact_bytes_total?: int(>=0)|null }
+WorkspaceSettings      { quotas: WorkspaceQuotas, run_budget_ceilings: map<RunBudget.kind, Dec>,
+                         retention_days: map<"config"|"business"|"evidence"|"audit"|"operational"|"ephemeral"|"artifact", int(1..3650)>,
+                         updated_by: Id|null, updated_at: Ts, revision: int(>=1) }
+WorkspaceSettingsUpdate { quotas?: WorkspaceQuotasUpdate, run_budget_ceilings?: map<RunBudget.kind, Dec>,
+                         retention_days?: map<"config"|"business"|"evidence"|"audit"|"operational"|"ephemeral"|"artifact", int(1..3650)> }
+```
+
+`JsonDocument` is a bounded JSON object that the server validates for depth, size (at most 64 KiB) and forbidden keys (`value`, `secret`, `password`, `token`, `api_key`). It is used only where DATA_MODEL stores a `jsonb` document that has no fixed shape: JSON Schemas, safe connector configuration, expected case results and audit data. `JsonValue` is any JSON value inside a `ContractDiffChange`. Section 5.9 records the decisions for the frontend contract gaps, including the endpoints that are not in the specification.
 
 ## 5. Endpoints
 
-Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 if missing, 412 if stale (API-C-09). Reads return `ETag` for revisioned resources. Every endpoint resolves the tenant from identity only (API-C-03) and may also return the generic codes ERR-001 to ERR-006, ERR-010, ERR-011, ERR-110, ERR-111, ERR-112 and ERR-130. The status column lists the specific codes beyond those. Tests: T06 (tenant isolation) applies to every row, T22 (audit, scoped errors) applies to every mutation. Rows marked (A) are routes added to H§10 to make a stated behavior possible (see Open issues).
+Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 if missing, 412 if stale (API-C-09). NO-IK: exempt from `Idempotency-Key` for the stated reason (API-C-08). Every mutation authenticated by a session cookie also needs the `X-CSRF-Token` header and an allowed `Origin` (API-C-04, SEC-04). Bearer calls are exempt from CSRF. Reads return `ETag` for revisioned resources. Every endpoint resolves the tenant from identity only (API-C-03) and may also return the generic codes ERR-001 to ERR-006, ERR-010, ERR-011, ERR-110, ERR-111, ERR-112 and ERR-130. The status column lists the specific codes beyond those. Tests: T06 (tenant isolation) applies to every row, T22 (audit, scoped errors) applies to every mutation. Rows marked (A) are routes added to H§10 to make a stated behavior possible (see Open issues).
 
 ### 5.1 Health and identity
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-001 | `GET /health/live` | none | none | `{ status: "ok" }` | 200 | none | none | L1 |
-| API-002 | `GET /health/ready` | none | none | `{ status: "ready"|"not_ready" }`, no dependency detail, no secrets | 200, 503 | none | none | L1 |
-| API-003 | `GET /health/detail` | `ops:health_detail` | none | `{ components: [{ name, state: healthy|degraded|unavailable|unknown, checked_at }] }`, no host or credential data | 200 | none | `ops.health_detail_read` | L1 |
-| API-004 | `GET /v1/me` | `identity:read` | none | `Me { principal: PrincipalRef, workspace_id, roles: string[], permissions: string[] }` | 200 | none | none | L1 |
-| API-005 | `GET /v1/workspaces` | `identity:read` | none | `Page<Workspace { id, slug, display_name }>` limited to caller memberships | 200, 403 `WORKSPACE_NOT_PERMITTED` | none | none | L1 |
+| API-002 | `GET /health/ready` | none | none | `{ status: "ready" }`, no dependency detail, no secrets | 200, 503 `SERVICE_UNAVAILABLE` | none | none | L1 |
+| API-003 | `GET /health/detail` | `ops:health_detail` | none | `HealthDetail`, no host or credential data | 200 | none | `ops.health_detail_read` | L1 |
+| API-004 | `GET /v1/me` | `identity:read` | none | `Me` | 200 | none | none | L1 |
+| API-005 | `GET /v1/workspaces` | `identity:read` | `limit`, `cursor` | `Page<Workspace>` limited to caller memberships | 200, 403 `WORKSPACE_NOT_PERMITTED` | none | none | L1 |
+| API-006 (A) | `POST /v1/session/workspace` | `identity:read` | `SwitchWorkspaceRequest` | `200 Me` for the new workspace, with new session and CSRF cookies. The previous session is revoked and its workspace context is gone. | 200, 400 `BAD_REQUEST`, 403 `WORKSPACE_NOT_PERMITTED`, 422 | NO-IK: the response sets cookies and a stored response must never replay them. A repeated switch to the same workspace is harmless. | `session.workspace_switched` | L1 |
+| API-007 (A) | `POST /auth/logout` | `identity:read` | none | `204` without a body. The session is revoked and both cookies are cleared. | 204 | NO-IK: the response clears cookies and logging out twice is harmless. | `session.logout` | L1 |
 
 ### 5.2 Connectors and capabilities
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-010 | `GET /v1/connectors` | `connector:read` | `limit`, `cursor`, `protocol?`, `lifecycle_state?` | `Page<Connector>` with latest revision summary and health | 200 | none | none | L1 |
-| API-011 | `POST /v1/connectors` | `connector:write` | `{ name, protocol, config: object (safe config), read_secret_ref: {provider, ref, version}, write_secret_ref?: {provider, ref, version}, network_scopes }` | `201 Connector`, first `ConnectorRevision` in REGISTERED. Not enabled automatically. | 201, 409 `DUPLICATE_NAME`, 422 | IK | `connector.registered` | L1 |
-| API-012 | `GET /v1/connectors/{id}` | `connector:read` | none | `Connector` with revisions list, capabilities, health, validation summary, safe config, secret reference names only (never values) | 200, 404 | ETag | none | L1 |
-| API-013 | `POST /v1/connectors/{id}/revisions` | `connector:write` | `{ config, read_secret_ref, write_secret_ref?, network_scopes, base_revision_no }` | `201 ConnectorRevision` (new immutable revision in REGISTERED). An active revision is never mutated. | 201, 409 `STATE_CONFLICT`, 422 | IK, IM on connector | `connector.revision_created` | L1 |
-| API-014 | `POST /v1/connectors/{id}/validate` | `connector:validate` | `{ revision_id }` | `202 { validation_id, status_link }`, runs LLD STM-C-02 | 202, 409 `STATE_CONFLICT`, 429 `QUOTA_EXCEEDED` (validation admission limit) | IK | `connector.validation_requested` | L1 |
-| API-016 | `POST /v1/connectors/{id}/revisions/{revision_id}/revoke` | `connector:revoke` | `{ reason }` | `200 ConnectorRevision` in REVOKED (LLD STM-C-09). Activations that reference the revision are revoked (STM-V-03). REVOKED is terminal for the revision. | 200, 404, 409 `STATE_CONFLICT` (already REVOKED), 422 | IK, IM on the revision | `connector.revoked` | L1 |
+| API-011 | `POST /v1/connectors` | `connector:write` | `ConnectorCreate` (`name`, `protocol`, safe `config`, `read_secret_ref`, optional `write_secret_ref`, `network_scopes`). Secret references are names only. | `201 Connector`, first `ConnectorRevision` in REGISTERED. Not enabled automatically. | 201, 409 `DUPLICATE_NAME`, 422 | IK | `connector.registered` | L1 |
+| API-012 | `GET /v1/connectors/{id}` | `connector:read` | none | `ConnectorDetail` with revisions list, capabilities, health, latest validation report, safe config, secret reference names only (never values) | 200, 404 | ETag | none | L1 |
+| API-013 | `POST /v1/connectors/{id}/revisions` | `connector:write` | `ConnectorRevisionCreate` (`config`, `read_secret_ref`, optional `write_secret_ref`, `network_scopes`, `base_revision_no`) | `201 ConnectorRevision` (new immutable revision in REGISTERED). An active revision is never mutated. | 201, 409 `STATE_CONFLICT`, 422 | IK, IM on connector | `connector.revision_created` | L1 |
+| API-014 | `POST /v1/connectors/{id}/validate` | `connector:validate` | `ConnectorValidateRequest` | `202 ValidationAccepted`, runs LLD STM-C-02. Poll `status_link` (API-017). | 202, 409 `STATE_CONFLICT`, 429 `QUOTA_EXCEEDED` (validation admission limit) | IK | `connector.validation_requested` | L1 |
+| API-016 | `POST /v1/connectors/{id}/revisions/{revision_id}/revoke` | `connector:revoke` | `ReasonRequest` | `200 ConnectorRevision` in REVOKED (LLD STM-C-09). Activations that reference the revision are revoked (STM-V-03). REVOKED is terminal for the revision. | 200, 404, 409 `STATE_CONFLICT` (already REVOKED), 422 | IK, IM on the revision | `connector.revoked` | L1 |
 | API-015 | `GET /v1/capabilities` | `capability:read` | `limit`, `cursor`, `connector_id?`, `effect_class?` | `Page<Capability>` limited to allowed scoped descriptors with current validation state and health. Unconfigured or unknown capabilities do not appear. | 200 | none | none | L1 |
+| API-017 (A) | `GET /v1/connectors/{id}/validations/{validation_id}` | `connector:read` | none | `ValidationReport`. The outcome is PENDING until the validation workflow completes and the report is immutable afterwards. | 200, 404 | none | none | L1 |
 
 ### 5.3 Contracts, profiles, policies
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-020 | `GET /v1/contracts` | `contract:read` | `limit`, `cursor`, `q?` | `Page<Contract>` | 200 | none | none | L1 |
-| API-021 | `POST /v1/contracts` | `contract:write` | `{ name, draft: ContractDraft }` | `201 Contract` with a DRAFT revision | 201, 409 `DUPLICATE_NAME`, 422 | IK | `contract.created` | L1 |
-| API-022 (A) | `PUT /v1/contracts/{id}/draft` | `contract:write` | `ContractDraft` | `200 ContractRevision` (DRAFT) | 200, 409 `STATE_CONFLICT` (published), 412, 422 | IK, IM on draft | `contract.draft_updated` |
+| API-021 | `POST /v1/contracts` | `contract:write` | `ContractCreate` | `201 Contract` with a DRAFT revision | 201, 409 `DUPLICATE_NAME`, 422 | IK | `contract.created` | L1 |
+| API-022 (A) | `PUT /v1/contracts/{id}/draft` | `contract:write` | `ContractDraft` | `200 ContractRevision` (DRAFT) | 200, 409 `STATE_CONFLICT` (published), 412, 422 | IK, IM on draft | `contract.draft_updated` | L1 |
 | API-023 | `GET /v1/contracts/{id}/revisions` | `contract:read` | `limit`, `cursor` | `Page<ContractRevisionSummary>` | 200, 404 | none | none | L1 |
-| API-024 (A) | `GET /v1/contracts/{id}/revisions/{revision_id}` | `contract:read` | none | `ContractRevision` (inspect) | 200, 404 | ETag | none |
-| API-025 (A) | `GET /v1/contracts/{id}/diff?from={rev}&to={rev}` | `contract:read` | query | `{ changes: [{ path, before, after }] }` (compare) | 200, 404, 422 | none | none |
-| API-026 | `POST /v1/contracts/{id}/publish` | `contract:publish` | `{ draft_revision_id, expected_content_hash }` | `201 ContractRevision` PUBLISHED and immutable. Validates schema, references, DAG, budgets, capability set. Unsafe changes revoke or stale dependent activations. | 201, 409 `REVISION_CONFLICT`, 422 | IK, IM on draft | `contract.published` | L1 |
+| API-024 (A) | `GET /v1/contracts/{id}/revisions/{revision_id}` | `contract:read` | none | `ContractRevision` (inspect) | 200, 404 | ETag | none | L1 |
+| API-025 (A) | `GET /v1/contracts/{id}/diff?from={rev}&to={rev}` | `contract:read` | query | `ContractDiff` (compare) | 200, 404, 422 | none | none | L1 |
+| API-026 | `POST /v1/contracts/{id}/publish` | `contract:publish` | `ContractPublishRequest` | `201 ContractRevision` PUBLISHED and immutable. Validates schema, references, DAG, budgets, capability set. Unsafe changes revoke or stale dependent activations. | 201, 409 `REVISION_CONFLICT`, 422 | IK, IM on draft | `contract.published` | L1 |
+| API-027 (A) | `GET /v1/contracts/{id}` | `contract:read` | none | `Contract` with the latest published and the open draft revision IDs | 200, 404 | ETag | none | L1 |
+| API-028 (A) | `POST /v1/contracts/{id}/draft` | `contract:write` | `ContractDraftCreate` | `201 ContractRevision`, a new DRAFT with the next `revision_no`, copied from the base revision (default: the latest published one). | 201, 404, 409 `STATE_CONFLICT` (a draft already exists), 412, 422 | IK, IM on contract | `contract.draft_created` | L1 |
 | API-030 | `GET /v1/model-profiles` | `profile:read` | `limit`, `cursor` | `Page<ModelProfile>` safe metadata only | 200 | none | none | L1 |
 | API-031 | `POST /v1/model-profiles` | `profile:write` | `ModelProfileCreate` (provider, model ID, capabilities, region, context limit, temperature, output cap, tokenizer strategy, cost metadata, destination class, fallback profile, secret ref) | `201 ModelProfile` immutable version | 201, 409 `DUPLICATE_NAME`, 422 `MODEL_UNSUPPORTED` when structured output is not supported | IK | `model_profile.created` | L1 |
 | API-032 | `GET /v1/prompt-versions` | `profile:read` | `limit`, `cursor` | `Page<PromptVersion>` safe metadata | 200 | none | none | L1 |
 | API-033 | `POST /v1/prompt-versions` | `profile:write` | `PromptVersionCreate` | `201 PromptVersion` immutable | 201, 422 | IK | `prompt_version.created` | L1 |
 | API-034 | `GET /v1/policies` | `policy:read` | `limit`, `cursor`, `diff_from?` | `Page<Policy>` with revision diffs | 200 | none | none | L1 |
-| API-035 | `POST /v1/policies` | `policy:write` | `PolicyCreate { name, rules, base_version_no }` | `201 Policy` immutable version, bumps the revocation epoch (DATA-CAS-03) | 201, 409 `REVISION_CONFLICT`, 422 | IK, base version as explicit field | `policy.created` with diff summary | L1 |
+| API-035 | `POST /v1/policies` | `policy:write` | `PolicyCreate` (`name`, `rules`, optional `base_version_no`) | `201 Policy` immutable version, bumps the revocation epoch (DATA-CAS-03) | 201, 409 `REVISION_CONFLICT`, 422 | IK, base version as explicit field | `policy.created` with diff summary | L1 |
 | API-036 | `GET /v1/privacy-policies` | `privacy:read` | `limit`, `cursor` | `Page<PrivacyPolicy>` | 200 | none | none | L1 |
 | API-037 | `POST /v1/privacy-policies` | `privacy:write` | `PrivacyPolicyCreate` | `201 PrivacyPolicy` immutable version, bumps the revocation epoch | 201, 409, 422 | IK, base version as explicit field | `privacy_policy.created` | L1 |
 
@@ -270,16 +507,16 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
-| API-040 | `POST /v1/runs` | `run:create` | `RunCreate` | `202 { run_id, status: "QUEUED", status_link, events_link, revision }` after the durable commit (LLD 14.1). Checks tenant, permission, quotas, mode, activation, schema, idempotency. | 202, 403 `MODE_FORBIDS_WRITE`, 409 `ACTIVATION_REQUIRED`/`ACTIVATION_STALE`/`IDEMPOTENCY_KEY_REUSED`, 422, 429 `QUOTA_EXCEEDED`, 503 `OVERLOADED` | IK (stored as run submission key, DATA-T24) | `run.admitted` | L1 |
+| API-040 | `POST /v1/runs` | `run:create` | `RunCreate` | `202 RunAccepted` after the durable commit (LLD 14.1). Checks tenant, permission, quotas, mode, activation, schema, idempotency. | 202, 403 `MODE_FORBIDS_WRITE`, 409 `ACTIVATION_REQUIRED`/`ACTIVATION_STALE`/`IDEMPOTENCY_KEY_REUSED`, 422, 429 `QUOTA_EXCEEDED`, 503 `OVERLOADED` | IK (stored as run submission key, DATA-T24) | `run.admitted` | L1 |
 | API-041 | `GET /v1/runs` | `run:read` | `limit`, `cursor`, `status?`, `contract_id?`, `created_from?`, `created_to?`, `q?` | `Page<Run>` with freshness timestamp | 200 | none | none | L1 |
 | API-042 | `GET /v1/runs/{id}` | `run:read` | none | `Run` authoritative projection with `revision` and `last_event_sequence` from one consistent view (DATA-CAS-04) | 200, 404 | ETag = run revision | none | L1 |
 | API-043 | `POST /v1/runs/{id}/commands` | per type: `run:steer`, `run:cancel`, `run:revoke_capability`, `run:adjust_budget` | `CommandCreate` | `202 Command` in state PERSISTED with `command_id`, `command_seq`. Durable acknowledgement after commit. Application is asynchronous and reported by state `APPLIED` or `REJECTED`. | 202, 409 `REVISION_CONFLICT`/`RUN_TERMINAL`/`STATE_CONFLICT`, 422, 422 `BUDGET_CEILING_EXCEEDED` | IK, explicit `expected_control_revision` (409), optional for PAUSE, CANCEL, REVOKE_CAPABILITY | `command.accepted` | L1 |
-| API-044 | `POST /v1/runs/{id}/cancel` | `run:cancel` | `{ expected_control_revision?, reason? }` | Same handler and same semantics as API-043 with `type = CANCEL`. Returns `202 Command`. Not a separate code path. | same as API-043 | IK, optional `expected_control_revision` | `command.accepted` | L1 |
+| API-044 | `POST /v1/runs/{id}/cancel` | `run:cancel` | `CancelRequest` | Same handler and same semantics as API-043 with `type = CANCEL`. Returns `202 Command`. Not a separate code path. | same as API-043 | IK, optional `expected_control_revision` | `command.accepted` | L1 |
 | API-045 | `GET /v1/runs/{id}/events` | `run:read` | `after?` (sequence), header `Last-Event-ID` | `text/event-stream` (section 6) | 200, 404, 410 `STREAM_CURSOR_EXPIRED`, 409 `STREAM_CURSOR_AHEAD`, 429 `STREAM_LIMIT_EXCEEDED` | none | none | L1 |
 | API-046 | `GET /v1/runs/{id}/actions` | `run:read` | `limit`, `cursor`, `status?` | `Page<ActionView>` execution evidence, attempts, receipts, reconciliation status. No raw sensitive arguments. | 200, 404 | none | none | L1 |
-| API-047 | `GET /v1/runs/{id}/context` | `run:read` | `step_id?` | Sanitized context metadata only: composition, token estimates versus actual (`Count` objects), budget, selected capabilities, fact revisions and provenance, compaction and invalidation notes. No raw prompt by default. | 200, 404 | none | none | L1 |
+| API-047 | `GET /v1/runs/{id}/context` | `run:read` | `step_id?` | `RunContext`: Sanitized context metadata only: composition, token estimates versus actual (`Count` objects), budget, selected capabilities, fact revisions and provenance, compaction and invalidation notes. No raw prompt by default. | 200, 404 | none | none | L1 |
 | API-048 | `GET /v1/runs/{id}/artifacts` | `artifact:read` | `limit`, `cursor` | `Page<Artifact>` (metadata) the caller may access | 200, 404 | none | none | L1 |
-| API-049 (A) | `GET /v1/runs/{id}/commands` | `run:read` | `limit`, `cursor`, `state?` | `Page<Command>` exposing delivery and application state separately (LLD OBX-I-08) | 200, 404 | none | none |
+| API-049 (A) | `GET /v1/runs/{id}/commands` | `run:read` | `limit`, `cursor`, `state?` | `Page<Command>` exposing delivery and application state separately (LLD OBX-I-08) | 200, 404 | none | none | L1 |
 
 ### 5.5 Approvals and reconciliation
 
@@ -296,41 +533,65 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-060 | `GET /v1/eval-datasets` | `eval:read` | `limit`, `cursor` | `Page<EvalDataset>`. Holdout cases are not listed (DATA-RLS-07). | 200 | none | none | L1 |
-| API-061 | `POST /v1/eval-datasets` | `eval:write` | `{ name, designation, cases: [...] | artifact_id, provenance, data_handling }` | `201 EvalDataset` immutable version | 201, 422 | IK | `eval_dataset.created` | L1 |
-| API-062 | `POST /v1/eval-runs` | `eval:run` | `{ dataset_id, contract_revision_id, kind: OFFLINE|SHADOW|REGRESSION|ADVERSARIAL|REPLAY, baseline_run_id?, snapshot_ref? }` | `202 { eval_run_id, status_link }`. Shadow and replay runs use read-only credentials and cannot call historical write routes (INV-14). | 202, 409 `CONNECTOR_NOT_VALIDATED`, 422, 429 `QUOTA_EXCEEDED` | IK | `eval_run.requested` | L1 |
-| API-063 (A) | `GET /v1/eval-runs` | `eval:read` | `limit`, `cursor`, `dataset_id?`, `state?` | `Page<EvalRunSummary>` | 200 | none | none |
+| API-061 | `POST /v1/eval-datasets` | `eval:write` | `EvalDatasetCreate` | `201 EvalDataset` immutable version | 201, 422 | IK | `eval_dataset.created` | L1 |
+| API-062 | `POST /v1/eval-runs` | `eval:run` | `EvalRunCreate` | `202 EvalRunAccepted`. Shadow and replay runs use read-only credentials and cannot call historical write routes (INV-14). | 202, 409 `CONNECTOR_NOT_VALIDATED`, 422, 429 `QUOTA_EXCEEDED` | IK | `eval_run.requested` | L1 |
+| API-063 (A) | `GET /v1/eval-runs` | `eval:read` | `limit`, `cursor`, `dataset_id?`, `state?` | `Page<EvalRunSummary>` | 200 | none | none | L1 |
 | API-064 | `GET /v1/eval-runs/{id}` | `eval:read` | none | `EvalRun` measured report: denominator, pass, fail, inconclusive counts, case failures, baseline comparison, provenance hashes, environment, known limitations, `Usage` values with unknown states | 200, 404 | ETag | none | L1 |
 | API-070 | `GET /v1/activations` | `activation:read` | `limit`, `cursor`, `status?`, `contract_id?` | `Page<Activation>` with `effective_status` and stale reason | 200 | none | none | L1 |
-| API-071 | `POST /v1/activations` | `activation:publish` | `{ contract_revision_id, eval_run_id, capability_ids, expires_at, scope }` | `201 Activation` ACTIVE with manifest hash. Requires complete current evidence and no critical failed or unknown checks. The activator is not the evaluation author. | 201, 422 `EVIDENCE_INCOMPLETE`, 409 `ACTIVATION_STALE`, 403 | IK | `activation.published` | L2 |
-| API-072 | `POST /v1/activations/{id}/revoke` | `activation:revoke` | `{ reason: string(1..2000) }` | `200 Activation` REVOKED, revocation epoch bumped | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `activation.revoked` | L2 |
-| API-080 | `POST /v1/feedback` | `feedback:write` | `{ run_id?, action_id?, kind, annotation: string(1..4000) }` | `201 Feedback` in review state PENDING (sanitized before storage) | 201, 422 `PRIVACY_BLOCKED` | IK | `feedback.submitted` | L3 |
+| API-071 | `POST /v1/activations` | `activation:publish` | `ActivationCreate` | `201 Activation` ACTIVE with manifest hash. Requires complete current evidence and no critical failed or unknown checks. The activator is not the evaluation author. | 201, 422 `EVIDENCE_INCOMPLETE`, 409 `ACTIVATION_STALE`, 403 | IK | `activation.published` | L2 |
+| API-072 | `POST /v1/activations/{id}/revoke` | `activation:revoke` | `ReasonRequest` | `200 Activation` REVOKED, revocation epoch bumped | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `activation.revoked` | L2 |
+| API-080 | `POST /v1/feedback` | `feedback:write` | `FeedbackCreate` | `201 Feedback` in review state PENDING (sanitized before storage) | 201, 422 `PRIVACY_BLOCKED` | IK | `feedback.submitted` | L3 |
 | API-081 | `GET /v1/feedback` | `feedback:read` | `limit`, `cursor`, `review_state?` | `Page<Feedback>` | 200 | none | none | L3 |
-| API-082 | `POST /v1/feedback/{id}/review` | `feedback:review` | `{ decision: "ACCEPT"|"REJECT", sanitized_annotation?, reason }` | `200 Feedback` | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `feedback.reviewed` | L3 |
+| API-082 | `POST /v1/feedback/{id}/review` | `feedback:review` | `FeedbackReview` | `200 Feedback` | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `feedback.reviewed` | L3 |
 
 ### 5.7 Audit, operations, artifacts
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-090 | `GET /v1/audit` | `audit:read` | `limit`, `cursor`, `run_id?`, `action_id?`, `event_type?`, `from?`, `to?` | `Page<AuditEvent>` (sanitized fields only) | 200 | none | `audit.queried` | L1 |
-| API-091 | `POST /v1/audit/exports` | `audit:export` | `{ filter, format: "ndjson"|"csv" }` | `202 AuditExport { id, state: REQUESTED, status_link }`. CSV applies formula-injection protection. | 202, 422 | IK | `audit.export_requested` | L3 |
-| API-092 (A) | `GET /v1/audit/exports/{id}` | `audit:export` | none | `AuditExport` with a link to the artifact when READY | 200, 404 | none | none |
-| API-093 | `GET /v1/operations` | `ops:read` | `window?` | `Operations { window, sample_count, metrics: { name, value|null, state: "MEASURED"|"UNKNOWN"|"UNAVAILABLE", unit }[], queues, circuit_states, connector_health, recovery_status, freshness }`. Only sanitized projected metadata. Unknown is not zero. | 200 | none | none | L3 |
+| API-091 | `POST /v1/audit/exports` | `audit:export` | `AuditExportCreate` | `202 AuditExport` (state REQUESTED, `links.self` is the status link). CSV applies formula-injection protection. | 202, 422 | IK | `audit.export_requested` | L3 |
+| API-092 (A) | `GET /v1/audit/exports/{id}` | `audit:export` | none | `AuditExport` with a link to the artifact when READY | 200, 404 | none | none | L1 |
+| API-093 | `GET /v1/operations` | `ops:read` | `window?` | `Operations`. Only sanitized projected metadata. Unknown is not zero. | 200 | none | none | L3 |
 | API-100 | `GET /v1/artifacts/{id}` | `artifact:read` | `download?` | Metadata, or bytes with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, checksum, size limit. No storage URL. | 200, 404, 413 | none | `artifact.downloaded` | L1 |
-| API-101 (A) | `POST /v1/artifacts` | `artifact:write` | multipart or raw body with `Content-Type`, optional `X-Checksum-SHA256` | `201 Artifact` metadata. Allowlisted content types only. | 201, 413, 415, 422, 429 `QUOTA_EXCEEDED` | IK | `artifact.uploaded` |
+| API-101 (A) | `POST /v1/artifacts` | `artifact:write` | multipart `ArtifactUpload`, or a raw body with `Content-Type` and optional `X-Checksum-SHA256` | `201 Artifact` metadata. Allowlisted content types only. | 201, 413, 415, 422, 429 `QUOTA_EXCEEDED` | IK | `artifact.uploaded` | L1 |
 
 ### 5.8 Administration
 
 | ID | Method and path | Permission | Request | Response | Status codes | Idempotency and CAS | Audit event | Tier |
 |---|---|---|---|---|---|---|---|---|
 | API-110 | `GET /v1/memberships` | `membership:read` | `limit`, `cursor`, `status?` | `Page<Membership>` | 200 | none | none | L1 |
-| API-111 | `POST /v1/memberships` | `membership:write` | `{ principal_ref: { issuer, subject }, role_key }` | `201 Membership`. Bumps the revocation epoch. | 201, 409 `DUPLICATE_NAME`, 422 | IK | `membership.created` | L1 |
-| API-112 | `PATCH /v1/memberships/{id}` | `membership:write` | `{ status?: "REVOKED", role_key?, reason }` | `200 Membership`. Revoke or role revision. Sessions and grants are enforced before each sensitive read or dispatch. | 200, 412, 422 | IK, IM | `membership.updated` | L1 |
+| API-111 | `POST /v1/memberships` | `membership:write` | `MembershipCreate` | `201 Membership`. Bumps the revocation epoch. | 201, 409 `DUPLICATE_NAME`, 422 | IK | `membership.created` | L1 |
+| API-112 | `PATCH /v1/memberships/{id}` | `membership:write` | `MembershipUpdate` | `200 Membership`. Revoke or role revision. Sessions and grants are enforced before each sensitive read or dispatch. | 200, 412, 422 | IK, IM | `membership.updated` | L1 |
 | API-113 | `GET /v1/grants` | `grant:read` | `limit`, `cursor`, `principal_id?` | `Page<Grant>` | 200 | none | none | L1 |
-| API-114 | `POST /v1/grants` | `grant:write` | `{ principal_id, permission, resource_type, resource_id?, expires_at? }` | `201 Grant`. Bumps the revocation epoch. | 201, 422 | IK | `grant.created` | L1 |
+| API-114 | `POST /v1/grants` | `grant:write` | `GrantCreate` | `201 Grant`. Bumps the revocation epoch. | 201, 422 | IK | `grant.created` | L1 |
+| API-117 (A) | `POST /v1/grants/{id}/revoke` | `grant:write` | `ReasonRequest` | `200 Grant` (status REVOKED). Bumps the revocation epoch. Enforced before the next sensitive read or dispatch. | 200, 404, 409 `STATE_CONFLICT` (already revoked), 412, 422 | IK, IM | `grant.revoked` | L1 |
 | API-115 | `GET /v1/workspace-settings` | `workspace:read` | none | `WorkspaceSettings` with `revision` | 200 | ETag | none | L3 |
-| API-116 | `PATCH /v1/workspace-settings` | `workspace:write` | `{ quotas?, retention_days?, run_budget_ceilings? }` | `200 WorkspaceSettings` | 200, 412, 422 | IK, IM | `workspace_settings.updated` | L3 |
+| API-116 | `PATCH /v1/workspace-settings` | `workspace:write` | `WorkspaceSettingsUpdate` | `200 WorkspaceSettings` | 200, 412, 422 | IK, IM | `workspace_settings.updated` | L3 |
 
 A denied attempt at any privileged mutation writes `<audit event>.denied` with actor, rule or permission and request ID, and no payload content (H§9).
+
+### 5.9 Decisions for the frontend contract gaps (PR #28)
+
+Each gap raised in the PR #28 comments has one decision. `ADDED` rows are in the tables above and in ADR-24 to ADR-26. `NOT_IN_SPEC` rows name the approved text that leaves the feature out of this release. The UI keeps the control absent or unavailable (H§10, OI-UI-01), and adding the endpoint later is additive and needs an ADR.
+
+| ID | Gap | Decision | Reference |
+|---|---|---|---|
+| GAP-01 | Cookie-session workspace switch | ADDED as API-006. The target needs an ACTIVE membership of an ACTIVE tenant, the session is rotated and the previous session is revoked, so no prior workspace context survives. A bearer client keeps `X-Workspace` per request. | UI-26, UI-57, THR-33, SEC-03, SEC-12, API-C-03, OI-FRD-08 |
+| GAP-02 | Logout not in the contract | ADDED as API-007 (`POST /auth/logout`, 204). The other browser flow routes (`GET /auth/login`, `GET /auth/callback`, `POST /auth/session/rotate`) are redirect and cookie mechanics, not JSON resources. They stay documented in SECURITY.md and outside OpenAPI. | SEC-03, OI-FRD-08, ADR-19 |
+| GAP-03 | `GET /v1/contracts/{id}` | ADDED as API-027. | RF-02.13 (draft, list, compare, inspect), UI-M03 detail page |
+| GAP-04 | Start a draft from a published revision | ADDED as API-028. Without it a published contract can never get a next revision, because published rows are immutable. | RF-02.01, RF-02.03, RF-02.08, DATA-T14 (immutable after publish) |
+| GAP-05 | Grant revoke | ADDED as API-117. DATA-T04 stores `status` and `revoked_at` and RF-09.21 requires revoked grants to be enforced. | RF-09.21, DATA-T04, FRD section 12 (`GET/POST /v1/grants`) |
+| GAP-06 | Connector validation status polling | ADDED as API-017. API-014 already returns a `status_link` (API-C-10). | API-C-10, UI-M04 (validate, then poll the status), DATA-T12 |
+| GAP-07 | Model compatibility test | NOT_IN_SPEC. P0 shows the profile's own `capabilities`. The test runner is a later feature (P1 model fallback). | UI_UX_SPEC section 8.5 (Compatibility test row and P0 minimum slice), FRD section 7 (fallback needs a valid activation), OI-UI-01 |
+| GAP-08 | Policy outcome preview | NOT_IN_SPEC. If it is built later it must be labelled "Preview, not authorization" and cannot authorize anything. | UI_UX_SPEC section 8.6 (Outcome preview row and P0 minimum slice), SEC-25, OI-FRD-08, OI-UI-01 |
+| GAP-09 | Draft from published | See GAP-04. | |
+| GAP-10 | Audit export filter | Typed as `AuditExportFilter`: `from`, `to`, optional `run_id`, `action_id`, `event_type`. The fields mirror the API-090 query parameters. `from` and `to` are required so every export is bounded. | API-090, API-091, DATA-T53 |
+| GAP-11 | Activation scope | Typed as `ActivationScope { modes }`. The capability set is `capability_ids` (DATA-T48). Tenant comes from identity. | RF-04.08, DATA-T47, DATA-T48, H§12 |
+| GAP-12 | Request body names | `capability_ids` is a field of `ContractDraft` (DATA-T15) and of `ActivationCreate` (DATA-T48). Draft keys use the DATA-T14 column names, `ModelProfile.secret_ref` follows DATA-T17, connectors use `read_secret_ref` and `write_secret_ref` (DATA-T09). | DATA-T09, DATA-T14, DATA-T15, DATA-T17 |
+| GAP-13 | Run steps list for graph derivation, tenant-wide event stream, global search, capability enablement | NOT_IN_SPEC. No approved endpoint exists, and the UI shows them as unavailable. | OI-FRD-08, OI-UI-01, UI_UX_SPEC section 8.4 (Enable capability row) |
+| GAP-14 | `GET /health/ready` 503 body | Documented. The 503 carries the error envelope with `SERVICE_UNAVAILABLE`, as the implementation does. | PR #28 comment B, ERR-112 |
+
+Session and CSRF rules for API-006 and API-007 (SEC-03, SEC-04): the request must carry the session cookie, the `X-CSRF-Token` header and an allowed `Origin`. A bearer-authenticated call to API-006 returns 400 `BAD_REQUEST` because bearer clients choose the workspace with `X-Workspace`. The switch runs in one transaction: it checks that the principal identified by the session's issuer and subject has an ACTIVE principal and an ACTIVE membership in the target tenant, revokes the current session row, creates a new session bound to the target tenant principal with a fresh token and CSRF binding, then returns `Set-Cookie` for both cookies. A target that does not exist and a target without membership return the same 403 `WORKSPACE_NOT_PERMITTED`, and the denial is written to `security_audit_events` (DATA-T60) without a tenant. A switch to the current workspace also rotates the session. Streams opened by the old session end at the next recheck with `SESSION_REVOKED` (API-S-08). The client runs the UI-57 purge sequence before it loads data for the new workspace.
 
 ## 6. Event stream (SSE)
 
@@ -339,14 +600,14 @@ The stream is a projection of `run_events` (DATA-T49). The UI and SDKs treat it 
 | ID | Requirement | Source | Verification | Owner role |
 |---|---|---|---|---|
 | API-S-01 | Envelope. Each SSE message has `id: <sequence>`, `event: <type>` and `data: <JSON>`. The JSON fields are: `event_id`, `run_id`, `sequence`, `type`, `occurred_at`, `control_revision`, `step_id?`, `action_id?`, `attempt_id?`, `trace_id?`, and either sanitized `data` (bounded) or `data_ref` (a scoped artifact reference). No raw prompt, secret, hidden reasoning or unsanitized result appears in an event. | H§10 | T20, T22 | Backend |
-| API-S-02 | Event type catalogue. `run.created`, `run.status_changed`, `plan.revised`, `proposal.received`, `proposal.rejected`, `clarification.requested`, `action.status_changed`, `approval.requested`, `approval.decided`, `approval.invalidated`, `attempt.started`, `attempt.finished`, `receipt.recorded`, `command.accepted`, `command.delivered`, `command.applied`, `command.rejected`, `reconciliation.required`, `reconciliation.resolved`, `budget.updated`, `context.built`, `connector.health_changed`, `activation.changed`, `activation.invalidated`. Control messages (not stored): `stream.snapshot_required`, `stream.closing`. The `data` shape of each type is part of the OpenAPI schema. Adding a type is additive. | H§10, LLD | T20 | Backend |
+| API-S-02 | Event type catalogue. `run.created`, `run.status_changed`, `plan.revised`, `proposal.received`, `proposal.rejected`, `clarification.requested`, `action.status_changed`, `approval.requested`, `approval.decided`, `approval.invalidated`, `attempt.started`, `attempt.finished`, `receipt.recorded`, `command.accepted`, `command.delivered`, `command.applied`, `command.rejected`, `reconciliation.required`, `reconciliation.resolved`, `budget.updated`, `context.built`, `connector.health_changed`, `activation.changed`, `activation.invalidated`, `step.started`, `step.finished`. Control messages (not stored): `stream.snapshot_required`, `stream.closing`. The `data` shape of each type is part of the OpenAPI schema. Adding a type is additive. | H§10, LLD | T20 | Backend |
 | API-S-03 | Snapshot plus cursor. A client reads `GET /v1/runs/{id}` and gets `last_event_sequence`. It then opens the stream with `Last-Event-ID: <that value>` (or `after`). The snapshot and its sequence come from one `REPEATABLE READ` view, so every event with a sequence up to the cursor is already in the snapshot and every later committed event is replayed (DATA-CAS-04). | H§7, H§10 | T20 | Backend |
 | API-S-04 | Replay. The server replays committed events with `sequence > cursor` in order from `run_events`, then follows new commits. New commits are detected by polling the table at a configured interval. A PostgreSQL `LISTEN/NOTIFY` wake-up may shorten the delay, but it is only a hint and correctness never depends on it (SPK-06 confirms behavior). There is no Redis or broker (ADR-04). | H§10, H§2 | T20 | Backend |
 | API-S-05 | Ordering and duplicates. Sequences per run are contiguous with no gaps (DATA-CAS-04). The client reducer applies only events for the current tenant and run with a sequence greater than the last applied one, ignores duplicates and out-of-order older events, and on a skipped sequence buffers within a bound or requests a new snapshot and resumes at its watermark. | H§10, H§11 | T20, T27 | Frontend |
 | API-S-06 | Retention boundary. If the requested cursor is older than the earliest retained sequence for the run, the server returns `410 STREAM_CURSOR_EXPIRED` before streaming. If a cursor is greater than the last committed sequence, it returns `409 STREAM_CURSOR_AHEAD`. If retention advances during an open stream and the client falls behind it, the server sends `stream.snapshot_required` and closes. In all three cases the client takes a new snapshot. | H§10 | T20 | Backend |
 | API-S-07 | Heartbeat and keepalive. The server sends an SSE comment line (`: keepalive`) at a configured interval and sets the `retry:` reconnect hint. The interval is shorter than the proxy idle timeout. Response headers: `Content-Type: text/event-stream`, `Cache-Control: no-store`, `X-Accel-Buffering: no`. Proxy buffering is disabled in the deployment profile. | H§10 | T20, T26 | Backend, DevOps |
 | API-S-08 | Authentication and recheck. Each stream is authenticated at connect. The server re-checks session validity, membership, the `run:read` permission and revocation at a configured interval and on a revocation epoch change. On failure it sends `stream.closing` with `reason` (`AUTH_EXPIRED`, `PERMISSION_REVOKED`, `SESSION_REVOKED`) and closes. It also closes at token or session expiry. Browser clients use the same-origin session cookie, so no bearer value is in a URL. SDK clients use a fetch-based stream with an `Authorization` header. | H§10, H§9 | T20, T22 | Backend |
-| API-S-09 | Bounds. The server limits open streams per principal and per tenant (429 `STREAM_LIMIT_EXCEEDED` at connect) and bounds the per-client send buffer. A client that cannot keep up gets `stream.closing` with `reason = SLOW_CLIENT` and reconnects with `Last-Event-ID`. A closing stream releases its database resources. | H§10 | T19, T20 | Backend |
+| API-S-09 | Bounds. The server limits open streams per principal and per tenant (429 `STREAM_LIMIT_EXCEEDED` at connect) and bounds the per-client send buffer. A client that cannot keep up gets `stream.closing` with `reason = SLOW_CLIENT` and reconnects with `Last-Event-ID`. A closing stream releases its database resources. `stream.closing` also carries `reason = SHUTDOWN` when the server stops and `RUN_UNAVAILABLE` when the run is no longer visible. `stream.snapshot_required` carries `reason = CURSOR_EXPIRED`. | H§10 | T19, T20 | Backend |
 | API-S-10 | Tenant isolation. A stream carries only the events of one run in the caller's tenant. The run is loaded under RLS before any event is sent. A guessed run ID returns 404. | H§9, INV-18 | T06, T20 | Backend |
 | API-S-11 | Freshness. The snapshot response carries `projected_at`. When the stream is disconnected the UI shows the last event time and a stale warning. Pending commands appear as PERSISTED or DELIVERED until APPLIED. | H§7, H§11 | T20, T27 | Frontend |
 | API-S-12 | No WebSocket. The stream is server-to-client SSE. Commands go through REST. | H§2 ADR-01, H§10 | T20 | Backend |
