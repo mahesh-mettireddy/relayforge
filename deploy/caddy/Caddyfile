@@ -1,8 +1,10 @@
+# Listens on unprivileged port 8080 so the container needs no NET_BIND_SERVICE (cap_drop ALL stays).
 # Demo ingress. TLS is configured per deployment after owner approval; this skeleton serves HTTP only.
 {
 	auto_https off
 }
-:80 {
+:8080 {
+	respond /healthz 200
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff

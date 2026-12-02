@@ -90,14 +90,15 @@ jobs:
           docker compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Health}}'
           curl -fsS http://localhost:8080/dex/.well-known/openid-configuration | python3 -c \
             'import json,sys; d=json.load(sys.stdin); assert d["issuer"]=="http://localhost:8080/dex", d["issuer"]'
-          for s in postgres temporal egress-proxy gateway; do
+          for s in postgres temporal egress-proxy gateway caddy; do
             h=$(docker compose ps --format '{{.Health}}' "$s")
             [ "$h" = healthy ] || { echo "$s is not healthy: $h"; exit 1; }
           done
           # Temporal must answer a real gRPC health RPC over the control network, not only accept TCP.
           docker run --rm --network relayforge_control --entrypoint temporal temporalio/admin-tools:1.26.2 \
             operator cluster health --address temporal:7233
-          for s in dex caddy; do docker compose ps --status running --services | grep -qx "$s"; done
+          curl -fsS http://localhost:8080/healthz
+          docker compose ps --status running --services | grep -qx dex
       - name: Record app-dependent scenarios as NOT_STARTED
         run: |
           {

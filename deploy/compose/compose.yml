@@ -180,14 +180,23 @@ services:
 
   caddy:
     <<: *hardened
-    image: caddy:2.9.1
+    image: relayforge-caddy
+    build:
+      context: ../..
+      dockerfile: deploy/docker/caddy.Dockerfile
     profiles: [demo, production]
     ports:
-      - "${CADDY_BIND:-127.0.0.1}:8080:80"
+      - "${CADDY_BIND:-127.0.0.1}:8080:8080"
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
     tmpfs: [/data, /config]
     networks: [edge, app]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     mem_limit: 128m
     cpus: 0.25
 
