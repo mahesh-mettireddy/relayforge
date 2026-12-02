@@ -45,3 +45,25 @@ History is not rewritten. The old literals stay in e8db449 and are synthetic. Cl
 2. If any incident detail does not match the table (different file, a key or token type), treat it as real: rotate the credential first, then report. None was seen here.
 3. Decide whether GitGuardian should be scoped with a path-limited ignore for `tests/` after the generated values land. This is optional and was not done.
 4. Re-run `gitleaks git . --log-opts="--all" --redact` in CI if the owner wants a recurring gate. It is not wired in by this change.
+
+## Addendum: commits 8e149aa and b282f6a (FEAT-003b)
+
+Both commits are on `feat/operational-readiness` (`8e149aae226f4185e2e7c245fd8fbb4c9d1269b2` and `b282f6ad0d1f3acbbd9c396f32443bed414a1fb7`). Together with the two commits above they make four SHAs. Method: `git show --stat`, then a line scan of the added lines for password, secret, token, key, bearer, hash and DSN words, with values masked in the output. `gitleaks git . --log-opts="<sha> -1" --redact` on each commit: no leaks found (about 33 KB and 99 KB scanned). As before, the GitGuardian alert itself was not visible, so the owner compares it with the table.
+
+| Commit | Location | Kind | Class |
+|--------|----------|------|-------|
+| 8e149aa | `.github/workflows/ci-browser.yml:86-92` (step "Generate throwaway CI secrets and the Dex test identity") | calls `make_ci_secrets.sh` and `make_dex_identity.py`, no literal | disposable CI credential, generated at run time |
+| 8e149aa | `scripts/ci/make_dex_identity.py` (new file) | random password from `secrets`, bcrypt hash computed in process, masked and passed through `GITHUB_ENV` | disposable CI credential, no literal. The only literal is the test e-mail `ci-user@example.test` (not a secret) |
+| 8e149aa | `.github/workflows/ci-browser.yml:116-131` | `${E2E_PASSWORD:?}` presence checks, `--scrub-env E2E_PASSWORD`, traces and screenshots off | no value present |
+| 8e149aa | `scripts/ci/check_playwright_junit.py:3` | docstring about scrubbing the password | no value present |
+| 8e149aa | `tests/ci/test_stack_gates.py:72-99` | `DexIdentityTest` runs `make_dex_identity.py` and reads the generated `E2E_PASSWORD` from the env file it writes (line 95), then asserts it is never printed and not in the config | disposable CI credential, generated at run time, no literal |
+| 8e149aa | `tests/integration/stack/*`, `scripts/ci/verify_stack.py`, `compose_up.py` | read the identity from the environment | no literal |
+| b282f6a | `backend/migrations/sql/0004_hardening.sql`, `backup_grants.sql`, `versions/0004_hardening.py` | role and grant DDL, no `PASSWORD` clause with a value | no value present |
+| b282f6a | `tests/security/test_backup_role.py:76` | role name with a random suffix and `secrets.token_urlsafe(16)` password | disposable test credential, generated at run time |
+| b282f6a | `tests/security/dbseed.py:129`, `test_hardening_0004.py`, `test_integrity_triggers.py:34`, `test_budget_reservations.py`, `tests/integration/retention/*` | words such as `TOKENS`, `request_hash`, `value_hash`, `canonical_hash`, idempotency `key=` | synthetic fixture. The keyword match is a column or enum name, not a secret |
+| b282f6a | `backend/src/relayforge/infrastructure/retention/jobs.py:465`, `worker/activities/run_lifecycle.py:444,446` | identifiers and SQL text containing "token" or "hash" | no value present |
+| both | any private key, API key, bearer token, cloud key or DSN with an embedded password | none found | none real |
+
+Result: no potentially valid secret in either commit. The most likely GitGuardian triggers are the `E2E_PASSWORD` and `password` keywords in `tests/ci/test_stack_gates.py` (lines 95 to 99) and `ci-browser.yml` and `make_dex_identity.py`. All are disposable CI credentials or synthetic fixtures. No literal password exists in either commit, so no code change was needed.
+
+Classification summary for all four SHAs: synthetic fixture (e8db449, b282f6a), disposable CI credential (42e4c53, 8e149aa, b282f6a), potentially valid secret (none). Owner actions 1 to 4 above apply unchanged to the two new commits. History was not rewritten and no alert was dismissed.
