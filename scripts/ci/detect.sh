@@ -8,7 +8,7 @@ chk has_backend backend/pyproject.toml
 chk has_frontend frontend/package.json
 chk has_gateway reasoning-worker/package.json
 chk has_compose deploy/compose/compose.yml
-chk has_integration tests/integration
+chk has_integration tests/integration/stack
 chk has_security tests/security
 chk has_e2e frontend/playwright.config.ts
 chk has_chaos tests/chaos
