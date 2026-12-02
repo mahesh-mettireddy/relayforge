@@ -11,7 +11,7 @@ export const errorEnvelope = (code: string, status: number) => json({ code, mess
 
 export const page = (items: unknown[], next: string | null = null) => ({ items, next_cursor: next });
 
-export function renderPage(ui: ReactElement, opts: { path?: string; route?: string; backend?: FakeBackendOptions } = {}) {
+export function renderPage(ui: ReactElement, opts: { path?: string; route?: string; extraRoutes?: string[]; backend?: FakeBackendOptions } = {}) {
   const backend = createFakeBackend({ permissions: ["identity:read"], ...opts.backend });
   const route = opts.route ?? "*";
   const result = render(
@@ -19,6 +19,9 @@ export function renderPage(ui: ReactElement, opts: { path?: string; route?: stri
       <TestSession backend={backend}>
         <Routes>
           <Route path={route} element={ui} />
+          {(opts.extraRoutes ?? []).map((r) => (
+            <Route key={r} path={r} element={ui} />
+          ))}
         </Routes>
       </TestSession>
     </MemoryRouter>,

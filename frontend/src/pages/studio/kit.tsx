@@ -241,3 +241,88 @@ export function DisabledReason({ children }: { children: ReactNode }) {
 export function ListFooter({ cur, next }: { cur: ReturnType<typeof useCursor>; next: string | null | undefined }) {
   return <Pagination hasPrevious={cur.hasPrevious} hasNext={Boolean(next)} onPrevious={cur.previous} onNext={() => next && cur.next(next)} />;
 }
+
+/** Reads a nested value from a record by key path. */
+export function deep(r: Rec, ...paths: string[][]): string | undefined {
+  for (const path of paths) {
+    let cur: unknown = r;
+    for (const k of path) cur = rec(cur)[k];
+    if (typeof cur === "string" && cur !== "") return cur;
+    if (typeof cur === "number" || typeof cur === "boolean") return String(cur);
+  }
+  return undefined;
+}
+
+/** GET that also returns the ETag, for If-Match on the next change. */
+export function useGetEtag<D = unknown>(path: string, pathParams: Record<string, string>, enabled = true) {
+  return useApiQuery<{ body: D; etag: string | undefined }>({
+    key: ["GET", path, pathParams],
+    enabled,
+    fetcher: async (c, signal) => {
+      const res = await raw(c).GET(path, { params: { path: pathParams }, signal });
+      return { ...res, data: res.data === undefined ? undefined : { body: res.data as D, etag: res.response.headers.get("etag") ?? undefined } };
+    },
+  });
+}
+
+/** Text label with a distinct border shape, so meaning never relies on colour. */
+export function TextBadge({ label, tone = "neutral", title }: { label: string; tone?: "neutral" | "good" | "warn" | "bad"; title?: string }) {
+  const cls = {
+    neutral: "border-neutral text-neutral",
+    good: "border-success text-success",
+    warn: "border-double border-4 border-waiting text-waiting",
+    bad: "border-dashed border-danger text-danger",
+  }[tone];
+  return (
+    <span {...(title ? { title } : {})} className={`inline-flex min-h-6 items-center rounded-md border px-2 text-xs font-medium ${cls}`}>
+      {label}
+    </span>
+  );
+}
+
+const SECRET_VALUE_SHAPES = [/^sk-/i, /^gh[pousr]_/i, /^AKIA[0-9A-Z]{8,}/, /^xox[abprs]-/i, /^eyJ[\w-]+\./, /-----BEGIN/, /\s/, /^[A-Za-z0-9+/=]{40,}$/];
+/** True when a "reference name" looks like a pasted secret value. A hint only, the server rejects unsafe input authoritatively. */
+export const looksLikeSecretValue = (s: string): boolean => s.length > 200 || SECRET_VALUE_SHAPES.some((re) => re.test(s));
+export const looksLikeSecretConfig = (v: unknown): boolean => JSON.stringify(redact(v)).includes('"[redacted]"');
+
+export interface SecretRefValue {
+  provider: string;
+  ref: string;
+  version: string;
+}
+export const emptySecretRef: SecretRefValue = { provider: "", ref: "", version: "" };
+
+export function validateSecretRef(v: SecretRefValue, required: boolean): string | undefined {
+  if (!v.provider && !v.ref) return required ? "A secret reference is required" : undefined;
+  if (!v.provider) return "Provider is required";
+  if (!v.ref) return "Reference name is required";
+  if (looksLikeSecretValue(v.ref)) return "This looks like a secret value. Enter the reference name only";
+  if (!/^[A-Za-z0-9_./:@-]{1,200}$/.test(v.ref)) return "Reference names use letters, digits and _ . / : @ -";
+  return undefined;
+}
+export const secretRefBody = (v: SecretRefValue) => ({ provider: v.provider.trim(), ref: v.ref.trim(), ...(v.version.trim() ? { version: v.version.trim() } : {}) });
+
+/** Secret reference inputs. Plain text fields for a reference NAME. The UI never asks for or shows a secret value. */
+export function SecretRefFields({ id, label, value, onChange, required, error }: { id: string; label: string; value: SecretRefValue; onChange: (v: SecretRefValue) => void; required: boolean; error?: string | undefined }) {
+  return (
+    <fieldset className="mb-3 rounded-md border border-line p-3" aria-describedby={error ? `${id}-err` : undefined}>
+      <legend className="px-1 text-sm font-medium">{label}</legend>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Field id={`${id}-provider`} label="Provider">
+          <input id={`${id}-provider`} className={inputCls} autoComplete="off" value={value.provider} required={required} onChange={(e) => onChange({ ...value, provider: e.target.value })} />
+        </Field>
+        <Field id={`${id}-ref`} label="Secret reference (name only)" hint="A name that points to a secret in your secret store, never the secret itself.">
+          <input id={`${id}-ref`} className={inputCls} type="text" autoComplete="off" spellCheck={false} value={value.ref} required={required} onChange={(e) => onChange({ ...value, ref: e.target.value })} />
+        </Field>
+        <Field id={`${id}-version`} label="Version (optional)">
+          <input id={`${id}-version`} className={inputCls} autoComplete="off" value={value.version} onChange={(e) => onChange({ ...value, version: e.target.value })} />
+        </Field>
+      </div>
+      {error ? (
+        <p id={`${id}-err`} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
