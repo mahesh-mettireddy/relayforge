@@ -4,7 +4,9 @@ Decision: [ADR.md](ADR.md) ADR-23. GitHub Actions is a temporary test laboratory
 
 ## 1. Workflows
 
-All workflows use `ubuntu-24.04`, `permissions: contents: read` (the release workflow adds `actions: read`), `concurrency` with `cancel-in-progress`, dependency caching, and third-party actions pinned to commit SHAs. Artifacts are kept 7 days after `scripts/ci/redact_logs.py`.
+All workflows use `ubuntu-24.04`, `permissions: contents: read` (the release workflow adds `actions: read`), `concurrency` (group per workflow, event and ref; `cancel-in-progress` only for `pull_request` runs, so push, schedule and dispatch runs are never cancelled), dependency caching, and third-party actions pinned to commit SHAs. Artifacts are kept 7 days after `scripts/ci/redact_logs.py`.
+
+Push triggers are limited to `main`, `chore/ci-strategy` and `integration/**` (no `branches-ignore`), so a PR does not run twice. The release gate selects runs by head SHA and workflow path, and a branch with no PR (`integration/**`) or `main` (release mode) needs its own push run. `tests/ci/test_workflow_policy.py` pins the trigger table for all 14 workflows.
 
 | Workflow | Trigger | Purpose | Secrets |
 |---|---|---|---|
@@ -38,7 +40,9 @@ Work happens on development branches and pull requests. `main` is protected by t
 
 ## 6. Failure handling
 
-On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI is installed on the development host and authenticated (keyring session, scopes epo, ead:org, gist). Use `gh run list`, `gh run view <id> --log-failed` and `gh run download <id>`. If `gh` is not on PATH in a shell, add `C:\Program Files\GitHub CLI`. `scripts/ci/junit_annotations.py` also publishes test failures as annotations for unauthenticated REST reads.
+On a red run: read the failed job log and artifacts, reproduce, find the root cause, fix, add a regression test, push, and rerun the affected workflow. The GitHub CLI is installed on the development host and authenticated (keyring session, scopes 
+epo, 
+ead:org, gist). Use `gh run list`, `gh run view <id> --log-failed` and `gh run download <id>`. If `gh` is not on PATH in a shell, add `C:\Program Files\GitHub CLI`. `scripts/ci/junit_annotations.py` also publishes test failures as annotations for unauthenticated REST reads.
 
 ## 7. Known limits
 

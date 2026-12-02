@@ -6,15 +6,15 @@ name: ci-t06
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-t06-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-t06-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   production-roles:

@@ -6,6 +6,8 @@ name: ci-reliability
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main, chore/ci-strategy, 'integration/**']
   schedule:
     - cron: "43 2 * * *"
   workflow_dispatch:
@@ -14,8 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-reliability-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-reliability-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:

@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ["spikes/spk06-sse/**", "scripts/ci/junit_annotations.py", "docs/API_CONTRACTS.md", ".github/workflows/spk-06-sse.yml"]
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
     paths: ["spikes/spk06-sse/**", "scripts/ci/junit_annotations.py", "docs/API_CONTRACTS.md", ".github/workflows/spk-06-sse.yml"]
   workflow_dispatch:
 
@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-06-sse-${{ github.ref }}
-  cancel-in-progress: true
+  group: spk-06-sse-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   sse:

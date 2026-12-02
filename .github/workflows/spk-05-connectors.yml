@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ["spikes/spk05-connectors/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-05-connectors.yml"]
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
     paths: ["spikes/spk05-connectors/**", "scripts/ci/junit_annotations.py", ".github/workflows/spk-05-connectors.yml"]
   workflow_dispatch:
 
@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-05-connectors-${{ github.ref }}
-  cancel-in-progress: true
+  group: spk-05-connectors-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   connectors:

@@ -3,14 +3,14 @@ name: ci-fast
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    branches: [main, chore/ci-strategy, 'integration/**']
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-fast-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-fast-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:
