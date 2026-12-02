@@ -1,0 +1,5 @@
+"""PostgreSQL implementation of the provisioning port (runs as rf_admin)."""
+
+from relayforge.infrastructure.provisioning.repository import (
+    PgProvisioningRepository as PgProvisioningRepository,
+)
