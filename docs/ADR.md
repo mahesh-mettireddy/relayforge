@@ -33,6 +33,9 @@ Status of verification: no spike or test has run. "Verification" lists the plann
 | ADR-20 | Service authentication (HS256 gateway token), Temporal internal network, Caddy reverse proxy | Accepted (Elephant, Round A) | T20, T22, T26, SPK-06 |
 | ADR-21 | Deterministic `compute.*` capability family and baseline as an existing process | Accepted (Elephant, Round A) | T02, T03, T23 |
 | ADR-22 | P0 release ladder L1/L2/L3 with write-capability registration gate | Accepted (Elephant, Round A) | T09, T12, T13, T14, T16, T17, T22 |
+| ADR-24 | Typed resource schemas replace the skeleton contract | Accepted (process, contract freeze rule) | T01, T27 |
+| ADR-25 | Cookie-session workspace switch rotates the session, logout joins the contract | Accepted (process, contract freeze rule) | T06, T09, T22, T27 |
+| ADR-26 | Additive routes for contract detail, draft from published, validation status and grant revoke | Accepted (process, contract freeze rule) | T10, T17, T27 |
 
 Template for each record: Status, Context, Decision, Consequences (positive and negative), Rejected alternatives with reasons, Verification, Revisit trigger. Where H§2 states no rejected alternative, the record says so rather than inventing one.
 
@@ -481,6 +484,46 @@ Constraints that hold for every option (kept from the earlier draft): no HA clai
 **Rejected alternatives.** Replacing components with lighter substitutes for local runs (violates H§0 and INV-20). Running credential-dependent tests in pull request workflows (exposes the secret to untrusted code).
 **Verification.** The workflows under `.github/workflows/` and `scripts/ci/`. T26 is verified from the CI stack run. A hosted-runner result does not verify a requirement about a different host.
 **Revisit trigger.** Local resources become adequate, or SPK-08 shows the stack does not fit a standard runner.
+
+---
+
+## ADR-24 Typed resource schemas replace the skeleton contract
+**Status:** Accepted (process). Changes the provisional contract freeze of [TASKS.md](TASKS.md) section 1, which requires an ADR and a note in the affected tasks.
+**Context.** The reviewed OpenAPI contained 89 schemas, 24 of them empty `x-relayforge-skeleton` objects (`Connector`, `Contract`, `ModelProfile`, `Policy`, `Activation`, `Artifact`, `AuditEvent`, `WorkspaceSettings` and others). The frontend integration (PR #28) had to parse every one of them defensively and could not type request bodies. Several request bodies (`ContractDraft`, `ActivationCreate`, `AuditExportCreate`) carried fields with no type or no name.
+**Decision.** API_CONTRACTS.md section 4.1 defines each resource, create, update and nested schema with typed fields, required fields, enums, formats, bounds and `additionalProperties: false`. Fields follow DATA_MODEL.md (minus `tenant_id`, secret material and lease fields) and the backend domain types (`PolicyRule` follows `domain/policy/model.py`, including the default-deny rule for ALLOW and APPROVAL). Secrets appear only as `SecretRef { provider, ref, version }`. JSON documents that DATA_MODEL stores as `jsonb` without a fixed shape use `JsonDocument` or `JsonValue`, which are bounded and carry `x-relayforge-json-document` with the reason. A bare `type: object` without that marker, and any `x-relayforge-skeleton`, fail the CI test. The generator no longer creates stubs for unknown names. It fails the build when a request or response cell names no schema. Section 4.1 field names are compared with the generated schemas in `tests/ci/test_openapi_contract.py`.
+**Consequences.**
+- Positive: the generated client has real types. Review of a field change happens in one table. Secrets and tenant IDs cannot be added as a field without failing a test.
+- Negative: the contract is larger (177 schemas) and every later handler must match it. A handler that needs a different field changes section 4.1 first (additive in `/v1`, otherwise `/v2`, API-C-01).
+- Contract-first limits: the schemas of operations that are not yet served are binding for the handler packages. The event `data` shape of 19 of the 26 event types is still the scalar `RunEventDataOther` until their emitters exist.
+**Rejected alternatives.** Keeping skeletons until each handler lands (the frontend stays blocked and handlers would define the contract by accident). Generating the contract from Pydantic models only (the handlers do not exist yet for most resources, and API-C-02 already makes the doc the review surface until they do).
+**Verification.** `python scripts/gen_openapi.py --check`, `tests/ci/test_openapi_contract.py` (Typed, Session, GapDecisions, StreamEnvelope), `tests/contract/test_api_conformance.py` for the served operations.
+**Revisit trigger.** A handler package finds a field that DATA_MODEL cannot persist, or the first breaking change needs `/v2`.
+
+---
+
+## ADR-25 Cookie-session workspace switch rotates the session, logout joins the contract
+**Status:** Accepted (process).
+**Context.** The console must let a user change workspace (UI-26, UI-57, THR-33). The backend reads `X-Workspace` only for bearer calls, matches a slug, and the cookie branch ignores it (PR #28 comment 1). FRD OI-FRD-08 lists the switch and logout as missing from H§10 and says the API must be extended or the UI must show them as absent. `POST /auth/logout` exists but is not in the contract (PR #28 comment 7).
+**Decision.** Add API-006 `POST /v1/session/workspace` with body `{ workspace_id }` (the ID from `GET /v1/workspaces`, never a body tenant, API-C-03) and API-007 `POST /auth/logout`. API-006 works for cookie sessions only. It requires the session cookie, the CSRF header and an allowed origin. In one transaction it checks an ACTIVE principal and an ACTIVE membership of the target tenant (status ACTIVE), revokes the current session row, creates a new session with a fresh token and CSRF binding for the target tenant, and sets both cookies. A missing workspace and a workspace without membership return the same 403 `WORKSPACE_NOT_PERMITTED`, written to `security_audit_events` (DATA-T60). Both tenants get a `session.workspace_switched` audit event. Open streams of the old session end at the next recheck with `SESSION_REVOKED` (API-S-08). Both routes are exempt from `Idempotency-Key` with a stated reason, because their responses set or clear cookies and a stored response must not be replayed. Logout is outside `/v1` because it mirrors the cookie flow of ADR-19. `GET /auth/login`, `GET /auth/callback` and `POST /auth/session/rotate` stay outside OpenAPI.
+**Consequences.**
+- Positive: no context of the previous workspace survives a switch. Session fixation across tenants is closed, and the browser needs no sign-in round trip.
+- Negative: API-C-08 gains two documented exceptions. The identity layer needs a method that creates a session for a chosen workspace and revokes the old one atomically (backend change request).
+**Rejected alternatives.** `?workspace=` on `/auth/login` (the browser does not control the callback and the user would sign in again). Keeping the session and changing the tenant claim in it (reuses the prior session context, which UI-57 and THR-33 forbid). Accepting a slug (the slug is not an identifier in `Workspace.id` and the list already returns the ID).
+**Verification.** T06 and T09 (a non-member and a revoked member are denied, the old cookie is rejected after the switch), T22 (audit events and the denial row), T27 (purge sequence), `tests/ci/test_openapi_contract.py` Session.
+**Revisit trigger.** A session model that carries several workspaces at once.
+
+---
+
+## ADR-26 Additive routes for contract detail, draft from published, validation status and grant revoke
+**Status:** Accepted (process).
+**Context.** PR #28 listed missing operations. Each was checked against FRD, UI_UX_SPEC and SRD. Four are required by approved text, two are explicitly later features, and others are listed as unavailable in OI-FRD-08 and OI-UI-01.
+**Decision.** Add API-017 `GET /v1/connectors/{id}/validations/{validation_id}` (API-C-10 promises a status link and UI-M04 polls it), API-027 `GET /v1/contracts/{id}` (RF-02.13 requires inspect), API-028 `POST /v1/contracts/{id}/draft` (published revisions are immutable, so a next revision needs a new DRAFT row, RF-02.01, RF-02.03), and API-117 `POST /v1/grants/{id}/revoke` (DATA-T04 has `status` and `revoked_at`, RF-09.21 requires revoked grants to be enforced). Record NOT_IN_SPEC for the model compatibility test runner (UI_UX_SPEC 8.5, later P1 fallback), the policy outcome preview (UI_UX_SPEC 8.6, SEC-25), and for the run steps list, tenant-wide event stream, global search and capability enablement (OI-FRD-08, OI-UI-01). Section 5.9 of API_CONTRACTS.md carries the table with references. `step.started` and `step.finished` join the event catalogue because the worker already emits them.
+**Consequences.**
+- Positive: the console can start a next contract revision, poll validation and revoke grants. Each NOT_IN_SPEC item has a citation, so adding it later is a reviewed ADR and not a guess.
+- Negative: four more routes and their handlers (backend change requests). The affected tasks are the contract, registry and governance handler tasks. Their owners need a note that these routes exist (TASKS.md section 1).
+**Rejected alternatives.** Adding all gaps as routes (the preview and the compatibility runner have no approved semantics, and SEC-25 forbids a preview from authorizing). Merging draft creation into `POST /v1/contracts` (that route creates a contract and its first draft, a second draft path would hide the CAS on the contract).
+**Verification.** `tests/ci/test_openapi_contract.py` Session and GapDecisions, T10 and T17 once the handlers exist.
+**Revisit trigger.** The owner confirms the P1 model fallback or the Governance preview for a release.
 ---## Open issues for review
 
 | ID | Issue | H§ reference |
