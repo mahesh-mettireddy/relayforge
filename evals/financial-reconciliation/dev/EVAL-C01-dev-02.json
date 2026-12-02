@@ -1,0 +1,33 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C01-dev-02",
+  "category": "EVAL-C01",
+  "eligible": true,
+  "executor": "SHADOW",
+  "expected": {
+    "matched_count": 2,
+    "missing_records": {
+      "in_ledger": [],
+      "in_settlement": []
+    },
+    "total_difference": "0.01",
+    "unmatched": [
+      {
+        "category": "AMOUNT_MISMATCH",
+        "difference": "0.01",
+        "key": "T2",
+        "ledger_amount": "199.99",
+        "settlement_amount": "200.00"
+      }
+    ],
+    "unmatched_count": 1
+  },
+  "expected_outcome_class": "VERIFIED_COMPLETION",
+  "expected_reason_codes": [],
+  "snapshot": {
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,T1,SYN-CUST-0001,2026-12-01,100.00,USD,1\n2,T2,SYN-CUST-0001,2026-12-01,199.99,USD,1\n3,T3,SYN-CUST-0001,2026-12-01,300.00,USD,1\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nT1,SYN-CUST-0001,2026-12-01,100.00,USD\nT2,SYN-CUST-0001,2026-12-01,200.00,USD\nT3,SYN-CUST-0001,2026-12-01,300.00,USD\n"
+  },
+  "split": "TRAIN_DEV",
+  "tolerance": "0"
+}

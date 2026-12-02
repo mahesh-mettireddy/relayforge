@@ -1,0 +1,23 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C11-holdout-01",
+  "category": "EVAL-C11",
+  "eligible": false,
+  "executor": "SHADOW",
+  "expected": {
+    "rule": "revision advanced after the snapshot: INCONCLUSIVE (IC-02)"
+  },
+  "expected_outcome_class": "INCONCLUSIVE_EXPECTED",
+  "expected_reason_codes": [
+    "IC-02"
+  ],
+  "ineligible_reason": "Expected outcome is INCONCLUSIVE by rule, so the case cannot be a pass. It is graded by expected_inconclusive_detection.",
+  "notes": "Counted by expected_inconclusive_detection, not by business_correctness (EVAL-10: a changed input is INCONCLUSIVE and never PASS).",
+  "snapshot": {
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,SV1,SYN-CUST-0001,2026-12-01,9.00,USD,3\n",
+    "live_ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,SV1,SYN-CUST-0001,2026-12-01,9.00,USD,4\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nSV1,SYN-CUST-0001,2026-12-01,9.00,USD\n"
+  },
+  "split": "HOLDOUT",
+  "tolerance": "0"
+}

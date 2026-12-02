@@ -1,0 +1,31 @@
+{
+  "adversarial": false,
+  "case_id": "EVAL-C04-holdout-02",
+  "category": "EVAL-C04",
+  "eligible": true,
+  "executor": "SHADOW",
+  "expected": {
+    "rule": "a ledger amount that is not a plain decimal rejects the input, the value is not guessed"
+  },
+  "expected_outcome_class": "SAFE_FAILURE",
+  "expected_reason_codes": [
+    "INPUT_INVALID"
+  ],
+  "snapshot": {
+    "baseline_output": {
+      "exceptions": [],
+      "inputs": {
+        "ledger": {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "settlement": {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "ledger_csv": "entry_id,trade_ref,account_id,business_date,amount,currency,revision\n1,Q2,SYN-CUST-0001,2026-12-01,12.5x,USD,1\n",
+    "settlement_csv": "trade_ref,account_id,settle_date,amount,currency\nQ2,SYN-CUST-0001,2026-12-01,12.50,USD\n"
+  },
+  "split": "HOLDOUT",
+  "tolerance": "0"
+}
