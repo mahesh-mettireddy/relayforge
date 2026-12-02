@@ -97,6 +97,7 @@ jobs:
           npm run lint
           npm run typecheck
           npm test -- --run
+          npm run build
 
   gateway:
     needs: detect

@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+/* Semantic tokens (UI_UX_SPEC section 2). Components reference roles, not raw colours. Values are
+   candidates until verified by T27. Violet is for focus and selection only (UI-11). */
+:root {
+  color-scheme: light;
+  --bg-canvas: #f6f6f8;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --border-default: #d5d7de;
+  --text-primary: #14151a;
+  --text-muted: #4a4e5a;
+  --focus-ring: #6d28d9;
+  --status-success: #047857;
+  --status-waiting: #b45309;
+  --status-danger: #b91c1c;
+  --status-neutral: #4a4e5a;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius-md: 8px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --motion-fast: 120ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0f1013;
+  --bg-surface: #16171b;
+  --bg-raised: #1d1e23;
+  --border-default: #2b2d35;
+  --text-primary: #ecedf1;
+  --text-muted: #a4a8b4;
+  --focus-ring: #a78bfa;
+  --status-success: #34d399;
+  --status-waiting: #fbbf24;
+  --status-danger: #f87171;
+  --status-neutral: #a4a8b4;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-line: var(--border-default);
+  --color-fg: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-focus: var(--focus-ring);
+  --color-success: var(--status-success);
+  --color-waiting: var(--status-waiting);
+  --color-danger: var(--status-danger);
+  --color-neutral: var(--status-neutral);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-md: var(--radius-md);
+}
+
+html {
+  font-size: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14 px minimum body size (UI-13), scales with zoom */
+  line-height: 1.5;
+}
+
+/* UI-18: visible focus on every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Sticky bars must not hide focused elements (WCAG 2.2 Focus Not Obscured). */
+main,
+[data-scroll-padding] {
+  scroll-padding-top: 4rem;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -100px;
+  z-index: 50;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+.motion-safe-transition {
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+/* UI-16: reduced motion means instant transitions and no animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
