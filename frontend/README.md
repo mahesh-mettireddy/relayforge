@@ -17,9 +17,10 @@ npx playwright test  # builds, serves the preview, runs shell e2e and axe checks
 OPENAPI_SPEC=path/to/openapi.json npm run gen:api
 ```
 
-Default spec is `openapi/bootstrap.openapi.json`, which declares no endpoints. Until TASK-05 (OpenAPI
-generation) is integrated no API call is possible and no endpoint is invented. After integration, run
-`gen:api` against the verified contract, commit the regenerated schema and add the page data hooks (TASK-29).
+Default spec is `../contracts/openapi.json`, the public contract from TASK-05. The frontend must never use
+`contracts/openapi-gateway.json` (internal; enforced by `src/testing/boundary.test.ts`). The `frontend` job in
+`ci-fast.yml` regenerates the schema and fails if it differs from the committed file. Pages are not bound to
+live endpoints yet (TASK-29).
 
 ## Test fixtures
 
@@ -29,4 +30,5 @@ generation) is integrated no API call is possible and no endpoint is invented. A
 ## Not yet connected
 
 All 13 menus are routes. Pages with no bound endpoint show "Not yet connected" and no data. The workspace
-switcher, search, command palette and shortcuts other than `[` are not built and are shown as unavailable.
+switcher and resource search are shown as unavailable. The command palette (navigation targets only,
+Ctrl/Cmd+K), the `?` help dialog and the `g` then letter shortcuts are built.
