@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Every stage is mandatory. Mandatory stages can never be deferred (RF-A01). A stage becomes deferrable only through an ADR that proves the feature is optional, then a deferral row with owner, approval, scope and release_version. Every job in .github/workflows/ci-*.yml and spk-03-rls.yml must appear here or in 'non_gate_jobs' (tests/ci/test_workflow_policy.py). A stage with 'junit' needs a JUnit file with at least min_tests executed tests, and skipped tests only if listed in allow_skips with a justification. Runs must come from .github/workflows/<workflow>.yml at a trusted ref and the candidate head SHA (see docs/operations/RELEASE_GATE_EVIDENCE.md).",
+  "note": "Every stage is mandatory. Mandatory stages can never be deferred (RF-A01). A stage becomes deferrable only through an ADR that proves the feature is optional, then a deferral row with owner, approval, scope and release_version. Every job in .github/workflows/ci-*.yml and spk-03-rls.yml must appear here or in 'non_gate_jobs' (tests/ci/test_workflow_policy.py). A stage with 'junit' needs a JUnit file with at least min_tests executed tests, and skipped tests only if listed in allow_skips with a justification. Runs must come from .github/workflows/<workflow>.yml at a trusted ref and the candidate head SHA (see docs/operations/RELEASE_GATE_EVIDENCE.md). This file is read from the commit under test, so until CODEOWNERS and a protected ref exist (OWNER_ACTIONS.md) the gate guards against accidents, not against a change that edits the gate itself. min_tests is 1 for suites whose real test count has not been measured (OWNER_ACTIONS.md).",
   "stages": {
     "ci-fast/docs": {
       "mandatory": true,
@@ -153,7 +153,7 @@
         "artifact": "operations-evidence",
         "file": "operations-junit.xml",
         "index": "evidence.json",
-        "min_tests": 1,
+        "min_tests": 200,
         "classname_prefix": "tests.operations",
         "allow_skips": {}
       }
@@ -247,8 +247,7 @@
     }
   },
   "trusted_refs": [
-    "refs/heads/*",
-    "refs/pull/*/merge",
+    "refs/heads/main",
     "refs/tags/v*"
   ],
   "require_release_bundle": true,

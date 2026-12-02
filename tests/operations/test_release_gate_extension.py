@@ -81,3 +81,9 @@ def test_cli_exit_codes(tmp_path):
     args = ["--manifest", str(m), "--evidence-dir", str(tmp_path)]
     assert rge.main([*args, "--commit", SHA]) == 0
     assert rge.main([*args, "--commit", OTHER]) == 1
+
+
+def test_utf16_junit_with_doctype_is_refused():
+    evil = '<?xml version="1.0" encoding="utf-16"?><!DOCTYPE x [<!ENTITY a "b">]><testsuites/>'.encode("utf-16")
+    findings = run(xml=evil)
+    assert findings and any("8 bit" in f for f in findings)

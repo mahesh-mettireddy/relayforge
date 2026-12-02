@@ -95,9 +95,14 @@ class Runner:
         raise NotImplementedError
 
 
+# Only these variables are inherited by child processes. PGPASSWORD, PGSERVICE, PGOPTIONS, tokens and the rest of the
+# parent environment are dropped, so they cannot override --no-password or PGPASSFILE.
+CHILD_ENV_ALLOWLIST = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT")
+
+
 class SubprocessRunner(Runner):
     def run(self, argv: Sequence[str], env: Optional[dict] = None) -> Result:
-        full_env = dict(os.environ)
+        full_env = {k: os.environ[k] for k in CHILD_ENV_ALLOWLIST if k in os.environ}
         full_env.update(env or {})
         try:
             p = subprocess.run(list(argv), capture_output=True, text=True, env=full_env, check=False)

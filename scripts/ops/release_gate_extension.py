@@ -2,7 +2,9 @@
 
 The existing gate (scripts/ci/release_gate.py) trusts job conclusions. A job can succeed without running a suite
 (deselected, path filter, renamed directory). This checker is additive: it reads a manifest of mandatory suites and
-the JUnit evidence and fails when a suite is missing, skipped, failing, empty, tampered with, or from another commit.
+the JUnit evidence and fails when a suite is missing, skipped, failing, empty, internally inconsistent (hash mismatch), or from another commit.
+The sha256 index is written by the same job into the same artifact, so it catches accidents, not a producer that rewrites
+both files. Run identity and trust come from verify_release_gate.py, which hands this step its run id.
 
 Manifest (JSON):  {"suites": [{"name": "operations", "junit": "operations-junit.xml",
                                "classname_prefix": "tests.operations", "min_tests": 1}]}
@@ -26,6 +28,8 @@ DEFAULT_REQUIRED = ("operations",)
 
 def _suite_findings(suite: dict, xml_bytes: bytes) -> list[str]:
     name = suite["name"]
+    if b"\x00" in xml_bytes or xml_bytes[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return [f"{name}: JUnit file is not 8 bit encoded (NUL byte or UTF-16 BOM), refusing to parse"]
     head = xml_bytes[:4096].lower()
     if b"<!doctype" in head or b"<!entity" in xml_bytes.lower():
         return [f"{name}: JUnit file contains DOCTYPE or ENTITY, refusing to parse"]

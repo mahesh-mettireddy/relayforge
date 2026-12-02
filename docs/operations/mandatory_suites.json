@@ -1,5 +1,5 @@
 {
   "suites": [
-    { "name": "operations", "junit": "operations-junit.xml", "classname_prefix": "tests.operations", "min_tests": 1 }
+    { "name": "operations", "junit": "operations-junit.xml", "classname_prefix": "tests.operations", "min_tests": 200 }
   ]
 }

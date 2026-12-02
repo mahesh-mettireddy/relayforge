@@ -26,7 +26,7 @@ For the candidate head SHA, each workflow in the policy must have a run that:
 
 1. comes from `.github/workflows/<workflow>.yml` at a ref matching `trusted_refs` in the policy,
 2. has `head_sha` equal to the candidate and `status` completed,
-3. is the latest attempt (jobs are read with `filter=latest`), and
+3. is the latest attempt as returned by the runs API (jobs are read with `filter=latest`; the gate does not compare attempts itself, and for stages without an `index` the artifact is not attempt-checked), and
 4. has `success` for every stage job. Skipped, missing, neutral, cancelled and unknown conclusions fail.
 
 Stages with a `junit` entry also need the named artifact from that same run, containing at least `min_tests` executed
@@ -63,4 +63,13 @@ or for any other SHA, fails. `ci-release` runs on tags and manual dispatch, wher
 - `cd backend && uv run pytest ../tests/ci -q` and `../tests/operations`, run separately.
 - `RF_REQUIRE="has_compose has_integration" bash scripts/ci/detect.sh` exits 1 on this tree.
 - Negative cases covered in `tests/ci/test_release_evidence.py`: missing job, skipped job, zero tests, absent artifact,
-  wrong commit, stale attempt, excluded suite, failed or inconclusive result, falsified evidence, untrusted workflow.
+  wrong commit, stale evidence-index attempt, excluded suite, failed or inconclusive result, malformed or inconsistent evidence (bad SHA, hash mismatch, DOCTYPE, UTF-16), untrusted workflow identity or ref.
+
+## Review response changes (task-ops-wave2)
+
+- `trusted_refs` is now `refs/heads/main` and `refs/tags/v*`. Feature branches and `refs/pull/*/merge` no longer count, so a candidate must have been built on main (or a release tag).
+- `ci-release` passes the run ids that `verify_release_gate.py` validated to the suite-proof step (`RELEASE_GATE_RUN_IDS_OUT`). It no longer looks up "the latest successful ci-fast run".
+- The sha256 in `evidence.json` proves internal consistency only. It is written by the same job into the same artifact, so it does not prove the evidence was not tampered with. Signing or attesting the artifact is an owner action.
+- The release bundle is a committed file. It proves nothing until a gate-verified workflow produces it. Until then the gate fails at the bundle check, which is the safe default.
+- `min_tests` is 200 for `ci-fast/operations` (227 tests collected today). The other suites keep 1 because their real counts were not measured here, so one passing test still satisfies them (OWNER_ACTIONS.md).
+- The gate reads policy and scripts from the commit under test. It guards against accidents, not against a change that edits the gate. CODEOWNERS and a protected ref are owner actions.

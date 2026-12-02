@@ -102,11 +102,13 @@ def evaluate(
 
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
-DEFAULT_TRUSTED_REFS = ("refs/heads/*", "refs/pull/*/merge", "refs/tags/v*")
+DEFAULT_TRUSTED_REFS = ("refs/heads/main", "refs/tags/v*")
 
 
 def parse_junit(data: bytes) -> dict[str, object]:
     """Summarise a JUnit file. Raises ValueError on unsafe or invalid XML."""
+    if b"\x00" in data or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        raise ValueError("JUnit file is not 8 bit encoded (NUL byte or UTF-16 BOM)")
     if b"<!doctype" in data[:4096].lower() or b"<!entity" in data.lower():
         raise ValueError("JUnit file contains DOCTYPE or ENTITY")
     try:
@@ -130,7 +132,7 @@ def check_junit(stage: str, summary: dict[str, object] | None, spec: dict[str, o
         return [f"{stage}: JUnit evidence is absent"]
     prefix = str(spec.get("classname_prefix", ""))
     allow = {k: v for k, v in dict(spec.get("allow_skips", {})).items() if str(v).strip()}  # type: ignore[call-overload]
-    cases = [c for c in summary["cases"] if str(c["classname"]).startswith(prefix)]  # type: ignore[attr-defined]
+    cases = [c for c in summary["cases"] if not prefix or c["classname"] == prefix or str(c["classname"]).startswith(prefix + ".")]  # type: ignore[attr-defined]
     out: list[str] = []
     executed = [c for c in cases if not c["skipped"]]
     if len(executed) < int(spec.get("min_tests", 1)):  # type: ignore[call-overload]
@@ -144,7 +146,7 @@ def check_junit(stage: str, summary: dict[str, object] | None, spec: dict[str, o
 
 
 def check_run(wf: str, run: dict[str, object] | None, head_sha: str, trusted_refs: tuple[str, ...] = DEFAULT_TRUSTED_REFS) -> list[str]:
-    """run: {"path": ".github/workflows/x.yml@refs/...", "head_sha", "status", "conclusion", "run_attempt", "latest_attempt"}."""
+    """run: {"path": ".github/workflows/x.yml@refs/...", "head_sha", "status", "conclusion", "run_attempt"}. Stale attempts are not checked here: the runs API returns the latest attempt, so a comparison would be a tautology."""
     if not run:
         return [f"{wf}: no workflow run for the candidate SHA"]
     out: list[str] = []
@@ -157,8 +159,6 @@ def check_run(wf: str, run: dict[str, object] | None, head_sha: str, trusted_ref
         out.append(f"{wf}: run is for {run.get('head_sha')!r}, candidate head SHA is {head_sha}")
     if run.get("status") != "completed":
         out.append(f"{wf}: run status is {run.get('status')!r}, not completed")
-    if run.get("latest_attempt") is not None and run.get("run_attempt") != run.get("latest_attempt"):
-        out.append(f"{wf}: stale attempt {run.get('run_attempt')}, latest is {run.get('latest_attempt')}")
     return out
 
 
@@ -177,6 +177,10 @@ def check_evidence_index(name: str, ev: dict[str, object] | None, run: dict[str,
     return out
 
 
+def _is_zero(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v == 0
+
+
 def check_bundle(bundle: dict[str, object] | None, head_sha: str) -> list[str]:
     """Release bundle: image digests, SBOM, vulnerability results and review status, all for the head SHA."""
     if not bundle:
@@ -193,7 +197,7 @@ def check_bundle(bundle: dict[str, object] | None, head_sha: str) -> list[str]:
     if not isinstance(sbom, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(sbom.get("sha256", ""))):
         out.append("release bundle has no SBOM with a sha256")
     vuln = bundle.get("vulnerabilities")
-    if not isinstance(vuln, dict) or vuln.get("scanner") is None or vuln.get("critical") != 0 or vuln.get("high") != 0:
+    if not isinstance(vuln, dict) or vuln.get("scanner") is None or not _is_zero(vuln.get("critical")) or not _is_zero(vuln.get("high")):
         out.append("release bundle vulnerability result is missing or has critical/high findings")
     review = bundle.get("review")
     if not isinstance(review, dict) or review.get("status") != "approved" or review.get("head_sha") != head_sha:

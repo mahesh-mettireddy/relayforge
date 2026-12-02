@@ -36,8 +36,8 @@ def good_junit(prefix):
 
 
 def run(wf, **kw):
-    r = {"path": f".github/workflows/{wf}.yml@refs/heads/feat/x", "head_sha": HEAD, "status": "completed",
-         "conclusion": "success", "run_attempt": 1, "latest_attempt": 1}
+    r = {"path": f".github/workflows/{wf}.yml@refs/heads/main", "head_sha": HEAD, "status": "completed",
+         "conclusion": "success", "run_attempt": 1}
     r.update(kw)
     return r
 
@@ -127,9 +127,7 @@ class Evidence(unittest.TestCase):
         self.assertFalse(gate(d)[0])
 
     def test_stale_attempt(self):
-        d = green()
-        d["runs"]["ci-security"] = run("ci-security", run_attempt=1, latest_attempt=2)
-        self.assertFalse(gate(d)[0])
+        # The runs API returns the latest attempt, so staleness is caught through the evidence index attempt.
         d = green()
         d["indexes"]["ci-fast/operations"]["run_attempt"] = 0
         self.assertFalse(gate(d)[0])
@@ -167,6 +165,33 @@ class Evidence(unittest.TestCase):
         self.assertTrue(check_run("ci-security", run("ci-security", path=".github/workflows/ci-security.yml@refs/heads/x"), HEAD, ("refs/heads/main",)))
         self.assertTrue(check_run("ci-security", run("ci-security", path=".github/workflows/ci-security.yml"), HEAD))
         self.assertEqual(check_run("ci-security", run("ci-security"), HEAD), [])
+
+    def test_shipped_policy_trusts_only_main_and_release_tags(self):
+        import json
+        raw = json.loads((pathlib.Path(__file__).resolve().parents[2] / "docs" / "evidence" / "release_policy.json").read_text())
+        self.assertEqual(raw["trusted_refs"], ["refs/heads/main", "refs/tags/v*"])
+        for bad in ("refs/heads/feat/x", "refs/pull/7/merge", "refs/heads/main2"):
+            with self.subTest(ref=bad):
+                r = run("ci-security", path=f".github/workflows/ci-security.yml@{bad}")
+                self.assertTrue(check_run("ci-security", r, HEAD, tuple(raw["trusted_refs"])))
+        self.assertEqual(check_run("ci-security", run("ci-security"), HEAD, tuple(raw["trusted_refs"])), [])
+
+    def test_utf16_junit_is_rejected(self):
+        evil = '<?xml version="1.0" encoding="utf-16"?><!DOCTYPE x [<!ENTITY a "b">]><testsuites/>'
+        for data in (evil.encode("utf-16"), evil.encode("utf-16-le")):
+            with self.subTest(n=len(data)), self.assertRaises(ValueError):
+                parse_junit(data)
+
+    def test_classname_prefix_matches_whole_segments(self):
+        s = parse_junit(xml([("tests.securityx.a", ""), ("tests.securityx.b", "")]))
+        self.assertTrue(check_junit("s", s, JSPEC))
+
+    def test_bundle_counts_must_be_integer_zero(self):
+        for crit in (False, None, "0", 0.5, 1):
+            with self.subTest(crit=crit):
+                b = green()["bundle"]
+                b["vulnerabilities"]["critical"] = crit
+                self.assertTrue(check_bundle(b, HEAD))
 
     def test_release_bundle_requirements(self):
         base = green()["bundle"]

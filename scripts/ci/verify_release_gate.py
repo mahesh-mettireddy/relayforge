@@ -91,7 +91,6 @@ def main() -> int:
         runs[wf] = {k: r.get(k) for k in ("path", "head_sha", "status", "conclusion", "run_attempt")}
         if "@" not in str(r.get("path", "")):  # push runs report the bare path; rebuild the ref from the branch
             runs[wf]["path"] = f"{r.get('path', '')}@refs/heads/{r.get('head_branch', '')}"  # type: ignore[index]
-        runs[wf]["latest_attempt"] = r["run_attempt"]  # type: ignore[index]  (the runs list returns the latest attempt)
         run_ids[wf] = r["id"]
         jobs[wf] = {j["name"]: j["conclusion"] for j in paged(repo, token, f"actions/runs/{r['id']}/jobs?filter=latest", "jobs")}
     junit: dict[str, dict[str, object] | None] = {}
@@ -110,6 +109,9 @@ def main() -> int:
         if jspec.get("index"):
             idx = (files or {}).get(jspec["index"])
             indexes[stage] = json.loads(idx) if idx else None
+    ids_out = os.environ.get("RELEASE_GATE_RUN_IDS_OUT")
+    if ids_out:  # lets later steps reuse the exact runs this verifier checked
+        pathlib.Path(ids_out).write_text(json.dumps(run_ids), encoding="utf-8")
     bpath = pathlib.Path(os.environ.get("RELEASE_BUNDLE", "docs/evidence/release_bundle.json"))
     bundle = json.loads(bpath.read_text(encoding="utf-8")) if bpath.exists() else None
     ok, table, findings = evaluate_with_evidence(

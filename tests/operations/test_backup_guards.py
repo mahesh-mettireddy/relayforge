@@ -271,3 +271,16 @@ def test_manifest_hmac_is_written_and_depends_on_the_key(allow_tmp, backup_kwarg
 def test_redact_covers_extra_credential_shapes(text):
     out = ops_common.redact(text)
     assert EPHEMERAL_PW not in out and "MIIEvQ" not in out
+
+
+def test_subprocess_runner_passes_only_allowlisted_environment(monkeypatch):
+    import sys
+    for k in ("PGPASSWORD", "PGSERVICE", "PGOPTIONS", "GH_TOKEN"):
+        monkeypatch.setenv(k, "ambient-value")
+    argv = [sys.executable, "-c", "import os, json; print(json.dumps(sorted(os.environ)))"]
+    res = ops_common.SubprocessRunner().run(argv, {"PGPASSFILE": "/x"})
+    assert res.returncode == 0, res.stderr
+    seen = set(json.loads(res.stdout))
+    assert {"PGPASSWORD", "PGSERVICE", "PGOPTIONS", "GH_TOKEN"}.isdisjoint(seen)
+    assert "PGPASSFILE" in seen
+    assert seen - {"PGPASSFILE"} <= set(ops_common.CHILD_ENV_ALLOWLIST) | {"LC_CTYPE", "SYSTEMROOT"}

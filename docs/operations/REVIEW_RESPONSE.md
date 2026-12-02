@@ -45,3 +45,20 @@ No document fabricates evidence: every runbook says `Exercised: NO`, the T25 dri
 ## Still unverified
 
 The encrypted (openssl) round trip, behavior on `postgres:16.6`, the Temporal restore path, Compose startup, the CI job in [ci-integration.patch](ci-integration.patch), and the reconcile-only mode (it does not exist). T25 is not executed, and no RTO or RPO is claimed.
+
+## Review task-ops-wave2: release gate evidence binding
+
+| # | Decision | What changed or why not |
+|---|---|---|
+| 1 | PARTLY FIXED, owner action | CODEOWNERS and rulesets are repository settings (OWNER_ACTIONS #8). The policy `note` and [RELEASE_GATE_EVIDENCE.md](RELEASE_GATE_EVIDENCE.md) now say the gate is not tamper-resistant until then. |
+| 2 | FIXED | `verify_release_gate.py` writes the validated run ids (`RELEASE_GATE_RUN_IDS_OUT`) and `ci-release` downloads evidence from the `ci-fast` run in that file. The independent `gh run list` lookup is gone. The extension now says its classname match is segment based, and `check_junit` uses the same rule. |
+| 3 | FIXED (wording), owner action for attestation | "tampered with" removed from the extension docstring and the docs. Attestation is OWNER_ACTIONS #9. |
+| 4 | PARTLY FIXED | `critical` and `high` must be integer 0 (`False`, `None`, `"0"` fail). The bundle remains a committed file, documented as self-attested. A workflow producer is OWNER_ACTIONS #9. |
+| 5 | PARTLY FIXED | `ci-fast/operations` and the extension manifest now require 200 tests (227 collected). Other suites could not be counted without CI runs. OWNER_ACTIONS #10. |
+| 6 | FIXED | The tautological `latest_attempt` check and its field are removed, with the docs sentence reworded. Staleness is still caught by the evidence index `run_attempt` check, which has a negative test. |
+| 7 | FIXED | `trusted_refs` is `refs/heads/main` and `refs/tags/v*`, in the policy and in `DEFAULT_TRUSTED_REFS`. Negative test covers a feature branch, a PR merge ref and `refs/heads/main2`. A candidate that was only tested in a PR will now fail the gate until it is on main. The push-run ref rebuild from `head_branch` stays, and fails closed for tag pushes. |
+| 8 | FIXED | `SubprocessRunner` builds the child environment from `CHILD_ENV_ALLOWLIST` (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `SYSTEMROOT`) plus the explicit `Conn.env()`. Test sets `PGPASSWORD`, `PGSERVICE`, `PGOPTIONS`, `GH_TOKEN` and checks none reach the child. |
+| 9 | FIXED | `scripts/ci/ops-requirements.txt` (compiled with `uv pip compile --generate-hashes`, Python 3.12, linux x86_64) is installed with `--require-hashes --no-deps`. Re-generate it from `ops-requirements.in` when versions change. |
+
+Also fixed from the details: UTF-16 or NUL-containing JUnit is rejected before parsing (gate and extension, with tests). Not changed: the `declare -A` bash 4 requirement in `detect.sh` (CI runs on Linux), the download size cap and 19-page limit (availability only), the `integration-gate` collect-only limit (documented), the duplicated ops run in the `backend` job, the `img` filename path check (images come from a fixed list in the supply-chain CLI; not re-traced), the 613-line notices file and the request to split the branch (the orchestrator owns branch layout).
+
