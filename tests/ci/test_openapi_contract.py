@@ -1,8 +1,9 @@
 """TASK-05: the committed contracts are generated from docs/API_CONTRACTS.md and match it exactly."""
+import contextlib
+import io
 import json
 import pathlib
 import re
-import subprocess
 import sys
 import unittest
 
@@ -24,9 +25,10 @@ def ops():
 
 class Drift(unittest.TestCase):
     def test_snapshots_match_generator(self):
-        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "gen_openapi.py"), "--check"],
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = g.main(["--check"])
+        self.assertEqual(rc, 0, buf.getvalue())
 
     def test_generation_is_deterministic(self):
         self.assertEqual(g.generate(), g.generate())
