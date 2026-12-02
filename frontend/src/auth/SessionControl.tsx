@@ -1,11 +1,11 @@
 import { LogIn, LogOut } from "lucide-react";
-import { LOGIN_PATH, useSessionContext } from "./session";
+import { LOGIN_PATH, useSession } from "../session/SessionProvider";
 
 /** Header control: state of the session and the sign in or sign out action. */
 export function SessionControl() {
-  const { session, signOut, signOutState } = useSessionContext();
+  const { status, signOut, signOutState } = useSession();
   const btn = "inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-3";
-  switch (session.status) {
+  switch (status) {
     case "loading":
       return <span role="status" className="text-xs text-muted">Checking session</span>;
     case "unauthenticated":
@@ -15,6 +15,7 @@ export function SessionControl() {
           <span>Sign in</span>
         </a>
       );
+    case "unavailable":
     case "error":
       return <span role="status" className="text-xs text-muted">Session unavailable</span>;
     case "authenticated":

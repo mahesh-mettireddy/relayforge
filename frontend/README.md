@@ -22,35 +22,14 @@ Default spec is `../contracts/openapi.json`, the public contract from TASK-05. T
 `ci-fast.yml` regenerates the schema and fails if it differs from the committed file.
 
 The client wrapper (`src/api/client.ts`) adds `X-CSRF-Token` (from the readable `__Host-rf_csrf` cookie) to every
-non-safe method and never to reads. `src/api/errors.ts` turns any failed call, transport failure or non-JSON body
-into an `ApiRequestError` that carries only the display error (code, retryable, request ID).
+non-safe method and never to reads.
 
 ## Session
 
-`src/auth/session.tsx` reads the session from `GET /v1/me` (cookie only, nothing in web storage). 401 means signed
-out and shows a Sign in link to `/auth/login` (a full navigation to the identity provider). Any other failure
-shows an explicit session error. Sign out posts `/auth/logout` with the CSRF header and, on 204, drops every cached
-read except the session itself. A failed sign out leaves the user signed in and says so. Query keys carry tenant
-and principal (`src/api/queryKeys.ts`).
-
-## Live and not connected menus
-
-Bound to endpoints the API implements (API-002, 041, 042, 045, 049):
-
-| Menu | Route | Data |
-|---|---|---|
-| Overview | `/` | `GET /health/ready`, `GET /v1/runs` (counts carry window and sample size) |
-| Run Explorer | `/runs`, `/runs/:id` | `GET /v1/runs` (status filter, search, cursor), `GET /v1/runs/{id}`, `GET /v1/runs/{id}/commands` |
-| Mission Control | `/runs/:id/mission` | run snapshot plus `GET /v1/runs/{id}/events` (SSE) |
-
-The event stream (`src/features/runStream.ts`) resumes after the snapshot's `last_event_sequence`, applies only the
-next contiguous sequence, replays through `Last-Event-ID` while the browser retries, and takes a new snapshot with
-backoff and jitter when the browser gives up, on a gap, on `stream.snapshot_required` or when the cursor keeps
-failing. It stops on `AUTH_EXPIRED`, `PERMISSION_REVOKED`, `SESSION_REVOKED` or a 401/403/404 snapshot.
-
-All other menus keep the "Not yet connected" state with no data. Where the contract has a parameterless list
-endpoint, a "Check endpoint" button calls it once and shows the backend's real answer (status, error code,
-request ID). The Overview cards for approvals and connector health are not connected for the same reason.
+`src/session/SessionProvider.tsx` reads the session from `GET /v1/me` (cookie only, nothing in web storage). 401
+shows a Sign in link to `/auth/login` (a full navigation to the identity provider). Any other failure shows an
+explicit state. Sign out (`src/auth/SessionControl.tsx`) posts `/auth/logout` with the CSRF header and, on 204,
+purges every cached read and returns to the signed-out state. A failed sign out leaves the user signed in and says so.
 
 ## Tests
 

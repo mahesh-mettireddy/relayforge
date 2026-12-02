@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// Revert-proof check. For each fix, copy the working tree to a temp dir, disable that one fix there, run the
+// tests that guard it and require them to FAIL. The real tree is never modified, so no broken code can be committed.
+// Usage: node scripts/mutation-check.mjs [--report <markdown path>] [--only <id>]
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const only = opt("--only");
+
+/** id, label, file, find (must occur exactly once), replace, tests (vitest file filters). */
+const MUTATIONS = [
+  { id: "B1", fix: "Confirm workspace switch with the backend first", file: "src/session/SessionProvider.tsx",
+    find: 'me.workspace_id === workspaceId && me.principal.id === current.principal.id ? "confirmed" : "not_applied"', replace: '"confirmed"',
+    tests: ["src/session/workspaceSwitch.test.tsx"] },
+  { id: "C1", fix: "Cap intent keys (LRU eviction)", file: "src/api/idempotency.ts",
+    find: "while (pending.size > max) pending.delete(pending.keys().next().value as string);", replace: "",
+    tests: ["src/api/idempotency.test.ts"] },
+  { id: "C2", fix: "Expire intent keys after the TTL", file: "src/api/idempotency.ts",
+    find: "if (v.expires <= t) pending.delete(k);", replace: "void t;",
+    tests: ["src/api/idempotency.test.ts"] },
+  { id: "C3", fix: "Clear intent keys on logout and workspace change", file: "src/session/SessionProvider.tsx",
+    find: "sessionScope.registerClear(() => intents.clear())", replace: "sessionScope.registerClear(() => {})",
+    tests: ["src/session/workspaceSwitch.test.tsx", "src/api/idempotency.test.ts"] },
+  { id: "D1", fix: "Reject undeclared query parameters", file: "src/api/operations.ts",
+    find: 'for (const k of Object.keys(q)) if (!allowed.includes(k)) throw new QueryParamError(k, "unknown");', replace: "void allowed;",
+    tests: ["src/api/operations.test.ts"] },
+  { id: "D2", fix: "Reject wrongly typed integer query parameters", file: "src/api/operations.ts",
+    find: 'if (!Number.isSafeInteger(n) || n < 0) throw new QueryParamError(k, "type");', replace: "",
+    tests: ["src/api/operations.test.ts"] },
+  { id: "E1", fix: "Strict objectField (no coercion to {})", file: "src/api/operations.ts",
+    find: 'if (!isJsonObject(v)) throw new ClientValidationError("Expected a JSON object");', replace: "if (!isJsonObject(v)) return {} as Record<string, never>;",
+    tests: ["src/api/operations.test.ts"] },
+  { id: "F1", fix: "Run gate matches activations to the published revision", file: "src/pages/studio/runGate.ts",
+    find: "const mine = valid.filter((a) => a.contractRevisionId === pubId);", replace: "const mine = valid;",
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "F2", fix: "Run gate requires ACTIVE, not stale, unexpired activations", file: "src/pages/studio/runGate.ts",
+    find: 'a.status === "ACTIVE" && a.staleReason === null && a.expiresAt > g.now', replace: "true",
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "F3", fix: "Truncated activation list disables live", file: "src/pages/studio/runGate.ts",
+    find: "if (g.activations.truncated) return", replace: "if (false as boolean) return",
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "F4", fix: "Run gate blocks live while activations load", file: "src/pages/studio/runGate.ts",
+    find: "if (g.activations.pending) return", replace: "if (false as boolean) return",
+    tests: ["src/pages/studio/studio.test.tsx"] },
+  { id: "A1", fix: "Unknown effective_status is invalid (no fallback to status)", file: "src/pages/studio/activationDto.ts",
+    find: 'if (typeof st !== "string" || !STATUSES.includes(st)) return bad(', replace: 'if (false as boolean) return bad(',
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "A2", fix: "expires_at is required and must parse", file: "src/pages/studio/activationDto.ts",
+    find: 'if (typeof raw.expires_at !== "string" || Number.isNaN(Date.parse(raw.expires_at))) return bad(', replace: 'if (false as boolean) return bad(',
+    tests: ["src/pages/studio/runGate.test.ts"] },
+  { id: "A3", fix: "A malformed activation for the published revision blocks live", file: "src/pages/studio/runGate.ts",
+    find: "if (malformed.length > 0) return", replace: "if (false as boolean) return",
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "A4", fix: "Missing capability set means scope unknown", file: "src/pages/studio/runGate.ts",
+    find: "if (scoped.length === 0) return", replace: "if (false as boolean) return",
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "A5", fix: "Capability effect_class must be exactly READ or WRITE", file: "src/pages/studio/activationDto.ts",
+    find: '(c.effect_class !== "READ" && c.effect_class !== "WRITE")', replace: 'typeof c.effect_class !== "string"',
+    tests: ["src/pages/studio/runGate.test.ts", "src/pages/studio/studio.test.tsx"] },
+  { id: "B2", fix: "Ticking clock re-renders at expiry", file: "src/pages/studio/useNow.ts",
+    find: "const timer = setTimeout(() => setNow(Date.now()), delay);", replace: "const timer = setTimeout(() => {}, delay);",
+    tests: ["src/pages/studio/studio.test.tsx"] },
+  { id: "B3", fix: "Gate re-evaluated with Date.now() right before start", file: "src/pages/studio/detail.tsx",
+    find: "const fresh = gate(mode, Date.now()).reason;", replace: "const fresh = gate(mode, now).reason;",
+    tests: ["src/pages/studio/studio.test.tsx"] },
+  { id: "B4", fix: "Start run is disabled in an open dialog once not eligible", file: "src/pages/studio/detail.tsx",
+    find: "confirmDisabled={mode !== null && reasons[mode] !== null}", replace: "confirmDisabled={false}",
+    tests: ["src/pages/studio/studio.test.tsx"] },
+  { id: "C4", fix: "SHA-256 only, fail closed without SubtleCrypto", file: "src/api/idempotency.ts",
+    find: "if (!subtle || typeof subtle.digest !== \"function\") throw new SecureContextRequiredError();", replace: 'if (!subtle || typeof subtle.digest !== "function") return parts.join("|");',
+    tests: ["src/api/idempotency.test.ts"] },
+];
+
+function run(cmd, cmdArgs, cwd) {
+  return spawnSync(cmd, cmdArgs, { cwd, encoding: "utf8", env: { ...process.env, CI: "1", FORCE_COLOR: "0" }, maxBuffer: 64 * 1024 * 1024 });
+}
+
+function withCopy(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "rf-mutation-"));
+  try {
+    cpSync(root, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|dist|test-results|playwright-report|coverage)([\\/]|$)/.test(src.slice(root.length)) });
+    symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function vitest(dir, tests) {
+  const out = join(dir, "vitest-result.json");
+  const r = run("npx", ["vitest", "run", ...tests, "--reporter=json", `--outputFile=${out}`], dir);
+  let failed = [];
+  let total = 0;
+  try {
+    const json = JSON.parse(readFileSync(out, "utf8"));
+    total = json.numTotalTests;
+    failed = json.testResults.flatMap((f) => f.assertionResults.filter((a) => a.status === "failed").map((a) => a.fullName));
+  } catch {
+    // No report means vitest did not run (config or syntax failure).
+  }
+  return { status: r.status, failed, total };
+}
+
+const rows = [];
+let bad = 0;
+const selected = MUTATIONS.filter((m) => !only || m.id === only);
+
+// Baseline: the unmutated copy must pass, otherwise a failure proves nothing.
+const allTests = [...new Set(selected.flatMap((m) => m.tests))];
+const base = withCopy((dir) => vitest(dir, allTests));
+if (base.status !== 0 || base.total === 0) {
+  console.error(`Baseline copy does not pass (${base.failed.join("; ") || "no report"}). Aborting.`);
+  process.exit(2);
+}
+console.log(`baseline ok (${base.total} tests)`);
+
+for (const m of selected) {
+  const res = withCopy((dir) => {
+    const file = join(dir, m.file);
+    const src = readFileSync(file, "utf8");
+    const count = src.split(m.find).length - 1;
+    if (count !== 1) return { error: `mutation target found ${count} times in ${m.file}` };
+    writeFileSync(file, src.replace(m.find, () => m.replace));
+    return vitest(dir, m.tests);
+  });
+  const caught = !res.error && res.status !== 0 && res.failed.length > 0;
+  if (!caught) bad++;
+  rows.push({ ...m, result: res.error ? `ERROR: ${res.error}` : caught ? "CAUGHT" : "NOT CAUGHT", failed: res.failed ?? [] });
+  console.log(`${caught ? "CAUGHT    " : "NOT CAUGHT"} ${m.id} ${m.fix} (${(res.failed ?? []).length} failing)`);
+}
+
+const report = opt("--report");
+if (report) {
+  const esc = (t) => t.replace(/\|/g, "\\|");
+  const lines = [
+    "# Regression revert proof",
+    "",
+    "Generated by `node scripts/mutation-check.mjs --report <this file>`. For each fix, the script copies the working tree to a temp directory, disables that one fix there (the real tree is never modified), runs the guarding tests and requires them to fail. The unmutated copy passed first (" + base.total + " tests in the files below).",
+    "",
+    "| ID | Fix | Mutation applied in the copy | Result | Failing tests |",
+    "| --- | --- | --- | --- | --- |",
+    ...rows.map((r) => `| ${r.id} | ${esc(r.fix)} | \`${r.file}\`: \`${esc(r.find.slice(0, 70))}\` replaced | ${r.result} | ${r.failed.length ? esc(r.failed.slice(0, 4).join("; ")) + (r.failed.length > 4 ? ` (+${r.failed.length - 4} more)` : "") : "none"} |`),
+    "",
+    `Mutations: ${rows.length}, caught: ${rows.length - bad}, not caught: ${bad}.`,
+    "",
+  ];
+  writeFileSync(report, lines.join("\n"));
+}
+process.exit(bad === 0 ? 0 : 1);

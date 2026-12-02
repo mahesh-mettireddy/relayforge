@@ -1,0 +1,39 @@
+import json, os, uuid, time
+from api_helpers import create_run, idem, run_body
+from test_events_stream import emit, open_stream
+
+OUT = os.environ["CAPTURE_OUT"]
+
+def snap(r, label):
+    return {"label": label, "status": r.status_code,
+            "headers": {k: v for k, v in r.headers.items() if k.lower() in ("idempotent-replayed", "etag", "cache-control", "content-type")},
+            "body": r.json() if r.content and "json" in r.headers.get("content-type", "") else None}
+
+def test_capture(http, world, env):
+    w = world; caps = []
+    h = {**w.headers, **idem()}
+    r = http.post("/v1/runs", json=run_body(w), headers=h); caps.append(snap(r, "admit_run"))
+    run_id = r.json()["run_id"]
+    r2 = http.post("/v1/runs", json=run_body(w), headers=h); caps.append(snap(r2, "admit_run_replay"))
+    bad = http.post("/v1/runs", json=run_body(w, mode="bogus"), headers={**w.headers, **idem()}); caps.append(snap(bad, "admit_run_invalid"))
+    caps.append(snap(http.get(f"/v1/runs/{run_id}", headers=w.headers), "get_run"))
+    caps.append(snap(http.get("/v1/runs", headers=w.headers), "list_runs"))
+    caps.append(snap(http.post(f"/v1/runs/{run_id}/commands", json={"type": "PAUSE", "payload": {"reason": "check"}}, headers={**w.headers, **idem()}), "command_pause"))
+    caps.append(snap(http.post(f"/v1/runs/{run_id}/commands", json={"type": "ADJUST_BUDGET", "payload": {"kind": "TOKENS"}}, headers={**w.headers, **idem()}), "command_invalid"))
+    caps.append(snap(http.post(f"/v1/runs/{run_id}/commands", json={"type": "PAUSE", "payload": {}, "expected_control_revision": 99}, headers={**w.headers, **idem()}), "command_stale_revision"))
+    caps.append(snap(http.get(f"/v1/runs/{run_id}/commands", headers=w.headers), "list_commands"))
+    caps.append(snap(http.post(f"/v1/runs/{run_id}/cancel", json={"reason": "stop"}, headers={**w.headers, **idem()}), "cancel"))
+    caps.append(snap(http.get(f"/v1/runs/{run_id}", headers=w.headers), "get_run_after_cancel"))
+    caps.append(snap(http.get(f"/v1/runs/{uuid.uuid4()}", headers=w.headers), "get_run_missing"))
+    emit(env, w, run_id, "run.status_changed", data={"from": "QUEUED", "to": "PLANNING"})
+    emit(env, w, run_id, "plan.revised", data={"revision": 1})
+    caps.append(snap(http.get(f"/v1/runs/{run_id}", headers=w.headers), "get_run_after_events"))
+    raw = []
+    with http.stream("GET", f"/v1/runs/{run_id}/events", headers={**w.headers, "Last-Event-ID": "0"}, timeout=8) as resp:
+        status = resp.status_code; hdr = dict(resp.headers); end = time.monotonic() + 2.0
+        for chunk in resp.iter_text():
+            raw.append(chunk)
+            if time.monotonic() > end: break
+    caps.append({"label": "sse_from_0", "status": status, "headers": {k: v for k, v in hdr.items() if k.lower() in ("content-type", "cache-control")}, "raw": "".join(raw)})
+    ahead = http.get(f"/v1/runs/{run_id}/events", headers={**w.headers, "Last-Event-ID": "9999"}); caps.append(snap(ahead, "sse_cursor_ahead"))
+    json.dump(caps, open(OUT, "w"), indent=1)
