@@ -71,7 +71,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$KEY" > .ci-secrets/model_api_key
-      - run: docker compose up -d --build --wait --wait-timeout 600
+      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
       - name: Live-provider tests
         working-directory: backend
         run: |

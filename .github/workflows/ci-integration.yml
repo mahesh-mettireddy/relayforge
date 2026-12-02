@@ -80,7 +80,7 @@ jobs:
       - name: Start stack
         run: |
           start=$(date +%s)
-          docker compose up -d --build --wait --wait-timeout 600
+          python3 scripts/ci/compose_up.py --wait-timeout 600
           echo "stack_ready_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Stack resource snapshot
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' | tee stats.txt
