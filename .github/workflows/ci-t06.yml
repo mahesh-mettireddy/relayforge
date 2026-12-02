@@ -70,7 +70,7 @@ jobs:
           export RF_PG_BIN
           python -m pytest tests/operations/test_backup_restore_pg.py -rA -q -p no:cacheprovider --junitxml=t06-backup-junit.xml
       - name: Tests must have run (a missing database must never read as a pass)
-        run: python3 scripts/ci/check_junit_executed.py t06-prod-junit.xml:17 t06-backup-junit.xml:1
+        run: python3 scripts/ci/check_junit_executed.py t06-prod-junit.xml:19 t06-backup-junit.xml:1
       - name: Failure annotations (readable without authentication)
         if: always()
         run: |

@@ -128,7 +128,41 @@ def test_forced_rls_on_every_tenant_table(db):
              "AND (c.relname = 'tenants' OR EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = 'public' "
              "AND k.table_name = c.relname AND k.column_name = 'tenant_id'))")
     assert len(rows) > 20
-    assert [r[0] for r in rows if not (r[1] and r[2])] == []
+    assert [r[0] for r in rows if r[0] not in RLS_EXEMPT and not (r[1] and r[2])] == []
+
+
+# Approved by design, scoped to this one table: backend/migrations/sql/0004_hardening.sql creates recovery_mode_events
+# without RLS ("rf_admin owns both tables", REVOKE ALL FROM PUBLIC, no service role holds a privilege) and
+# tests/security/expectations.py lists it in TABLES_WITHOUT_RLS. It keeps a tenant_id scope column only.
+# test_recovery_mode_events_is_owner_only below asserts the premise of the exemption.
+RLS_EXEMPT = frozenset({"recovery_mode_events"})
+
+
+@pytest.mark.skipif(not HAS_0004, reason="recovery_mode_events is created by migration 0004")
+def test_recovery_mode_events_is_owner_only(db):
+    assert q("rf_admin", db, "SELECT relname FROM pg_class WHERE relname = 'recovery_mode_events' AND relkind = 'r'") == [
+        ("recovery_mode_events",)]
+    assert q("rf_admin", db, "SELECT r.rolname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner "
+             "WHERE c.relname = 'recovery_mode_events'") == [("rf_admin",)]
+    privs = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+    for role in RUNTIME:  # no service role holds any privilege, table level or column level
+        for priv in privs:
+            assert q("rf_admin", db, "SELECT has_table_privilege(%s, 'public.recovery_mode_events', %s)",
+                     (role, priv)) == [(False,)], (role, priv)
+        assert q("rf_admin", db, "SELECT has_any_column_privilege(%s, 'public.recovery_mode_events', "
+                 "'SELECT,INSERT,UPDATE,REFERENCES')", (role,)) == [(False,)], role
+    # rf_backup reads every public table through the default privileges of 0003 (a dump must be complete) and
+    # holds nothing else, the same contract test_rf_backup_is_read_only_with_sequence_state_pending_on_pr35 asserts.
+    for priv in privs:
+        assert q("rf_admin", db, "SELECT has_table_privilege('rf_backup', 'public.recovery_mode_events', %s)",
+                 (priv,)) == [(priv == "SELECT",)], priv
+    # ACL entries other than the owner's, including PUBLIC (grantee 0): only rf_backup SELECT, no column ACLs.
+    assert q("rf_admin", db, "SELECT coalesce(r.rolname, 'PUBLIC'), a.privilege_type FROM pg_class c, aclexplode(c.relacl) a "
+             "LEFT JOIN pg_roles r ON r.oid = a.grantee WHERE c.relname = 'recovery_mode_events' AND a.grantee <> c.relowner "
+             "ORDER BY 1, 2") == [("rf_backup", "SELECT")]
+    assert q("rf_admin", db, "SELECT att.attname FROM pg_class c JOIN pg_attribute att ON att.attrelid = c.oid, "
+             "aclexplode(att.attacl) a WHERE c.relname = 'recovery_mode_events' AND att.attnum > 0 "
+             "AND a.grantee <> c.relowner") == []
 
 
 def test_cross_tenant_denial(db):

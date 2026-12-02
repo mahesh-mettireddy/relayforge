@@ -76,7 +76,8 @@ def test_live_suite_covers_the_required_properties():
     for needed in ("test_forced_rls_on_every_tenant_table", "test_runtime_roles_are_not_privileged",
                    "test_bypassrls_only_for_rf_backup_and_the_bootstrap_superuser", "test_cross_tenant_denial",
                    "test_relay_has_narrow_grants", "test_grader_is_isolated", "test_runtime_roles_hold_no_sequence_privileges",
-                   "test_rf_backup_is_read_only_with_sequence_state_pending_on_pr35", "test_upgrade_keeps_data_and_reaches_head"):
+                   "test_rf_backup_is_read_only_with_sequence_state_pending_on_pr35", "test_upgrade_keeps_data_and_reaches_head",
+                   "test_recovery_mode_events_is_owner_only"):
         assert needed in names, needed
 
 
