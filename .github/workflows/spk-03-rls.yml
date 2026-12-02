@@ -3,10 +3,10 @@ name: spk-03-rls
 # Isolated compatibility spike. Not production code. No secrets (roles get random passwords per run).
 on:
   pull_request:
-    paths: ["spikes/spk03-rls/**", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
+    paths: ["spikes/spk03-rls/**", "scripts/ci/junit_annotations.py", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
   push:
     branches-ignore: [main]
-    paths: ["spikes/spk03-rls/**", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
+    paths: ["spikes/spk03-rls/**", "scripts/ci/junit_annotations.py", "docs/DATA_MODEL.md", ".github/workflows/spk-03-rls.yml"]
   workflow_dispatch:
 
 permissions:
