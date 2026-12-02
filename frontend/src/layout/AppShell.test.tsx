@@ -86,4 +86,71 @@ describe("app shell", () => {
     await user.keyboard("[[");
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
   });
+
+  it("opens the command palette with Ctrl+K, filters navigation targets and navigates", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/");
+    await screen.findByRole("navigation", { name: "Primary" });
+    await user.keyboard("{Control>}k{/Control}");
+    const input = await screen.findByRole("combobox", { name: "Go to" });
+    expect(input).toHaveFocus();
+    const list = screen.getByRole("listbox", { name: "Pages" });
+    expect(within(list).getAllByRole("option")).toHaveLength(MENUS.length);
+    await user.type(input, "approv");
+    expect(within(list).getAllByRole("option")).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/approvals");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the palette with Escape and restores focus", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+    const trigger = await screen.findByRole("button", { name: /Command palette/ });
+    await user.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("shows the help dialog with ? and lists every shortcut", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+    await screen.findByRole("navigation", { name: "Primary" });
+    await user.keyboard("?");
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    for (const keys of ["Ctrl/Cmd + K", "?", "[", "g then o", "g then r", "g then a"]) {
+      expect(within(dialog).getByText(keys)).toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    ["o", "/"],
+    ["r", "/runs"],
+    ["a", "/approvals"],
+  ])("g then %s goes to %s", async (letter, path) => {
+    const user = userEvent.setup();
+    const router = renderAt("/settings");
+    await screen.findByRole("navigation", { name: "Primary" });
+    await user.keyboard(`g${letter}`);
+    expect(router.state.location.pathname).toBe(path);
+  });
+
+  it("ignores g shortcuts in text fields and when turned off", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/settings");
+    await screen.findByRole("navigation", { name: "Primary" });
+    screen.getByRole("combobox", { name: "Theme" }).focus();
+    await user.keyboard("gr");
+    expect(router.state.location.pathname).toBe("/settings");
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("?");
+    await user.click(await screen.findByRole("checkbox", { name: "Enable single-character shortcuts" }));
+    await user.keyboard("{Escape}");
+    await user.keyboard("gr");
+    expect(router.state.location.pathname).toBe("/settings");
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+  });
 });
