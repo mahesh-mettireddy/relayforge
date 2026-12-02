@@ -1,0 +1,3 @@
+# False positive: the token estimator name RF_UTF8_BYTES_DIV3_V1 sat on a line with "secret_ref" (TASK-25).
+# The literal was replaced in the next commit. The fingerprint stays because the scan covers history.
+0b2aa42ad6a7f036b3915448c91133d3f12436b7:tests/integration/context/conftest.py:generic-api-key:126
