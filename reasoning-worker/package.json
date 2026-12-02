@@ -1,0 +1,19 @@
+{
+  "name": "relayforge-gateway",
+  "version": "0.0.0",
+  "private": true,
+  "description": "RelayForge Pi model gateway. Returns one structured proposal or one typed failure. No tools, no connectors, no database.",
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest",
+    "start": "node dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
