@@ -32,8 +32,7 @@ def check(model: dict) -> list[str]:
     for s in ("api", "relay", "worker", "migrate"):
         if s not in svcs:
             continue
-        sec = set(svcs[s].get("secrets") or [])
-        names = {x if isinstance(x, str) else x.get("source") for x in sec}
+        names = {x if isinstance(x, str) else x.get("source") for x in svcs[s].get("secrets") or []}
         if s != "worker" and names & {"pg_worker", "pg_grader", "gateway_hs256"}:
             bad.append(f"{s} mounts a worker or gateway secret")
         if names & {"pg_temporal", "pg_temporal_schema"}:
