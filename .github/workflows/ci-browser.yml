@@ -28,6 +28,41 @@ jobs:
       - id: d
         run: bash scripts/ci/detect.sh
 
+  shell:
+    # Shell-only browser tests against the production build (no backend). Covers the 13 routes,
+    # both themes, keyboard and axe checks. The full-stack job below runs once Compose exists.
+    needs: detect
+    if: needs.detect.outputs.has_e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Playwright (shell)
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npx playwright test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: browser-shell-evidence
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   e2e:
     needs: detect
     if: needs.detect.outputs.has_e2e == 'true' && needs.detect.outputs.has_compose == 'true'
