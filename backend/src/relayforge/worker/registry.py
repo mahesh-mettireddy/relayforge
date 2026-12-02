@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from relayforge.worker.activities.planner import PlannerActivities, planner_activity_functions
 from relayforge.worker.activities.reconcile import ReconcileActivities
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
+from relayforge.worker.activities.shadow import ShadowActivities, shadow_activity_functions
 from relayforge.worker.activities.validation import ValidationActivities, validation_activity_functions
 from relayforge.worker.workflows.reconciliation import ReconciliationWorkflow, RunRecoveryWorkflow
 from relayforge.worker.workflows.run import RunWorkflow
@@ -28,6 +29,7 @@ def build_registry(
     reconcile: ReconcileActivities,
     run: RunActivities,
     planner: PlannerActivities,
+    shadow: ShadowActivities,
     validation: ValidationActivities,
 ) -> WorkerRegistry:
     """Every collaborator is built by the composition root and passed in. Nothing is constructed here."""
@@ -38,6 +40,7 @@ def build_registry(
             reconcile.recover_run,
             *run_activity_functions(run),
             *planner_activity_functions(planner),
+            *shadow_activity_functions(shadow),
             *validation_activity_functions(validation),
         ],
     )
