@@ -88,7 +88,7 @@ def test_rf_backup_dumps_the_migrated_database_and_a_restore_matches_per_tenant_
         want = env.admin.execute("SELECT last_value, is_called FROM outbox_ordinal_seq").fetchone()
         assert c.execute("SELECT last_value, is_called FROM outbox_ordinal_seq").fetchone() == want
         assert c.execute("SELECT version_num FROM alembic_version").fetchone() == ("0004_hardening",)
-        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (61,)
+        assert c.execute("SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone() == (62,)
 
 
 def test_a_backup_role_without_bypassrls_fails_or_silently_dumps_nothing(env, target_db, tmp_path):

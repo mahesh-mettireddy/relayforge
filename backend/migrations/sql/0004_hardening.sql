@@ -279,4 +279,11 @@ ALTER TABLE recovery_mode FORCE ROW LEVEL SECURITY;
 CREATE POLICY recovery_scope ON recovery_mode FOR SELECT TO rf_worker, rf_api
   USING (tenant_id IS NULL OR tenant_id = rf_current_tenant());
 GRANT SELECT (tenant_id, state, revision) ON recovery_mode TO rf_worker, rf_api;
+-- recovery_mode_events carries tenant_id, so DATA-RLS-01 applies: ENABLE and FORCE, and deliberately NO policy. With no
+-- policy no non-bypass role sees or writes a row (default deny), on top of the missing grants. The roles that still reach
+-- it bypass RLS by attribute, not by policy: rf_admin (the bootstrap superuser, which runs the migrations, the audit
+-- trigger rf_recovery_mode_audit and the erasure redaction of rf_recovery_events_append_only) and rf_backup (NOSUPERUSER
+-- BYPASSRLS, so pg_dump stays complete). The append-only trigger still binds both.
+ALTER TABLE recovery_mode_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recovery_mode_events FORCE ROW LEVEL SECURITY;
 -- rf_admin owns both tables. Ownership is the only write path, and the triggers above bind the owner too.
