@@ -1,5 +1,6 @@
 """CI identity provisioning goes through the backend entry point, never ad hoc SQL, and is wired before the verifier."""
 import importlib.util
+import os
 import pathlib
 import re
 import sys
@@ -71,11 +72,21 @@ class BuildCommandTest(unittest.TestCase):
             prov.build_command({})
 
     def test_flags_are_accepted_by_the_backend_parser(self):
+        # The backend entry point exists on the integration candidate only. The feat/operational-readiness branch has no
+        # provisioning code, so the check is skipped there (and only there: the file is absent). Wherever the file is
+        # present the import must succeed. The one tolerated exception is the plain-python `ci-fast/docs` unittest run,
+        # which has no psycopg; the ci-fast backend job sets RF_REQUIRE_BACKEND=1 so the import is mandatory there.
+        entry = ROOT / "backend/src/relayforge/entrypoints/provisioning.py"
+        if not entry.exists():
+            self.skipTest("backend/src/relayforge/entrypoints/provisioning.py is not on this branch")
         sys.path.insert(0, str(ROOT / "backend/src"))
         try:
-            from relayforge.entrypoints.provisioning import build_parser
-        except ImportError as err:  # psycopg or the backend package is not installed in this interpreter
-            self.skipTest(f"backend not importable: {type(err).__name__}")
+            try:
+                from relayforge.entrypoints.provisioning import build_parser
+            except ModuleNotFoundError as err:
+                if err.name != "psycopg" or os.environ.get("RF_REQUIRE_BACKEND") == "1":
+                    raise
+                self.skipTest("psycopg is not installed in this interpreter (plain-python docs job)")
         finally:
             sys.path.remove(str(ROOT / "backend/src"))
         c = self.cmd()
@@ -132,6 +143,12 @@ class WorkflowOrderTest(unittest.TestCase):
 
     def test_integration(self):
         self.check(self.job("ci-integration.yml", "\n  integration:\n", "\n  examples:"), "pytest ../tests/integration/stack")
+
+    def test_ci_fast_backend_job_requires_the_backend_import(self):
+        text = (ROOT / ".github/workflows/ci-fast.yml").read_text(encoding="utf-8")
+        step = text.split("Lint, types, architecture contracts, unit tests", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn('RF_REQUIRE_BACKEND: "1"', step)
+        self.assertIn("uv run pytest ../tests/ci -q", step)
 
 
 if __name__ == "__main__":
