@@ -37,6 +37,25 @@ class ImagePins(unittest.TestCase):
         self.assertIn("rm -rf /usr/local/lib/node_modules/npm", runtime)
         self.assertIn("/usr/local/bin/npx", runtime)
 
+    def test_backend_base_is_trixie_and_non_root(self):
+        text = (ROOT / "deploy/docker/backend.Dockerfile").read_text()
+        self.assertNotIn("bookworm", text)
+        self.assertEqual(len(re.findall(r"(?m)^FROM python:3\.12\.\d+-slim-trixie@sha256:", text)), 2)
+        self.assertIn("--uid 10001", text)
+        self.assertIn("--only-upgrade libzstd1", text)
+        self.assertIn("--require-hashes", text)
+        self.assertEqual(text.count("USER 10001"), 2)
+
+    def test_apk_upgrades_name_packages_and_restore_non_root_user(self):
+        for name in ("caddy", "frontend", "gateway"):
+            text = (ROOT / f"deploy/docker/{name}.Dockerfile").read_text()
+            with self.subTest(image=name):
+                self.assertRegex(text, r"apk upgrade --no-cache [a-z]")
+        frontend = (ROOT / "deploy/docker/frontend.Dockerfile").read_text().split("AS runtime")[-1]
+        self.assertLess(frontend.index("USER root"), frontend.index("USER 101"))
+        gateway = (ROOT / "deploy/docker/gateway.Dockerfile").read_text()
+        self.assertLess(gateway.index("apk upgrade"), gateway.index("USER node"))
+
     def test_no_trivy_ignore_files(self):
         ignored = [p for p in ROOT.rglob("*") if p.name in (".trivyignore", ".trivyignore.yaml", "trivy.yaml")
                    and not any(part in (".venv", "node_modules", ".git") for part in p.parts)]

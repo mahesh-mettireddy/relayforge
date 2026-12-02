@@ -1,7 +1,7 @@
 # Backend images. Targets: `api` (default, also used by relay and migrate) and `worker` (adds the worker extra and
 # the spaCy model that the privacy filter requires at startup, ADR-18).
 # Build context: repository root. Tests, docs, examples, evals and spikes are excluded by .dockerignore.
-FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -22,13 +22,13 @@ RUN uv sync --frozen --no-dev --no-editable --extra worker \
  && uv pip uninstall --python /app/.venv/bin/python types-protobuf \
  && uv pip install --python /app/.venv/bin/python --require-hashes --no-deps -r /tmp/spacy-model.txt
 
-FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
-# Debian security fixes that the pinned base digest does not yet carry (libpam CVE-2025-6020, libzstd CVE-2026-124851,
-# zlib CVE-2026-85091). Only these packages are upgraded; the CVEs Debian has not fixed are documented in
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+# Debian 13 (trixie) already ships the fixed libpam (1.7.0-5, CVE-2025-6020) and zlib (deb13u1, CVE-2026-85091). The
+# pinned base digest does not yet carry the libzstd security update (CVE-2026-124851, fixed in 1.5.7+dfsg-1+deb13u1).
+# Only that package is upgraded; findings Debian has not fixed are documented in
 # docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md and stay visible to the CRITICAL,HIGH Trivy gate.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade \
-      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g \
+ && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin relayforge
 # The non-editable install puts the package in site-packages, so the migration job finds alembic.ini and the
