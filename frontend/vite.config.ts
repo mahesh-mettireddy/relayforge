@@ -8,8 +8,8 @@ import { defineConfig } from "vite";
 // fallback to sample data.
 const apiTarget = process.env.API_PROXY_TARGET ?? "http://localhost:8000";
 
-// Same policy as the Caddy ingress (deploy/caddy/Caddyfile, Content-Security-Policy). The preview server sends it
-// so e2e/csp.spec.ts proves the production build runs under it. Keep the two strings identical.
+// Policy the ingress must send. The preview server sends it so e2e/csp.spec.ts proves the production build runs
+// under it. deploy/caddy/Caddyfile must carry the identical string; `npm run check:ingress-csp` compares them.
 export const INGRESS_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 

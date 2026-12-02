@@ -34,7 +34,7 @@ Checks that need a real backend and are therefore BLOCKED: Playwright `stack` an
 | TASK-57 Context Inspector | IMPLEMENTED, REVIEW_PENDING, real-backend verification BLOCKED |
 
 - Candidate SHA: NONE yet. No combined candidate branch exists (requested in Comment B of `pr28-acceptance-comments.md`).
-- Tests executed in the latest real local run (fixture based, no real backend): vitest 394 executed, 394 passed, 0 failed, 0 skipped. Playwright shell and csp projects 37 executed, 37 passed, 0 failed, 0 skipped. `gen:api` no drift, typecheck, lint and build pass. Playwright `stack` and `stack-auth` projects were not run.
+- Test counts change per commit and are not tracked here. See the CI output, or the measured line below for the commit it names. `gen:api` no drift, typecheck, lint and build pass locally. Playwright `stack` and `stack-auth` projects were not run.
 - Remaining mandatory dependencies: combined candidate with `frontend` service; Dex disposable identity with tenant membership; seeded synthetic reconciliation demo records; typed Activation and Capability schemas; `APP_READY=true` and `HAS_LOGIN=true` browser CI; the operations listed above as not served.
 - Elephant-Goldfish review: REVIEW_PENDING. No official review artifact exists. Semantic review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`; none has been written.
 

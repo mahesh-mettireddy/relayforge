@@ -6,8 +6,8 @@ import { expect, test, type APIResponse, type Page } from "@playwright/test";
 // Rules the specs follow:
 //  - A test first calls requireOps/requireData. If the stack does not serve an operation (404, 405, 501) or the demo
 //    data it needs is absent, the test is skipped with a reason that names the operation id or the missing seed.
-//  - A skipped test is never evidence of acceptance. The reporter in e2e/support/liveGuard.ts fails the run if no
-//    stack-auth test passed.
+//  - A skipped test is never evidence of acceptance. The reporter in e2e/support/liveGuard.ts fails the run if any spec file
+//    (menu area) has no passing test or a skip has no stated reason.
 //  - A test that does run asserts on what the backend returned. There is no try/catch around an assertion.
 
 export const CSRF_COOKIE = "__Host-rf_csrf";
