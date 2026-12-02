@@ -42,7 +42,7 @@ Each hook is a timestamp written to the drill log in UTC (`date -u +%FT%TZ`) at 
 3. Write adapter call counter stays zero from `T_restore_start` until step 9 (the DEP-RB-03 verification sentence).
 4. No outbox row already DELIVERED is delivered again, and `outbox_would_redeliver_command` returns no rows or each row is explained.
 5. The claimed intent is listed by `action_intents_claimed` and resolved only with evidence from the independent read capability (INV-12, INV-13). It is not retried automatically.
-6. Admission, write and model queues stay closed until `reopen_gate.py` exits 0. Without the authorization file the gate exits 2.
+6. Admission, write and model queues stay closed until the operator has a complete authorization record (`reopen_gate.py` exits 0). `reopen_gate.py` is advisory: it checks a record and enforces nothing, and the reconcile-only worker mode does not exist in code. This assertion cannot pass until a task adds that mode, and DEP-21 stays unmet until T25 runs.
 7. The post-backup erasure request is re-applied by hand and recorded (RET-10 limitation).
 8. A restore from a copy fetched from the off-host destination succeeds.
 9. Negative: restore into an existing non-empty database is refused, a corrupted file is refused, an expired manifest is refused.

@@ -27,9 +27,15 @@ Use `--help` for the current flag set, then follow DEP-RB-03 in `docs/DEPLOYMENT
 
 ## Recovery
 
-- Never restore over the only copy. On exit 3 stop and investigate. Do not reopen admission before [RECONCILIATION.md](RECONCILIATION.md) and `scripts/ops/reopen_gate.py` pass.
+- Never restore over the only copy. On exit 3 stop and investigate. Do not reopen admission before [RECONCILIATION.md](RECONCILIATION.md) is done and `scripts/ops/reopen_gate.py` (an advisory record check, not an enforcement point) passes.
 
 ## Known limitations
+
+- Plaintext dumps are staged in a private 0700 directory under `TMPDIR`, outside the backup target, and removed on exit. A SIGKILL or power loss can leave a `rf-ops-staging-*` directory there. Point `TMPDIR` at encrypted local storage and sweep leftovers after a crash.
+- Restore requires `--expected-manifest-sha256` from the off-host record (`--allow-unpinned-manifest` is for a drill on a set just created). For the openssl cipher the manifest is also authenticated by `manifest.json.hmac`, keyed from the backup key file.
+- Expiry is enforced by `scripts/ops/expire_backups.py` (dry run by default, `--delete --i-understand-destructive` to destroy). Nothing schedules it, and it cannot reach off-host copies. Without a scheduled run, RET-09 expiry enforcement is not met.
+- A set must hold app, temporal and temporal_visibility unless `--partial` was given at backup time. Temporal dumps need a dedicated read-only role: `temporal` and `temporal_schema` are refused. The bootstrap does not create that role yet.
+- Network hosts default to `sslmode=verify-full`. Pass `--sslmode` to change it.
 
 - No RTO or RPO is claimed. T25 has not been executed.
 - The AES path needs `openssl`, which was missing in the writing session, so it was tested only with a fake runner. The PostgreSQL round trip used a test-only cipher that restore refuses by default.

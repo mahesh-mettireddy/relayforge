@@ -22,11 +22,20 @@ def check_fixture_exclusion(dockerignore_text: str, image_members: dict[str, Ite
     return findings
 
 
+_PROVIDER_TOKEN_SHAPES = {
+    "GitHub token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    "provider API key (sk-)": re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
+    "AWS access key id": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    "Slack token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+}
+
+
 def review_gitleaks(config_text: str, existing_fixture_paths: set[str]) -> dict[str, list[str]]:
     """Report only. Returns {'findings': [...], 'notes': [...]}; never edits the config."""
     cfg = tomllib.loads(config_text)
     findings: list[str] = []
     notes: list[str] = []
+    warnings: list[str] = []
     if not cfg.get("extend", {}).get("useDefault"):
         findings.append("default gitleaks rules are not enabled (extend.useDefault)")
     for al in cfg.get("allowlists", []):
@@ -38,13 +47,20 @@ def review_gitleaks(config_text: str, existing_fixture_paths: set[str]) -> dict[
             notes.append(f"allowlisted path {literal}")
             if literal not in existing_fixture_paths:
                 findings.append(f"allowlisted path {literal} does not exist in the repository (stale entry)")
-        if al.get("regexes") or al.get("stopwords"):
-            findings.append("allowlist uses regexes or stopwords, which can hide secrets in any file")
+        if al.get("stopwords"):
+            findings.append("allowlist uses stopwords, which can hide secrets in any file")
+        if al.get("regexes"):
+            # Narrow form: paths AND regexes together, so only the named token in the named file is skipped.
+            if not paths or al.get("condition", "OR").upper() != "AND":
+                findings.append("allowlist uses regexes without paths and condition = \"AND\", which can hide secrets in any file")
+        elif paths:
+            warnings.append("path-only allowlist silences every rule for the whole file. Prefer paths + regexes with "
+                            "condition = \"AND\" or a .gitleaksignore fingerprint (review round A, C-16)")
         if not paths:
             findings.append("allowlist without paths applies to the whole repository")
         if not al.get("description"):
             findings.append("allowlist entry has no description")
-    return {"findings": findings, "notes": notes}
+    return {"findings": findings, "notes": notes, "warnings": warnings}
 
 
 def validate_fixture_is_synthetic(fixture_text: str) -> list[str]:
@@ -56,6 +72,9 @@ def validate_fixture_is_synthetic(fixture_text: str) -> list[str]:
         json.loads(fixture_text)
     except ValueError:
         findings.append("allowlisted fixture is not valid JSON")
+    for name, rx in _PROVIDER_TOKEN_SHAPES.items():
+        if rx.search(fixture_text):
+            findings.append(f"allowlisted fixture holds something shaped like a {name}. A path allowlist would hide it")
     return findings
 
 

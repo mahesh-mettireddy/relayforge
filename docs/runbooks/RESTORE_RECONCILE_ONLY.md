@@ -15,7 +15,7 @@ Use after `scripts/ops/restore.py` has restored a backup into a new database. Th
    ```
    python scripts/ops/restore.py --backup-dir <dir> --kind app --target-db <new db> --host <h> --port <p> --user <restore role> --pgpassfile <file> --key-file <key> --expected-manifest-sha256 <digest from the operations log> --i-understand-destructive
    ```
-2. Recreate roles and grants from the bootstrap and migration tooling. Compare with `BACKUP_ROLE_AUDIT.md`. If the manifest schema is older than head, run the `migrate` job.
+2. Roles must already exist: `restore.py` refuses before creating a database if `rf_admin` is missing or the restoring role cannot use it. Re-run the grant audit on the restored database and compare with `BACKUP_ROLE_AUDIT.md`. If the manifest schema is older than head, run the `migrate` job.
 3. Start `temporal`, then the single reconcile-only worker. Point the reconcile role at the restored application database.
 4. Print and run the checks as a role that bypasses RLS (`rf_backup` or the restore role). `python scripts/ops/restore.py --print-checks` prints every query with its explanation. They are read-only. The set is in `scripts/ops/reconcile_sql.py`:
    - `outbox_state_summary`, `outbox_would_redeliver_command`, `outbox_duplicate_command_rows`: outbox and command dedupe (command ID dedupe is the protection, T15). Expected: the second and third return no rows. Any row needs an explanation in the report.
@@ -26,7 +26,7 @@ Use after `scripts/ops/restore.py` has restored a backup into a new database. Th
 6. Retention and erasure re-apply (RET-10, P0 is manual). Erased data can reappear after a restore because the backup predates the erasure. For every erasure or retention request recorded after `window_end_utc` in the manifest: take the list from the erasure log kept outside this database, re-run the documented erasure procedure for each, confirm with the verification query for that job, and record request ID, time and operator. Do not report the restore complete before this is done.
 7. Verify policy versions, activation fingerprints and revocation epoch. Revoke activations that no longer match. Check the event projection against persisted events.
 8. Write the reconciliation report (IDs only, no raw data or secrets). It must list every item that stays unresolved.
-9. Authorization. A human writes the authorization file. The gate checks it and changes nothing:
+9. Authorization. A human writes the authorization file. The check is advisory record keeping: it changes nothing, nothing reads its exit code, and the reconcile-only worker mode it would protect does not exist in code yet. The reconciliation report must be a JSON object with `queries_run`, `unresolved_items`, `backup_id` and `target_db` (see the docstring of `reopen_gate.py`):
 
    ```json
    {"scope": "reopen-admission-and-enable-write-and-model-dispatch",

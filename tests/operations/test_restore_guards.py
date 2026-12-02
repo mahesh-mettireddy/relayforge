@@ -1,4 +1,5 @@
 import json
+import pathlib
 from datetime import datetime, timezone
 
 import pytest
@@ -29,11 +30,14 @@ def made(allow_tmp, backup_kwargs, mig):
     return d, mig, r
 
 
-def restore_rules(objects="0", schemas="0", exists=False, counts=None, rls=None, alembic="r2", server="16.2"):
+def restore_rules(objects="0", schemas="0", exists=False, counts=None, rls=None, alembic="r2", server="16.2",
+                  extra=("0", "0", "0", "0"), owner_role=("1", "t", "t")):
     counts = counts if counts is not None else [("tenants", "t1", 1), ("runs", "t1", 4)]
     return [
         ("FROM pg_database", [("1",)] if exists else []),
         ("SELECT (SELECT count(*) FROM pg_class", [(objects, schemas)]),
+        ("SELECT (SELECT count(*) FROM pg_proc", [extra]),
+        ("SELECT (SELECT count(*) FROM pg_roles WHERE rolname", [owner_role]),
         ("SELECT version_num FROM alembic_version", [(alembic,)]),
         ("information_schema.columns k", [(t,) for t in (rls or [])]),
         ("information_schema.columns", [("runs",)]),
@@ -46,7 +50,7 @@ def go(made, rules=None, **over):
     runner = over.pop("runner", None) or FakeRunner(rules if rules is not None else restore_rules())
     kw = dict(backup_dir=str(d), kind="app", target_db="rf_restore_1", host="db", port="5432", user="rf_restore",
               pgpassfile=None, key_file=str(made[0].parent.parent / "keys" / "backup.key"), destructive_ack=True,
-              runner=runner, migrations_dir=mig, now=lambda: T0)
+              runner=runner, migrations_dir=mig, now=lambda: T0, allow_unpinned_manifest=True)
     kw.update(over)
     return restore.run_restore(**kw), runner
 
@@ -167,7 +171,7 @@ def test_refuses_test_only_cipher_by_default(made):
     m = json.loads(mp.read_text())
     m["databases"][0]["cipher"] = ops_common.CIPHER_TEST_ONLY
     mp.write_text(json.dumps(m))
-    (d / "manifest.json.sha256").unlink()
+    (d / "manifest.json.sha256").write_text(f"{ops_common.sha256_file(mp)}  manifest.json\n")
     with pytest.raises(OpsError, match="test-only"):
         go(made)
 
@@ -254,3 +258,116 @@ def test_cli_requires_flag_and_prints_refusal(made, capsys):
 def test_cli_print_checks(capsys):
     assert restore.main(["--print-checks"]) == 0
     assert "outbox_would_redeliver_command" in capsys.readouterr().out
+
+
+# ---- review round A: C-06 non-empty guard, C-09 manifest integrity, C-12 role preflight, C-10/C-13 notes
+@pytest.mark.parametrize("extra,what", [
+    (("1", "0", "0", "0"), "1 functions"), (("0", "2", "0", "0"), "2 types"),
+    (("0", "0", "3", "0"), "3 large objects"), (("0", "0", "0", "1"), "1 extensions"),
+])
+def test_refuses_database_with_only_non_relation_objects(made, extra, what):
+    runner = FakeRunner(restore_rules(exists=True, extra=extra))
+    with pytest.raises(OpsError, match="not empty") as e:
+        go(made, runner=runner)
+    assert what in str(e.value)
+    assert no_db_changes(runner)
+
+
+def test_unknown_emptiness_fails_closed(made):
+    rules = [r for r in restore_rules(exists=True) if "pg_proc" not in r[0]]
+    runner = FakeRunner(rules)
+    with pytest.raises(OpsError, match="cannot determine"):
+        go(made, runner=runner)
+    assert no_db_changes(runner)
+
+
+def test_manifest_pin_is_required_unless_drill(made):
+    d, mig, _ = made
+    with pytest.raises(OpsError, match="expected-manifest-sha256"):
+        go(made, allow_unpinned_manifest=False)
+
+
+def test_missing_digest_sidecar_is_refused(made):
+    d, _, _ = made
+    (d / "manifest.json.sha256").unlink()
+    with pytest.raises(OpsError, match="sidecar"):
+        go(made)
+
+
+def test_extended_expiry_with_sidecar_recomputed_fails_authentication(made):
+    d, _, _ = made
+    mp = d / "manifest.json"
+    mp.write_text(mp.read_text().replace('"retention_days": 30', '"retention_days": 9999'))
+    (d / "manifest.json.sha256").write_text(f"{ops_common.sha256_file(mp)}  manifest.json\n")
+    with pytest.raises(OpsError, match="authentication failed"):
+        go(made)
+
+
+def test_missing_mac_is_refused_for_real_cipher(made):
+    d, _, _ = made
+    (d / "manifest.json.hmac").unlink()
+    with pytest.raises(OpsError, match="not authenticated"):
+        go(made)
+
+
+def test_role_missing_or_not_member_is_refused_before_create_database(made):
+    for owner_role, msg in ((("0", "f", "t"), "does not exist"), (("1", "f", "t"), "cannot SET ROLE"),
+                            (("1", "t", "f"), "cannot create databases")):
+        runner = FakeRunner(restore_rules(owner_role=owner_role))
+        with pytest.raises(OpsError, match=msg):
+            go(made, runner=runner)
+        assert no_db_changes(runner)
+
+
+def test_staging_is_outside_backup_dir_and_removed(made):
+    d, _, _ = made
+    res, runner = go(made)
+    pr = next(c[0] for c in runner.calls if c[0][0] == "pg_restore")
+    dump = pathlib.Path(pr[-1])
+    assert d.resolve() not in dump.parents and not dump.exists() and not dump.parent.exists()
+    assert not any(p.name.startswith(".restore_staging") for p in d.iterdir())
+
+
+def test_notes_flag_partial_and_unquiesced(allow_tmp, backup_kwargs, mig):
+    r = FakeRunner(backup_rules(alembic="r2"))
+    d = backup.run_backup(runner=r, now=lambda: T0, **{**backup_kwargs, "quiesce_attested": False})
+    res, _ = go((d, mig, r))
+    notes = " ".join(res["notes"])
+    assert "partial backup set" in notes and "quiesce was not attested" in notes
+
+
+def test_pg_restore_error_context_lines_are_dropped(made):
+    class R(FakeRunner):
+        def run(self, argv, env=None):
+            if argv[0] == "pg_restore":
+                from ops_common import Result
+                return Result(1, "", "pg_restore: error: boom\nCONTEXT: COPY runs, line 3: \"secret goal text\"\nDETAIL: Key (id)=(1)")
+            return super().run(argv, env)
+    with pytest.raises(OpsError) as e:
+        go(made, runner=R(restore_rules()))
+    assert "secret goal text" not in str(e.value) and "boom" in str(e.value)
+
+
+def test_network_host_defaults_to_verify_full_and_socket_to_none(made):
+    res, runner = go(made)
+    assert all(c[1].get("PGSSLMODE") == "verify-full" for c in runner.calls if c[0][0] in ("psql", "pg_restore"))
+    assert ops_common.Conn("/var/run/pg", "5432", "u").env().get("PGSSLMODE") is None
+    assert ops_common.Conn("db", "5432", "u", None, "require").env()["PGSSLMODE"] == "require"
+    with pytest.raises(OpsError, match="sslmode"):
+        go(made, sslmode="bogus")
+
+
+def test_pgpassfile_must_be_private(made, tmp_path):
+    p = tmp_path / "pw"
+    p.write_text("x")
+    p.chmod(0o644)
+    with pytest.raises(OpsError, match="mode"):
+        go(made, pgpassfile=str(p))
+    with pytest.raises(OpsError, match="does not exist"):
+        go(made, pgpassfile=str(tmp_path / "none"))
+
+
+@pytest.mark.parametrize("role", ["temporal"])
+def test_live_temporal_role_is_refused_for_restore(made, role):
+    with pytest.raises(OpsError, match="must not be used"):
+        go(made, user=role)

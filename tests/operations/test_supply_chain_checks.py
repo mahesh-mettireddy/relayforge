@@ -1,4 +1,5 @@
 """TASK-49: lockfile, fixture, gitleaks, config and gate-review checks."""
+import pytest
 import json
 import pathlib
 import sys
@@ -74,3 +75,24 @@ def test_gate_review_reports_known_weaknesses_and_renames():
     joined = "\n".join(out)
     for needle in ("renamed or removed", "no workflow file", "continue-on-error", "JUnit", "pagination", "tests/operations"):
         assert needle in joined
+
+
+def test_path_only_gitleaks_allowlist_is_a_warning_and_narrow_form_is_clean():
+    path_only = "[extend]\nuseDefault=true\n[[allowlists]]\ndescription='d'\npaths=['''a\\.json''']\n"
+    rep = checks.review_gitleaks(path_only, {"a.json"})
+    assert rep["findings"] == [] and "silences every rule" in rep["warnings"][0]
+    narrow = path_only + "regexes=['''eyJ[A-Za-z0-9_-]+''']\ncondition='AND'\n"
+    rep = checks.review_gitleaks(narrow, {"a.json"})
+    assert rep["findings"] == [] and rep["warnings"] == []
+    loose = path_only + "regexes=['''x''']\n"
+    assert any("condition" in f for f in checks.review_gitleaks(loose, {"a.json"})["findings"])
+
+
+def test_repo_gitleaks_config_path_only_warning_is_reported():
+    rep = checks.review_gitleaks((REPO / ".gitleaks.toml").read_text(), {"tests/fixtures/service_token_vectors.json"})
+    assert rep["warnings"], "C-16 stays visible until the config owner narrows the allowlist (INTEGRATION_FINDINGS.md)"
+
+
+@pytest.mark.parametrize("secret", ["ghp_" + "a" * 30, "sk-" + "b" * 24, "AKIA" + "C" * 16, "xoxb-" + "1" * 12])
+def test_fixture_with_provider_token_shape_is_flagged(secret):
+    assert checks.validate_fixture_is_synthetic('{"k": "%s"}' % secret)

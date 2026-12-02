@@ -30,3 +30,7 @@ PostgreSQL 16.2 native binaries came from the `pgserver` wheel installed outside
 - Temporal databases: the Temporal restore path was tested with fakes only. No Temporal schema or server was available.
 - Reconcile-only worker behaviour (no write adapter call possible): depends on SPK-02 and T25, not tested here.
 - Behaviour on the pinned `postgres:16.6` image: only 16.2 binaries were available.
+
+## Addendum after round A reviews
+
+Changes and tests are listed in [REVIEW_RESPONSE.md](../../operations/REVIEW_RESPONSE.md). With `RF_PG_BIN` set to the pgserver 16.2 binaries, `python -m pytest tests/operations tests/ci -q` gave 264 passed and 1 skipped (`SKIPPED_NO_OPENSSL`). The new real PostgreSQL cases cover a target holding only a function, an enum or a large object, a restoring role that is or is not a member of `rf_admin`, and a restore as the cluster superuser. Still not verified: the encrypted round trip, `postgres:16.6`, the Temporal restore path and any reconcile-only mode.

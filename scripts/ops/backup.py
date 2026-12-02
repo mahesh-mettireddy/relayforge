@@ -24,8 +24,9 @@ from typing import Callable, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ops_common import (  # noqa: E402
     DENIED_BACKUP_ROLES, KINDS, MANIFEST_DIGEST_NAME, MANIFEST_FORMAT, MANIFEST_NAME, Conn, Encryptor,
-    OpenSSLEncryptor, OpsError, Runner, SubprocessRunner, check_durable_location, check_key_file, check_role,
-    collect_tenant_counts, collect_watermarks, emit, ident, psql, redact, sha256_file,
+    MANIFEST_MAC_NAME, OpenSSLEncryptor, OpsError, Runner, SubprocessRunner, check_durable_location, check_key_file,
+    check_pgpassfile, check_role, check_sslmode, collect_tenant_counts, collect_watermarks, emit, ident, manifest_mac,
+    private_staging_dir, psql, safe_stderr, sha256_file,
 )
 
 ROLE_CHECK_SQL = (
@@ -74,9 +75,16 @@ def run_backup(
     *, out_dir: str, key_file: Optional[str], databases: list[str], host: str, port: str, user: str,
     temporal_user: Optional[str], pgpassfile: Optional[str], retention_days: int, app_version: str,
     temporal_version: str, quiesce_attested: bool, runner: Runner, encryptor: Optional[Encryptor] = None,
+    partial: bool = False, sslmode: Optional[str] = None,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> Path:
     dbs = parse_databases(databases)
+    missing = [k for k in KINDS if k not in dbs]
+    if missing and not partial:
+        raise OpsError("DEP-21 needs the application and both Temporal databases. Missing: " + ", ".join(missing)
+                       + ". Pass --partial to take an incomplete set, which the manifest records")
+    check_sslmode(sslmode)
+    pgpassfile = check_pgpassfile(pgpassfile)
     check_role(user, DENIED_BACKUP_ROLES, "backups")
     t_user = check_role(temporal_user or user, DENIED_BACKUP_ROLES, "backups")
     if retention_days < 1:
@@ -98,7 +106,7 @@ def run_backup(
     except FileExistsError:
         raise OpsError(f"{set_dir} already exists. Backups are never overwritten") from None
     try:
-        manifest = _dump_all(runner, encryptor, set_dir, dbs, host, port, user, t_user, pgpassfile)
+        manifest = _dump_all(runner, encryptor, set_dir, base, dbs, host, port, user, t_user, pgpassfile, sslmode)
     except BaseException:
         shutil.rmtree(set_dir, ignore_errors=True)
         raise
@@ -113,6 +121,8 @@ def run_backup(
         "app_version": app_version,
         "temporal_version": temporal_version,
         "quiesce_attested": bool(quiesce_attested),
+        "partial": bool(missing),
+        "missing_kinds": missing,
         "tool": {"pg_dump": pg_version(runner, "pg_dump")},
         "note": "Erased data remains in this backup until expires_utc (RET-08, DATA-ART-05).",
     })
@@ -122,45 +132,53 @@ def run_backup(
     side = set_dir / MANIFEST_DIGEST_NAME
     side.write_text(f"{sha256_file(mp)}  {MANIFEST_NAME}\n", encoding="utf-8")
     os.chmod(side, 0o600)
+    key = getattr(encryptor, "key_file", None)
+    if key is not None:  # the test-only cipher has no key and therefore no authenticated manifest
+        mac = set_dir / MANIFEST_MAC_NAME
+        mac.write_text(f"{manifest_mac(key, mp.read_bytes())}  {MANIFEST_NAME}\n", encoding="utf-8")
+        os.chmod(mac, 0o600)
     return set_dir
 
 
-def _dump_all(runner, encryptor, set_dir, dbs, host, port, user, t_user, pgpassfile) -> dict:
+def _dump_all(runner, encryptor, set_dir, base, dbs, host, port, user, t_user, pgpassfile, sslmode) -> dict:
     manifest: dict = {"databases": [], "alembic_version": None, "tenant_row_counts": {}, "watermarks": {}}
-    for kind in KINDS:
-        if kind not in dbs:
-            continue
-        name = dbs[kind]
-        conn = Conn(host, port, user if kind == "app" else t_user, pgpassfile)
-        verify_backup_role(runner, conn, kind, name)
-        if kind == "app":
-            rows = psql(runner, conn, name, "SELECT version_num FROM alembic_version")
-            if len(rows) != 1:
-                raise OpsError("alembic_version must hold exactly one row")
-            manifest["alembic_version"] = rows[0][0]
-            manifest["tenant_row_counts"] = collect_tenant_counts(runner, conn, name)
-            manifest["watermarks"] = collect_watermarks(runner, conn, name)
-        server = psql(runner, conn, name, "SHOW server_version")[0][0]
-        staging = set_dir / f".{kind}.dump.staging"
-        final = set_dir / f"{kind}.dump.enc"
-        try:
+    # Plaintext dumps live in a private 0700 directory outside the backup target, removed in `finally`.
+    staging_dir = private_staging_dir(base, "backup")
+    try:
+        for kind in KINDS:
+            if kind not in dbs:
+                continue
+            name = dbs[kind]
+            conn = Conn(host, port, user if kind == "app" else t_user, pgpassfile, sslmode)
+            verify_backup_role(runner, conn, kind, name)
+            if kind == "app":
+                rows = psql(runner, conn, name, "SELECT version_num FROM alembic_version")
+                if len(rows) != 1:
+                    raise OpsError("alembic_version must hold exactly one row")
+                manifest["alembic_version"] = rows[0][0]
+            server = psql(runner, conn, name, "SHOW server_version")[0][0]
+            staging = staging_dir / f"{kind}.dump"
+            final = set_dir / f"{kind}.dump.enc"
             argv = ["pg_dump", "--format=custom", *conn.args(), "--dbname", name, "--file", str(staging)]
             r = runner.run(argv, conn.env())
             if r.returncode != 0:
-                raise OpsError(f"pg_dump failed for {kind}: {redact(r.stderr.strip())[:500]}")
+                raise OpsError(f"pg_dump failed for {kind}: {safe_stderr(r.stderr)}")
             if not staging.is_file():
                 raise OpsError(f"pg_dump reported success but wrote no file for {kind}")
             os.chmod(staging, 0o600)
             plain_sha = sha256_file(staging)
             encryptor.encrypt(staging, final)
-        finally:
-            if staging.exists():
-                staging.unlink()
-        os.chmod(final, 0o600)
-        manifest["databases"].append({
-            "kind": kind, "name": name, "server_version": server, "file": final.name, "cipher": encryptor.cipher,
-            "sha256_plaintext": plain_sha, "sha256_ciphertext": sha256_file(final), "size_bytes": final.stat().st_size,
-        })
+            staging.unlink()
+            if kind == "app":  # read after the dump so a write between the two cannot make restore report a false STOP
+                manifest["tenant_row_counts"] = collect_tenant_counts(runner, conn, name)
+                manifest["watermarks"] = collect_watermarks(runner, conn, name)
+            os.chmod(final, 0o600)
+            manifest["databases"].append({
+                "kind": kind, "name": name, "server_version": server, "file": final.name, "cipher": encryptor.cipher,
+                "sha256_plaintext": plain_sha, "sha256_ciphertext": sha256_file(final), "size_bytes": final.stat().st_size,
+            })
+    finally:
+        shutil.rmtree(staging_dir, ignore_errors=True)
     return manifest
 
 
@@ -177,6 +195,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--retention-days", type=int, required=True, help="from the retention policy (RET-08)")
     p.add_argument("--app-version", required=True)
     p.add_argument("--temporal-version", required=True)
+    p.add_argument("--partial", action="store_true",
+                   help="allow a set without all of app, temporal and temporal_visibility. The manifest records it")
+    p.add_argument("--sslmode", help="libpq sslmode. Default verify-full for network hosts, none for unix sockets")
     p.add_argument("--quiesce-attested", action="store_true",
                    help="operator confirms admission stopped, relay stopped and workers drained (DEP-RB-03 step 2)")
     return p
@@ -189,7 +210,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             out_dir=a.out_dir, key_file=a.key_file, databases=a.database, host=a.host, port=a.port, user=a.user,
             temporal_user=a.temporal_user, pgpassfile=a.pgpassfile, retention_days=a.retention_days,
             app_version=a.app_version, temporal_version=a.temporal_version, quiesce_attested=a.quiesce_attested,
-            runner=SubprocessRunner(),
+            partial=a.partial, sslmode=a.sslmode, runner=SubprocessRunner(),
         )
     except OpsError as e:
         emit(f"REFUSED: {e}")

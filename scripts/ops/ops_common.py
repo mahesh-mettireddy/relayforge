@@ -7,11 +7,13 @@ credential handed to a child process is the path of a libpq password file in PGP
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
@@ -22,6 +24,7 @@ from redact_logs import redact as _redact_text  # noqa: E402
 
 MANIFEST_NAME = "manifest.json"
 MANIFEST_DIGEST_NAME = "manifest.json.sha256"
+MANIFEST_MAC_NAME = "manifest.json.hmac"
 MANIFEST_FORMAT = 1
 KINDS = ("app", "temporal", "temporal_visibility")
 CIPHER_OPENSSL = "openssl-aes-256-cbc-pbkdf2"
@@ -29,9 +32,15 @@ CIPHER_TEST_ONLY = "none-test-only"
 PBKDF2_ITER = 600000
 
 # Roles that must never take a backup: the owner/migration role, the service roles and the superuser.
-DENIED_BACKUP_ROLES = frozenset({"rf_admin", "rf_api", "rf_worker", "rf_relay", "rf_grader", "postgres"})
-# Roles that must never be used to restore: the service roles and the backup role itself.
-DENIED_RESTORE_ROLES = frozenset({"rf_api", "rf_worker", "rf_relay", "rf_grader", "rf_backup"})
+# `temporal` and `temporal_schema` are the live Temporal service and schema roles (deploy/postgres/01-roles.sh).
+# A Temporal dump needs a dedicated read-only role passed as --temporal-user.
+DENIED_BACKUP_ROLES = frozenset({"rf_admin", "rf_api", "rf_worker", "rf_relay", "rf_grader", "postgres",
+                                 "temporal", "temporal_schema"})
+# Roles that must never be used to restore: the service roles, the live Temporal service role and the backup role.
+# rf_admin and postgres stay allowed on purpose: the dump names rf_admin as owner and Compose makes rf_admin the
+# cluster superuser (see docs/operations/REVIEW_RESPONSE.md, C-13).
+DENIED_RESTORE_ROLES = frozenset({"rf_api", "rf_worker", "rf_relay", "rf_grader", "rf_backup", "temporal"})
+SSLMODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
 PROTECTED_DB_NAMES = frozenset({"postgres", "template0", "template1"})
 
 # Paths that vanish on reboot or are memory backed. Overridable in tests only.
@@ -46,8 +55,27 @@ class OpsError(Exception):
     """A refusal or failure. The message is already safe to print."""
 
 
+# Defence in depth on top of scripts/ci/redact_logs.py. The tools do not print these today.
+_EXTRA_PATTERNS = (
+    (re.compile(r"(?i)\b(PGPASSWORD\s*=\s*)\S+"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b(PASSWORD\s+)'[^']*'"), r"\1'[REDACTED]'"),
+    (re.compile(r"(?i)(-pass(?:in|out)?\s+(?:pass|env|file|fd):)\S+"), r"\1[REDACTED]"),
+    (re.compile(r"(?m)^([^\s:#]+:\d+|\*):([^\s:]+|\*):([^\s:]+):\S+$"), r"\1:\2:\3:[REDACTED]"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), "[REDACTED]"),
+)
+
+
 def redact(text: str) -> str:
-    return _URL_USERINFO.sub(r"\1[REDACTED]@", _redact_text(text))
+    text = _URL_USERINFO.sub(r"\1[REDACTED]@", _redact_text(text))
+    for rx, repl in _EXTRA_PATTERNS:
+        text = rx.sub(repl, text)
+    return text
+
+
+def safe_stderr(text: str, limit: int = 500) -> str:
+    """Child-program stderr for messages. Drops DETAIL and CONTEXT lines, which can quote table rows."""
+    keep = [ln for ln in text.strip().splitlines() if not re.match(r"\s*(DETAIL|CONTEXT|STATEMENT):", ln)]
+    return redact("\n".join(keep))[:limit]
 
 
 def emit(message: str = "") -> None:
@@ -78,12 +106,24 @@ class SubprocessRunner(Runner):
         return Result(p.returncode, p.stdout, p.stderr)
 
 
+def default_sslmode(host: str) -> Optional[str]:
+    """Unix sockets need no TLS. Any network host defaults to verify-full (SEC-44, SEC-57)."""
+    return None if host.startswith("/") else "verify-full"
+
+
+def check_sslmode(mode: Optional[str]) -> Optional[str]:
+    if mode is not None and mode not in SSLMODES:
+        raise OpsError(f"--sslmode {mode!r} is not one of {', '.join(sorted(SSLMODES))}")
+    return mode
+
+
 @dataclass(frozen=True)
 class Conn:
     host: str
     port: str
     user: str
     pgpassfile: Optional[str] = None
+    sslmode: Optional[str] = None
 
     def args(self) -> list[str]:
         return ["--host", self.host, "--port", str(self.port), "--username", self.user, "--no-password"]
@@ -92,6 +132,9 @@ class Conn:
         env = {"PGCONNECT_TIMEOUT": "10"}
         if self.pgpassfile:
             env["PGPASSFILE"] = self.pgpassfile
+        mode = self.sslmode or default_sslmode(self.host)
+        if mode:
+            env["PGSSLMODE"] = mode
         return env
 
 
@@ -100,7 +143,7 @@ def psql(runner: Runner, conn: Conn, dbname: str, sql: str) -> list[list[str]]:
     argv = ["psql", "-X", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1", *conn.args(), "--dbname", dbname, "-c", sql]
     r = runner.run(argv, conn.env())
     if r.returncode != 0:
-        raise OpsError(f"psql failed on database {dbname}: {redact(r.stderr.strip())[:500]}")
+        raise OpsError(f"psql failed on database {dbname}: {safe_stderr(r.stderr)}")
     return [line.split("|") for line in r.stdout.splitlines() if line != ""]
 
 
@@ -173,6 +216,31 @@ def check_key_file(key_file: str | Path, out_dir: Path) -> Path:
     if rp.stat().st_size < 32:
         raise OpsError(f"key file {rp} is shorter than 32 bytes")
     return rp
+
+
+def check_pgpassfile(path: Optional[str]) -> Optional[str]:
+    """A libpq password file must be a regular file outside the repository, readable only by its owner."""
+    if not path:
+        return None
+    p = Path(path)
+    if not p.is_file():
+        raise OpsError(f"password file {p} does not exist or is not a regular file")
+    rp = p.resolve()
+    if _inside(rp, REPO_ROOT.resolve()):
+        raise OpsError(f"password file {rp} is inside the repository")
+    mode = rp.stat().st_mode & 0o777
+    if mode & 0o077:
+        raise OpsError(f"password file {rp} has mode {mode:o}. It must not be readable by group or others (use 0600)")
+    return str(rp)
+
+
+def private_staging_dir(out_dir: Path, what: str) -> Path:
+    """A new 0700 directory for plaintext dumps, never inside the backup target and never in the repository."""
+    d = Path(tempfile.mkdtemp(prefix="rf-ops-staging-")).resolve()
+    if _inside(d, out_dir.resolve()) or _inside(d, REPO_ROOT.resolve()):
+        os.rmdir(d)
+        raise OpsError(f"{what} staging directory {d} is inside the backup target or the repository. Set TMPDIR elsewhere")
+    return d
 
 
 def check_role(role: str, denied: frozenset[str], purpose: str) -> str:
@@ -278,12 +346,34 @@ def load_manifest(backup_dir: Path) -> tuple[dict, str]:
         raise OpsError(f"{mp} not found")
     digest = sha256_file(mp)
     side = backup_dir / MANIFEST_DIGEST_NAME
-    if side.is_file() and side.read_text(encoding="utf-8").split()[:1] != [digest]:
+    if not side.is_file():
+        raise OpsError(f"{MANIFEST_DIGEST_NAME} is missing. A manifest without its digest sidecar is not accepted")
+    if side.read_text(encoding="utf-8").split()[:1] != [digest]:
         raise OpsError("manifest digest does not match manifest.json.sha256 (manifest was modified)")
     try:
         return json.loads(mp.read_text(encoding="utf-8")), digest
     except json.JSONDecodeError as e:
         raise OpsError(f"manifest is not valid JSON: {e}") from None
+
+
+def manifest_mac(key_file: Path, manifest_bytes: bytes) -> str:
+    """HMAC-SHA256 of the manifest under a key derived from the backup key file.
+
+    Binds the manifest (and through it the ciphertext checksums and expires_utc) to the key holder, so someone
+    with write access to the backup directory but not the key cannot extend expiry or swap a dump.
+    """
+    key = hashlib.sha256(b"rf-manifest-mac-v1\0" + Path(key_file).read_bytes()).digest()
+    return hmac.new(key, manifest_bytes, hashlib.sha256).hexdigest()
+
+
+def verify_manifest_mac(backup_dir: Path, key_file: Path) -> None:
+    mac_path = backup_dir / MANIFEST_MAC_NAME
+    if not mac_path.is_file():
+        raise OpsError(f"{MANIFEST_MAC_NAME} is missing. The manifest is not authenticated")
+    expected = manifest_mac(key_file, (backup_dir / MANIFEST_NAME).read_bytes())
+    got = (mac_path.read_text(encoding="utf-8").split() or [""])[0]
+    if not hmac.compare_digest(expected, got):
+        raise OpsError("manifest authentication failed (wrong key or manifest modified)")
 
 
 def alembic_chain(migrations_dir: Path) -> list[str]:

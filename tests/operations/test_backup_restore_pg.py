@@ -123,7 +123,7 @@ def app_db(cluster):
 def _kwargs(c, out, key=None, **over):
     kw = dict(out_dir=str(out), key_file=key, databases=["app=rfapp"], host=c["host"], port=c["port"], user="rf_backup",
               temporal_user=None, pgpassfile=None, retention_days=7, app_version="0.0.0-test",
-              temporal_version="n/a-test", quiesce_attested=True, runner=PathRunner(c))
+              temporal_version="n/a-test", quiesce_attested=True, partial=True, runner=PathRunner(c))
     kw.update(over)
     return kw
 
@@ -164,7 +164,8 @@ def test_round_trip_with_sequence_grant(cluster, app_db, durable, tmp_path):
     assert m["watermarks"]["outbox_max_ordinal"]["all"] == "3"
 
     rr = dict(backup_dir=str(d), kind="app", host=c["host"], port=c["port"], user="rf_admin", pgpassfile=None,
-              key_file=None, destructive_ack=True, runner=PathRunner(c), allow_test_cipher=True)
+              key_file=None, destructive_ack=True, runner=PathRunner(c), allow_test_cipher=True,
+              allow_unpinned_manifest=True)
     with pytest.raises(OpsError, match="source database name"):
         restore.run_restore(target_db="rfapp", **rr)
     with pytest.raises(OpsError, match="test-only"):
@@ -202,7 +203,7 @@ def test_corrupt_backup_is_refused_before_a_database_is_created(cluster, app_db,
     with pytest.raises(OpsError, match="checksum mismatch"):
         restore.run_restore(backup_dir=str(d), kind="app", target_db="rfrestore_bad", host=c["host"], port=c["port"],
                             user="rf_admin", pgpassfile=None, key_file=None, destructive_ack=True,
-                            runner=PathRunner(c), allow_test_cipher=True)
+                            runner=PathRunner(c), allow_test_cipher=True, allow_unpinned_manifest=True)
     assert _sql(c, "postgres", "SELECT count(*) FROM pg_database WHERE datname = 'rfrestore_bad'").stdout.strip() == "0"
 
 
@@ -232,5 +233,58 @@ def test_encrypted_round_trip(cluster, app_db, durable, tmp_path):
     d = backup.run_backup(**_kwargs(c, out, key=str(key)))
     res = restore.run_restore(backup_dir=str(d), kind="app", target_db="rfrestore_enc", host=c["host"], port=c["port"],
                               user="rf_admin", pgpassfile=None, key_file=str(key), destructive_ack=True,
-                              runner=PathRunner(c))
+                              runner=PathRunner(c), allow_unpinned_manifest=True)
     assert res["count_mismatches"] == []
+
+
+def _fresh_backup(c, tmp_path):
+    _sql(c, "rfapp", user="rf_admin", sql="GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO rf_backup")
+    out = tmp_path / "o"
+    out.mkdir()
+    return backup.run_backup(encryptor=TestOnlyEncryptor(), **_kwargs(c, out))
+
+
+def _rr(c, d, target, **over):
+    kw = dict(backup_dir=str(d), kind="app", target_db=target, host=c["host"], port=c["port"], user="rf_admin",
+              pgpassfile=None, key_file=None, destructive_ack=True, runner=PathRunner(c), allow_test_cipher=True,
+              allow_unpinned_manifest=True)
+    kw.update(over)
+    return kw
+
+
+def test_target_holding_only_a_function_or_a_large_object_is_refused(cluster, app_db, durable, tmp_path):
+    """C-06: relations-only emptiness check let these through and mixed restored data into them."""
+    c = cluster
+    d = _fresh_backup(c, tmp_path)
+    _sql(c, "postgres", "CREATE DATABASE rf_has_func OWNER rf_admin")
+    _sql(c, "rf_has_func", user="rf_admin", sql="CREATE FUNCTION public.important() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+    _sql(c, "postgres", "CREATE DATABASE rf_has_enum OWNER rf_admin")
+    _sql(c, "rf_has_enum", user="rf_admin", sql="CREATE TYPE public.mood AS ENUM ('a')")
+    _sql(c, "postgres", "CREATE DATABASE rf_has_lo OWNER rf_admin")
+    _sql(c, "rf_has_lo", user="rf_admin", sql="SELECT lo_create(0)")
+    for db in ("rf_has_func", "rf_has_enum", "rf_has_lo"):
+        with pytest.raises(OpsError, match="not empty"):
+            restore.run_restore(**_rr(c, d, db))
+        assert _sql(c, db, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'", user="rf_admin").stdout.strip() == "0"
+    _sql(c, "postgres", "CREATE DATABASE rf_truly_empty OWNER rf_admin")
+    assert restore.run_restore(**_rr(c, d, "rf_truly_empty"))["count_mismatches"] == []
+
+
+def test_restore_role_without_owner_membership_is_refused_before_create_database(cluster, app_db, durable, tmp_path):
+    """C-12: a failed SET ROLE used to strand a populated database. The preflight stops it first."""
+    c = cluster
+    d = _fresh_backup(c, tmp_path)
+    _sql(c, "postgres", "CREATE ROLE rf_restorer_nomember LOGIN CREATEDB")
+    with pytest.raises(OpsError, match="cannot SET ROLE rf_admin"):
+        restore.run_restore(**_rr(c, d, "rf_nomember_db", user="rf_restorer_nomember"))
+    assert _sql(c, "postgres", "SELECT count(*) FROM pg_database WHERE datname = 'rf_nomember_db'").stdout.strip() == "0"
+    _sql(c, "postgres", "CREATE ROLE rf_restorer_member LOGIN CREATEDB BYPASSRLS IN ROLE rf_admin")
+    assert restore.run_restore(**_rr(c, d, "rf_member_db", user="rf_restorer_member"))["count_mismatches"] == []
+
+
+def test_restore_as_cluster_superuser_as_in_compose(cluster, app_db, durable, tmp_path):
+    """C-05: Compose makes rf_admin the cluster superuser. Same path with a superuser restoring."""
+    c = cluster
+    d = _fresh_backup(c, tmp_path)
+    res = restore.run_restore(**_rr(c, d, "rf_super_db", user="postgres"))
+    assert res["count_mismatches"] == [] and res["rls_gaps"] == []

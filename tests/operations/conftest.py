@@ -93,11 +93,19 @@ def out_dir(tmp_path):
 
 
 @pytest.fixture
-def backup_kwargs(out_dir, key_file):
+def pgpass_file(tmp_path):
+    p = tmp_path / "pgpass"
+    p.write_text(PGPASS_TEXT)
+    p.chmod(0o600)
+    return p
+
+
+@pytest.fixture
+def backup_kwargs(out_dir, key_file, pgpass_file):
     return dict(
         out_dir=str(out_dir), key_file=str(key_file), databases=["app=relayforge"], host="db", port="5432",
-        user="rf_backup", temporal_user=None, pgpassfile="/run/secrets/pgpass", retention_days=30,
-        app_version="1.2.3", temporal_version="1.26.2", quiesce_attested=True,
+        user="rf_backup", temporal_user=None, pgpassfile=str(pgpass_file), retention_days=30,
+        app_version="1.2.3", temporal_version="1.26.2", quiesce_attested=True, partial=True,
     )
 
 

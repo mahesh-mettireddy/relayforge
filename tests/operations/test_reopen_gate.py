@@ -16,9 +16,11 @@ LATER = datetime(2030, 1, 3, tzinfo=timezone.utc)
 def setup(allow_tmp, backup_kwargs, tmp_path):
     d = backup.run_backup(runner=FakeRunner(backup_rules()), now=lambda: T0, **backup_kwargs)
     report = tmp_path / "report.md"
-    report.write_text("reconciliation report: nothing unresolved\n")
+    bid = sha256_file(d / "manifest.json")
+    report.write_text(json.dumps({"backup_id": bid, "target_db": "rf_restore_1", "queries_run": ["outbox_pending"],
+                                  "unresolved_items": []}))
     auth = {
-        "scope": reopen_gate.SCOPE, "backup_id": sha256_file(d / "manifest.json"), "target_db": "rf_restore_1",
+        "scope": reopen_gate.SCOPE, "backup_id": bid, "target_db": "rf_restore_1",
         "reconciliation_report": str(report), "reconciliation_report_sha256": sha256_file(report),
         "unresolved_items_acknowledged": True, "authorized_by": "operator-1", "authorized_at": LATER.isoformat(),
     }
@@ -85,6 +87,34 @@ def test_report_must_exist_and_stay_unchanged(setup):
     setup[3].unlink()
     with pytest.raises(OpsError, match="not found"):
         check(setup)
+
+
+@pytest.mark.parametrize("content", [
+    "", "plain text report\n", "[]", '{"queries_run": [], "unresolved_items": [], "backup_id": "x", "target_db": "t"}',
+    '{"queries_run": ["a"], "backup_id": "x", "target_db": "rf_restore_1"}',
+])
+def test_report_structure_is_validated(setup, content):
+    d, f, auth, report = setup
+    report.write_text(content)
+    rewrite(setup, reconciliation_report_sha256=sha256_file(report))
+    with pytest.raises(OpsError, match="report"):
+        check(setup)
+
+
+def test_report_must_name_this_backup_and_database(setup):
+    d, f, auth, report = setup
+    report.write_text(json.dumps({"backup_id": "0" * 64, "target_db": "rf_restore_1", "queries_run": ["a"],
+                                  "unresolved_items": []}))
+    rewrite(setup, reconciliation_report_sha256=sha256_file(report))
+    with pytest.raises(OpsError, match="different backup"):
+        check(setup)
+
+
+def test_cli_says_it_is_advisory(setup, capsys):
+    d, f, _, _ = setup
+    reopen_gate.main(["--authorization", str(f), "--backup-dir", str(d), "--target-db", "rf_restore_1"])
+    out = capsys.readouterr().out
+    assert "NOT AUTHORIZED" in out or "ADVISORY" in out and "does not exist" in out
 
 
 def test_time_rules(setup):

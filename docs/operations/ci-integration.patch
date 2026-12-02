@@ -12,7 +12,7 @@ diff --git a/docs/evidence/release_policy.json b/docs/evidence/release_policy.js
 diff --git a/.github/workflows/ci-fast.yml b/.github/workflows/ci-fast.yml
 --- a/.github/workflows/ci-fast.yml
 +++ b/.github/workflows/ci-fast.yml
-@@ -47,6 +47,35 @@
+@@ -47,6 +47,38 @@
            python scripts/gen_openapi.py --check
            python -m unittest discover -s tests/ci -p 'test_*.py'
  
@@ -29,6 +29,9 @@ diff --git a/.github/workflows/ci-fast.yml b/.github/workflows/ci-fast.yml
 +      - name: Operations suite (backup, restore, supply chain, release gate extension)
 +        run: |
 +          python -m pip install pytest pgserver
++          RF_PG_BIN="$(python -c 'import pgserver, pathlib; print(pathlib.Path(pgserver.__file__).parent / "pginstall" / "bin")')"
++          test -x "$RF_PG_BIN/pg_dump"
++          export RF_PG_BIN
 +          mkdir -p ops-evidence
 +          python -m pytest tests/operations -q -p no:cacheprovider --junitxml=ops-evidence/operations-junit.xml
 +      - name: Bind evidence to this commit

@@ -43,8 +43,12 @@ rejected.
 
 ## Notes for the owner
 
-- Postgres-backed operations tests need `pgserver` (pip wheel) or another PostgreSQL. Tests that skip for lack of
-  PostgreSQL make the extension fail, which is intended: a skipped restore test is not evidence.
+- Postgres-backed operations tests need PostgreSQL binaries. The tests look only at `RF_PG_BIN` or `PATH`, and the
+  `pgserver` wheel puts its binaries under `site-packages/pgserver/pginstall/bin`, which is on neither. The patch
+  therefore resolves that directory in the job and exports `RF_PG_BIN` before `pytest` (review round A, C-03). Tests
+  that skip for lack of PostgreSQL make the extension fail, which is intended: a skipped restore test is not evidence.
+  The job has not run in CI. Record the run URL before calling the patch verified. `openssl` ships on the Ubuntu
+  runner, so the encrypted round trip runs there for the first time.
 - The `gh run list --commit` and `gh run download` calls are REST-backed. Pin `gh` behaviour in the runner image if needed.
 - The extension step runs after `verify_release_gate.py`. If the new `ci-fast/operations` stage is NOT_STARTED, the
   existing gate already fails; the extension adds the proof that tests ran.

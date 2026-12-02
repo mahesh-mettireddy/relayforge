@@ -38,6 +38,8 @@ def cmd_secrets() -> int:
     rep = checks.review_gitleaks(_read(".gitleaks.toml"), fixtures)
     for n in rep["notes"]:
         print("NOTE", n)
+    for w in rep["warnings"]:
+        print("WARNING", w)
     f = rep["findings"] + checks.validate_fixture_is_synthetic(_read("tests/fixtures/service_token_vectors.json"))
     if shutil.which("gitleaks"):
         r = subprocess.run(["gitleaks", "detect", "--source", str(REPO), "--config", str(REPO / ".gitleaks.toml"), "--no-banner"], capture_output=True, text=True, check=False)  # noqa: S603,S607

@@ -31,6 +31,9 @@ The first form schedules purge jobs per active tenant from `workspace_settings.r
 
 ## Known limitations
 
+- Scope of `state=VERIFIED`: the erasure job removes artifact blobs only (review round A, B-11). Run goals, proposal arguments, entity values, commands, outbox, idempotency keys, sessions, principals and Temporal history remain after the job reports VERIFIED. Do not tell a customer a tenant is erased on the strength of that log line. Nothing in the repository moves a tenant to DELETING yet (tests set it by SQL).
+- Categories with unset retention days are skipped without a log line (B-12). Check `workspace_settings.retention_days` by hand for every class.
+
 - The scheduler that invokes the job periodically is not in the repository.
 - Erased data remains in backups until they expire (RET-08). Automatic replay of the erasure log is P1, manual for P0.
 - Not exercised in this session.

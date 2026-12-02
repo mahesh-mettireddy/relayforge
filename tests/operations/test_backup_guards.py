@@ -148,7 +148,7 @@ def test_manifest_content_and_checksums(allow_tmp, backup_kwargs):
     assert entry["sha256_ciphertext"] == sha256_file(d / "app.dump.enc")
     assert entry["sha256_plaintext"] != entry["sha256_ciphertext"]
     assert (d / "manifest.json.sha256").read_text().split()[0] == sha256_file(d / "manifest.json")
-    assert sorted(p.name for p in d.iterdir()) == ["app.dump.enc", "manifest.json", "manifest.json.sha256"]
+    assert sorted(p.name for p in d.iterdir()) == ["app.dump.enc", "manifest.json", "manifest.json.hmac", "manifest.json.sha256"]
     assert (d.stat().st_mode & 0o777) == 0o700
     assert ((d / "app.dump.enc").stat().st_mode & 0o777) == 0o600
 
@@ -203,3 +203,72 @@ def test_cli_refusal_exit_code_and_message(allow_tmp, capsys, tmp_path, key_file
 def test_alembic_chain_of_this_repo():
     chain = ops_common.alembic_chain(ROOT / "backend" / "migrations" / "versions")
     assert chain[0] == "0001_tables" and chain[-1] == "0003_rls_roles_grants"
+
+
+# ---- review round A additions
+def test_partial_set_is_refused_unless_flagged_and_is_recorded(allow_tmp, backup_kwargs):
+    with pytest.raises(OpsError, match="Missing: temporal, temporal_visibility"):
+        do_backup({**backup_kwargs, "partial": False}, FakeRunner(backup_rules()))
+    d, _ = do_backup(backup_kwargs)
+    m = json.loads((d / "manifest.json").read_text())
+    assert m["partial"] is True and m["missing_kinds"] == ["temporal", "temporal_visibility"]
+
+
+def test_plaintext_dump_is_staged_outside_the_backup_target(allow_tmp, backup_kwargs, out_dir):
+    d, runner = do_backup(backup_kwargs)
+    pg = next(c[0] for c in runner.calls if c[0][0] == "pg_dump" and "--file" in c[0])
+    staged = pathlib.Path(pg[pg.index("--file") + 1])
+    assert out_dir.resolve() not in staged.resolve().parents
+    assert not staged.exists() and not staged.parent.exists()
+    assert not any(p.name.startswith(".") for p in d.iterdir())
+
+
+def test_staging_dir_inside_backup_target_is_refused(allow_tmp, backup_kwargs, out_dir, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(out_dir))
+    monkeypatch.setattr(ops_common.tempfile, "tempdir", None)
+    with pytest.raises(OpsError, match="staging directory"):
+        do_backup(backup_kwargs)
+    assert list(out_dir.iterdir()) == []
+
+
+def test_counts_are_read_after_the_dump(allow_tmp, backup_kwargs):
+    d, runner = do_backup(backup_kwargs)
+    order = [("dump" if c[0][0] == "pg_dump" and "--file" in c[0] else "count") for c in runner.calls
+             if c[0][0] == "pg_dump" and "--file" in c[0] or (c[0][0] == "psql" and "information_schema.columns" in " ".join(c[0]))]
+    assert order[0] == "dump" and "count" in order
+
+
+@pytest.mark.parametrize("role", ["temporal", "temporal_schema"])
+def test_live_temporal_roles_are_refused_for_temporal_dumps(allow_tmp, backup_kwargs, role):
+    with pytest.raises(OpsError, match="must not be used"):
+        backup.run_backup(runner=FakeRunner(), **{**backup_kwargs, "temporal_user": role})
+
+
+def test_pgpassfile_must_be_private_and_outside_repo(allow_tmp, backup_kwargs, tmp_path):
+    loose = tmp_path / "loose"
+    loose.write_text("x")
+    loose.chmod(0o644)
+    with pytest.raises(OpsError, match="mode"):
+        do_backup({**backup_kwargs, "pgpassfile": str(loose)}, FakeRunner(backup_rules()))
+    inside = ops_common.REPO_ROOT / "README.md"
+    with pytest.raises(OpsError, match="inside the repository"):
+        do_backup({**backup_kwargs, "pgpassfile": str(inside)}, FakeRunner(backup_rules()))
+
+
+def test_manifest_hmac_is_written_and_depends_on_the_key(allow_tmp, backup_kwargs, key_file):
+    d, _ = do_backup(backup_kwargs)
+    mac = (d / "manifest.json.hmac").read_text().split()[0]
+    assert mac == ops_common.manifest_mac(key_file, (d / "manifest.json").read_bytes())
+    other = key_file.with_name("other.key")
+    other.write_text("OTHER-" + "z" * 40)
+    assert mac != ops_common.manifest_mac(other, (d / "manifest.json").read_bytes())
+    assert KEY_TEXT not in mac
+
+
+@pytest.mark.parametrize("text", [
+    "PGPASSWORD=hunter2 pg_dump", "ALTER ROLE x PASSWORD 'hunter2'", "openssl enc -pass pass:hunter2",
+    "db:5432:*:rf_backup:hunter2", "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
+])
+def test_redact_covers_extra_credential_shapes(text):
+    out = ops_common.redact(text)
+    assert "hunter2" not in out and "MIIEvQ" not in out

@@ -22,7 +22,7 @@ Method: a disposable PostgreSQL 16.2 cluster (native binaries, unix socket, temp
 
 ## Required backend-owner changes
 
-Pick one of A or B. B is simpler and also covers findings 1, 2 and 6 for future revisions. Both were verified on PostgreSQL 16 (the pinned image is `postgres:16.6-bookworm`).
+Pick one of A or B. B is simpler and also covers findings 1, 2 and 6 for future revisions. Both were run by hand on PostgreSQL 16.2 binaries by the authors and by an independent reviewer (B-01). Neither has a committed test, and neither was run on the pinned `postgres:16.6-bookworm` image (no Docker was available), so the wording "verified" applies to 16.2 only.
 
 A. In `_apply_grants`, replace the final block, and add a revision-independent fallback:
 
@@ -49,7 +49,7 @@ CREATE ROLE rf_backup LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
 GRANT pg_read_all_data TO rf_backup;
 ```
 
-`pg_read_all_data` gives SELECT on all current and future tables, views and sequences and USAGE on schemas. It does not bypass RLS, so `BYPASSRLS` stays necessary. Verified: dump exit 0, a table created afterwards is readable, `UPDATE` privilege on `tenants` is false.
+`pg_read_all_data` gives SELECT on all current and future tables, views and sequences and USAGE on schemas. It does not bypass RLS, so `BYPASSRLS` stays necessary. Observed on 16.2: dump exit 0, a table created afterwards is readable, `UPDATE` privilege on `tenants` is false.
 
 Also add a check to `tests/security` (backend owner) that a dump as `rf_backup` succeeds on a migrated database. The check in this repository's `tests/operations` covers it only where PostgreSQL binaries exist.
 
@@ -57,8 +57,8 @@ Also add a check to `tests/security` (backend owner) that a dump as `rf_backup` 
 
 - Create `rf_backup` with its own credential (separate from every service credential), reachable only from the backup host.
 - For `temporal` and `temporal_visibility`, create a separate read-only role (for example `GRANT pg_read_all_data`). It must not own objects and must not be the Temporal service role. Pass it as `--temporal-user`.
-- Restore needs a role that can create the target database and can `SET ROLE rf_admin` (the dump records `rf_admin` as owner). Use `rf_admin` itself under the break-glass procedure, or a dedicated role that is a member of `rf_admin` with `CREATEDB` and `BYPASSRLS`. The restore tool refuses the four service roles and `rf_backup`. Verified: a restore by a role without that membership fails with `must be able to SET ROLE "rf_admin"`.
-- Roles must exist in the cluster before restore (policies and grants name them). Recreate them from the bootstrap, not from the dump.
+- Restore needs a role that can create the target database and can `SET ROLE rf_admin` (the dump records `rf_admin` as owner). Use `rf_admin` itself under the break-glass procedure, or a dedicated role that is a member of `rf_admin` with `CREATEDB` and `BYPASSRLS`. The restore tool refuses the four service roles and `rf_backup`. Observed on 16.2: a restore by a role without that membership fails with `must be able to SET ROLE "rf_admin"`.
+- Roles must exist in the cluster before restore (policies and grants name them). Recreate them from the bootstrap, not from the dump. `restore.py` checks that `rf_admin` exists and that the restoring role can use it before it creates a database, and creates the application database with `OWNER rf_admin` so a member role can restore. The restoring role also needs `CREATEDB` and `BYPASSRLS` (row counts read under RLS are zero otherwise).
 
 ## What this audit does not show
 
