@@ -34,7 +34,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    _left = False
+
     def _enter(self):
+        self._left = False
         s = self.server
         with s.lock:
             s.hits += 1
@@ -42,10 +45,16 @@ class Handler(BaseHTTPRequestHandler):
             s.max_in_flight = max(s.max_in_flight, s.in_flight)
 
     def _leave(self):
+        # Must run before the response is written: once the client sees the reply it may start the next
+        # request, and a late decrement would be counted as extra concurrency (measurement race).
+        if self._left:
+            return
+        self._left = True
         with self.server.lock:
             self.server.in_flight -= 1
 
     def _send(self, code, body=b"{}"):
+        self._leave()
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -57,6 +66,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/events":
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
+                self._leave()
                 self.end_headers()
                 for i in range(3):
                     self.wfile.write(f"data: {i}\n\n".encode())
