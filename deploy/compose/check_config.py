@@ -6,7 +6,7 @@ Needs no running containers. Runtime network probes belong to the integration te
 import json
 import sys
 
-PRIVATE = {"gateway", "worker", "relay", "api", "postgres", "temporal", "temporal-schema", "migrate", "dex"}
+PRIVATE = {"gateway", "worker", "relay", "api", "postgres", "temporal", "temporal-schema", "temporal-namespace", "migrate", "dex"}
 
 
 def check(model: dict) -> list[str]:
@@ -37,6 +37,19 @@ def check(model: dict) -> list[str]:
             bad.append(f"{s} mounts a worker or gateway secret")
         if names & {"pg_temporal", "pg_temporal_schema"}:
             bad.append(f"{s} mounts a Temporal database secret")
+    if "temporal-namespace" in svcs:
+        d = svcs["temporal-namespace"]
+        if set(d.get("networks") or {}) != {"control"}:
+            bad.append("temporal-namespace must be on the control network only")
+        if d.get("restart") not in ("no", None):
+            bad.append("temporal-namespace must be one-shot")
+    for s in ("relay", "worker"):
+        if s in svcs:
+            dep = (svcs[s].get("depends_on") or {}).get("temporal-namespace", {})
+            if dep.get("condition") != "service_completed_successfully":
+                bad.append(f"{s} must wait for temporal-namespace to complete")
+            if not (svcs[s].get("environment") or {}).get("TEMPORAL_NAMESPACE"):
+                bad.append(f"{s} must set TEMPORAL_NAMESPACE explicitly")
     if "api" in svcs and set(svcs["api"].get("networks") or {}) & {"control", "model-internal", "demo"}:
         bad.append("api is on control, model-internal or demo")
     return bad
