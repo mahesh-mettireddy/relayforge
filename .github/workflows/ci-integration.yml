@@ -103,6 +103,8 @@ jobs:
         # Random per run, written to a gitignored directory. Never committed, never reused.
         run: |
           bash scripts/ci/make_ci_secrets.sh
+          # Random password, masked, handed to later steps through GITHUB_ENV only.
+          python3 scripts/ci/make_dex_identity.py --config .ci-secrets/dex_config.yaml
           # Throwaway files on an ephemeral runner. Containers run as non-root uids and must read them.
           chmod -R a+rX .ci-secrets
       - name: Start stack
@@ -115,6 +117,10 @@ jobs:
           python3 scripts/ci/verify_stack.py \
             --running postgres temporal api relay worker gateway egress-proxy dex caddy \
             --oneshot temporal-schema temporal-namespace migrate
+      - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
+        # Fails closed. No provisioning entry point exists yet (docs/operations/INTEGRATION_FINDINGS.md), so this
+        # step fails until the backend owner provides one. It is never skipped and never softened.
+        run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080
       - name: Stack resource snapshot
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' | tee stats.txt
       - name: Stack integration tests (no provider key)

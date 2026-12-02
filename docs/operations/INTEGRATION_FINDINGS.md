@@ -84,8 +84,18 @@ Behavior on `postgres:16.6`, Compose startup, GitHub Actions behavior of the pat
 | Gap | Needed product behavior |
 |---|---|
 | Frontend in the stack | `ci-browser/e2e` requires a `frontend` Compose service (or the API serving the built app) behind caddy on port 8080. Neither exists, so that job fails by design until the frontend owner adds it. |
-| Seeded login principal | The Dex test identity is created per run (`scripts/ci/make_dex_identity.py`). The API also needs a principal and membership for that issuer and subject in a seeded workspace, or `stack-auth` cannot reach Overview or runs. No seeding step exists. |
+| Seeded login principal | Open interface request, see "CI identity provisioning" below. `scripts/ci/check_ci_identity.py` fails closed until it is met. |
 | Approval flow | An approval command through the API and the workflow wait and resume. |
 | Dispatch | Outbox relay starting a workflow on Temporal from an admitted run, observed end to end. |
 | Recovery | Killing the worker or relay mid-run and observing reconciliation. |
 | Example services in the browser stack | `examples/compose.demo.yml` empties `dex_config.yaml` in the examples job, so it is not combined with the login stack. The examples run in `ci-integration/examples`. |
+
+## CI identity provisioning (interface request)
+
+Owner: principal engineer (backend). Status: OPEN. Blocks `ci-browser/e2e` and `ci-integration/integration`.
+
+Finding. The Dex identity `ci-user@example.test` is created per run by `scripts/ci/make_dex_identity.py`. The API maps a verified token to a workspace only through `principals` (matched on issuer and subject under `identity_transaction`) joined to an ACTIVE row in `memberships`, with permissions from `grants` (`infrastructure/identity/sessions.py`, `api/auth/router.py` `/v1/me`). Neither the backend nor `origin/feat/runtime-composition` or `origin/feat/db-rfb-hardening` exposes a supported way to create a tenant, principal, membership or grant (no CLI, no `__main__`, no admin endpoint). Those tables are under FORCE ROW LEVEL SECURITY and the runtime roles cannot write them outside a tenant context. CI therefore cannot provision the identity without ad hoc privileged SQL, which is not allowed.
+
+Requested interface. One supported entry point, for example `python -m relayforge.provisioning ensure-member`, run through the `api` image on the control network with the migration or admin DSN, that is idempotent and takes: issuer (the Dex issuer `http://localhost:8080/dex`), subject (the Dex `userID`), email, workspace slug, role key. It creates the tenant if absent, the principal, an ACTIVE membership and the grants that role implies, writes an audit row, and prints only IDs. The Dex `userID` is a random UUID per run and is not exposed today. `make_dex_identity.py` can write it to `GITHUB_ENV` as `E2E_SUBJECT` once the interface needs it. The Dex subject claim is the protobuf encoding of the user ID and the connector ID, so the entry point or the request should state which value it expects.
+
+Gate behavior until then. `scripts/ci/check_ci_identity.py` logs in through the gateway and requires `GET /v1/me` to return 200 with a principal, a workspace, roles and permissions. It runs after the stack is up and before Playwright in `ci-browser/e2e`, and before the stack suite in `ci-integration/integration`. Both jobs fail until the entry point exists. When it exists, add `scripts/ci/provision_ci_identity.py` that calls it and run it between stack start and the pre-flight.
