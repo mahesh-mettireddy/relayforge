@@ -13,10 +13,14 @@ from relayforge.entrypoints.api import ApiConfigError, ApiSettings
 from relayforge.infrastructure.db.dsn import ConfigError, assert_least_privilege_role
 from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
 from relayforge.infrastructure.outbox.relay import SIGNAL_KINDS, START_KINDS
+from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
+from relayforge.worker.activities.dispatch import DispatchActivities
+from relayforge.worker.activities.eval_run import EvalActivities
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.registry import build_registry
 from relayforge.worker.workflows import reconciliation as reconciliation_wf
@@ -187,9 +191,13 @@ def _registry():  # type: ignore[no-untyped-def]
     return build_registry(
         reconcile=ReconcileActivities("host=x", None, ReconcileConfig("q")),  # type: ignore[arg-type]
         run=RunActivities("host=x"),
-        planner=PlannerActivities(None, None, None),  # type: ignore[arg-type]
+        planner=PlannerActivities(None, None, None, budget=None),  # type: ignore[arg-type]
         shadow=ShadowActivities(None, None, None),  # type: ignore[arg-type]
+        shadow_explain=ShadowExplainActivities("host=x", None, None),  # type: ignore[arg-type]
         validation=ValidationActivities("host=x", None),  # type: ignore[arg-type]
+        eval_run=EvalActivities(None, None, None),  # type: ignore[arg-type]
+        activation=ActivationSweepActivities(None, list),  # type: ignore[arg-type]
+        actions=DispatchActivities(None),  # type: ignore[arg-type]
     )
 
 
@@ -198,7 +206,7 @@ RUN_ACTIVITY_CONSTANTS = (
     "COMPLETE_PLAN", "FINISH", "PLANNER",
 )
 # Kinds the relay can start whose workflow does not exist yet. Adding the workflow means removing the name here.
-START_KINDS_WITHOUT_WORKFLOW = {"START_EVAL_RUN": "EvalRunWorkflow", "START_RECONCILIATION": "ActionReconciliationWorkflow"}
+START_KINDS_WITHOUT_WORKFLOW: dict[str, str] = {}  # TASK-41 registers EvalRunWorkflow and ActionReconciliationWorkflow
 
 
 def test_every_activity_a_workflow_calls_is_registered_on_the_worker() -> None:
