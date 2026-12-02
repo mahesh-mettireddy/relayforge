@@ -146,6 +146,64 @@ jobs:
       - if: always()
         run: docker rm -f rf-t05-pg
 
+  # T12 and T13 for the governed executor (TASK-34): real PostgreSQL 16 with the production migrations, the
+  # restricted roles, a real Temporal dev server, and the real example ticket service
+  # as a local process. Write capability stays unregistered (ADR-22): the activities run on a private test worker.
+  dispatch:
+    needs: detect
+    if: >-
+      needs.detect.outputs.has_backend == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Start scratch PostgreSQL 16.9 with a runtime-generated superuser password
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "RF_SCRATCH_PW=$pw" >> "$GITHUB_ENV"
+          docker run -d --name rf-t12-pg -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:55435:5432 \
+            --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12 postgres:16.9
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t12-pg)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t12-pg)" = healthy ]
+      - name: T12 and T13 dispatch executor (unit and reliability)
+        working-directory: backend
+        run: |
+          export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55435/postgres"
+          uv sync --frozen
+          uv run pytest ../tests/unit/dispatch ../tests/reliability/dispatch -rA -q --junitxml=../t12-junit.xml
+      - name: No skipped tests and a minimum test count (a missing database or server must never read as a pass)
+        run: |
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse("t12-junit.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root)
+          tests = sum(int(s.get("tests", 0)) for s in suites)
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+          print(f"tests={tests} skipped={skipped} failed={bad}")
+          sys.exit(0 if tests >= 114 and skipped == 0 and bad == 0 else 1)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: t12-evidence
+          path: t12-junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        run: docker rm -f rf-t12-pg
+
   chaos:
     needs: detect
     if: >-
