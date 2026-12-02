@@ -4,13 +4,16 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
 import { MENUS } from "../routes/menus";
 import { routes } from "../routes/router";
+import { TestSession } from "../testing/session";
 import { ThemeProvider } from "../theme/theme";
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <ThemeProvider>
-      <RouterProvider router={router} />
+      <TestSession>
+        <RouterProvider router={router} />
+      </TestSession>
     </ThemeProvider>,
   );
   return router;
@@ -54,6 +57,16 @@ describe("app shell", () => {
     expect(await screen.findAllByRole("heading", { level: 1, name: "Context Inspector" })).not.toHaveLength(0);
   });
 
+  it.each([
+    ["/connectors/c1", "Forge Registry"],
+    ["/approvals/a1", "Approval Inbox"],
+    ["/workflows/w1", "Workflow Studio"],
+    ["/runs/r1", "Run Explorer"],
+  ])("resolves %s to the %s page module", async (path, label) => {
+    renderAt(path);
+    expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+  });
+
   it("shows a not-found page for unknown routes", async () => {
     renderAt("/nope");
     expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
@@ -61,9 +74,15 @@ describe("app shell", () => {
 
   it("does not present unimplemented top-bar controls as usable", async () => {
     renderAt("/");
-    expect(await screen.findByRole("button", { name: /Workspace: Unavailable/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Search: Unavailable/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /Search: Unavailable/ })).toBeDisabled();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
+  });
+
+  it("lists the caller's workspaces from the API in the switcher", async () => {
+    renderAt("/");
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Alpha", "Beta"]);
+    expect(select).toHaveValue("ws-a");
   });
 
   it("has a skip link and landmarks", async () => {

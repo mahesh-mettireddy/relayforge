@@ -1,7 +1,10 @@
 import { Command, HelpCircle, Menu as MenuIcon, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { ErrorState, LoadingState } from "../components/PageState";
+import { UnavailableState } from "../components/UnavailableState";
 import { MENUS, type MenuDef } from "../routes/menus";
+import { useSession } from "../session/SessionProvider";
 import { useTheme, type ThemePreference } from "../theme/theme";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionStatus } from "./ConnectionStatus";
@@ -43,6 +46,69 @@ function NavItem({ menu }: { menu: MenuDef }) {
       </NavLink>
     </li>
   );
+}
+
+function WorkspaceSwitcher() {
+  const session = useSession();
+  const { status, workspaces, activeWorkspaceId, workspacesUnavailable, switchNotApplied } = session;
+  if (status === "loading") {
+    return <span className="min-h-8 px-3 py-1 text-muted">Workspace: Loading</span>;
+  }
+  if (status !== "authenticated" || workspacesUnavailable || workspaces.length === 0) {
+    return (
+      <button type="button" disabled title="Unavailable: workspaces could not be read" className="min-h-8 rounded-md border border-line px-3 text-muted">
+        Workspace: Unavailable
+      </button>
+    );
+  }
+  return (
+    <label className="flex items-center gap-1 text-xs">
+      <span>Workspace</span>
+      <select
+        value={activeWorkspaceId ?? ""}
+        disabled={workspaces.length < 2}
+        onChange={(e) => session.switchWorkspace(e.target.value)}
+        className="min-h-8 rounded-md border border-line bg-surface px-2"
+      >
+        {workspaces.map((w) => (
+          <option key={w.id} value={w.id}>
+            {w.display_name ?? w.slug}
+          </option>
+        ))}
+      </select>
+      {switchNotApplied ? (
+        <span role="alert" className="text-danger">
+          The server did not switch workspace
+        </span>
+      ) : null}
+    </label>
+  );
+}
+
+function ShellConnection() {
+  const { connection } = useSession();
+  const snap = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+  return <ConnectionStatus state={snap.state} {...(snap.lastEventAt ? { lastEventAt: snap.lastEventAt } : {})} />;
+}
+
+/** Renders the routed page only for an authenticated session. Other states are explicit and never show data. */
+function SessionGate() {
+  const { status, error, refresh } = useSession();
+  if (status === "authenticated") return <Outlet />;
+  if (status === "loading") return <LoadingState label="Loading session" />;
+  if (status === "unauthenticated") {
+    return (
+      <section role="alert" className="rounded-md border border-line bg-surface p-6">
+        <h1 className="text-2xl font-semibold">Sign in required</h1>
+        <p className="mt-2 text-muted">Your session is missing or has ended. No data is shown.</p>
+        <a href="/auth/login" className="mt-3 inline-flex min-h-8 items-center rounded-md border border-focus px-3 font-semibold">
+          Sign in
+        </a>
+      </section>
+    );
+  }
+  if (status === "unavailable") return <UnavailableState title="Service unavailable" endpoint="GET /v1/me" error={error} onRetry={refresh} />;
+  return <ErrorState requestId={error?.requestId} onRetry={refresh} />;
 }
 
 export function AppShell() {
@@ -118,14 +184,7 @@ export function AppShell() {
         <Link to="/" className="font-semibold">
           RelayForge
         </Link>
-        <button
-          type="button"
-          disabled
-          title="Unavailable: the workspaces endpoint is not bound yet"
-          className="min-h-8 rounded-md border border-line px-3 text-muted"
-        >
-          Workspace: Unavailable
-        </button>
+        <WorkspaceSwitcher />
         <button
           type="button"
           onClick={() => setDialog("palette")}
@@ -155,7 +214,7 @@ export function AppShell() {
           <HelpCircle aria-hidden="true" size={14} />
           <span>Shortcuts</span>
         </button>
-        <ConnectionStatus />
+        <ShellConnection />
         <label className="flex items-center gap-1 text-xs">
           <span>Theme</span>
           <select
@@ -191,7 +250,7 @@ export function AppShell() {
           </nav>
         ) : null}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-6">
-          <Outlet />
+          <SessionGate />
         </main>
       </div>
       {dialog === "palette" ? <CommandPalette onClose={() => setDialog(null)} /> : null}

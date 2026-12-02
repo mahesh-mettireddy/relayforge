@@ -102,4 +102,6 @@ export const EXTRA_ROUTES: readonly { path: string; id: MenuId }[] = [
   { path: "/runs/:id", id: "runs" },
   { path: "/runs/:id/mission", id: "mission" },
   { path: "/runs/:id/context", id: "context" },
+  { path: "/connectors/:id", id: "registry" },
+  { path: "/approvals/:id", id: "approvals" },
 ];

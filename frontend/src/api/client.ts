@@ -12,12 +12,73 @@ export type ErrorCode = ErrorEnvelope["code"];
  * Auth is carried by the browser session (cookies) set by the host. The client never reads, stores or
  * logs a token (UI-07, UI-58).
  */
-export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch) {
-  return createClient<paths>({
+export const CSRF_COOKIE = "__Host-rf_csrf";
+export const CSRF_HEADER = "X-CSRF-Token";
+export const WORKSPACE_HEADER = "X-Workspace";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Reads the readable CSRF cookie set by the backend. The value is echoed per request and never stored. */
+export function readCsrfToken(cookie: string = typeof document === "undefined" ? "" : document.cookie): string | undefined {
+  for (const part of cookie.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === CSRF_COOKIE) return decodeURIComponent(rest.join("="));
+  }
+  return undefined;
+}
+
+export interface ApiClientOptions {
+  /** Workspace to request (X-Workspace). Read per request so a switch takes effect immediately. */
+  getWorkspace?: () => string | undefined;
+  /** Session abort signal. Aborting it cancels every request in flight (UI-49). */
+  getSignal?: () => AbortSignal | undefined;
+  /** Source of the CSRF token. Defaults to the readable CSRF cookie. */
+  getCsrfToken?: () => string | undefined;
+}
+
+/** Aborts when either signal aborts. Avoids AbortSignal.any so it works with any signal implementation. */
+function linkSignals(a: AbortSignal | null | undefined, b: AbortSignal | undefined): { signal: AbortSignal | undefined; cleanup: () => void } {
+  if (!a && !b) return { signal: undefined, cleanup: () => {} };
+  if (!a || !b) return { signal: a ?? b, cleanup: () => {} };
+  const ctrl = new AbortController();
+  const abort = () => ctrl.abort();
+  if (a.aborted || b.aborted) ctrl.abort();
+  a.addEventListener("abort", abort, { once: true });
+  b.addEventListener("abort", abort, { once: true });
+  return {
+    signal: ctrl.signal,
+    cleanup: () => {
+      a.removeEventListener("abort", abort);
+      b.removeEventListener("abort", abort);
+    },
+  };
+}
+
+export function createApiClient(baseUrl: string = "", fetchImpl?: typeof fetch, options: ApiClientOptions = {}) {
+  const base: (req: Request, init?: RequestInit) => Promise<Response> = fetchImpl ?? ((req, init) => fetch(req, init));
+  const client = createClient<paths>({
     baseUrl,
     credentials: "same-origin",
-    ...(fetchImpl ? { fetch: (req: Request) => fetchImpl(req) } : {}),
+    fetch: async (req: Request) => {
+      const { signal, cleanup } = linkSignals(req.signal, options.getSignal?.());
+      try {
+        return await base(req, signal ? { signal } : undefined);
+      } finally {
+        cleanup();
+      }
+    },
   });
+  client.use({
+    onRequest({ request }) {
+      const workspace = options.getWorkspace?.();
+      if (workspace) request.headers.set(WORKSPACE_HEADER, workspace);
+      if (!SAFE_METHODS.has(request.method.toUpperCase())) {
+        const token = (options.getCsrfToken ?? readCsrfToken)();
+        if (token) request.headers.set(CSRF_HEADER, token);
+      }
+      return request;
+    },
+  });
+  return client;
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
