@@ -1,0 +1,249 @@
+# RelayForge Compose skeleton (TASK-16). See docs/DEPLOYMENT.md sections 1 to 7.
+# Profiles: dev, test, demo, production. Services with no profile always start.
+# The `app` profile (api, relay, worker, migrate) is NOT part of dev/test/demo yet: their entry points
+# are empty composition roots until TASK-19, TASK-20 and TASK-21. Add the profile names then.
+# Memory and CPU limits are PROVISIONAL placeholders until the TASK-13 (SPK-08) measurement.
+# Run from the repository root: docker compose -f deploy/compose/compose.yml --profile test up --build --wait
+name: relayforge
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+
+x-oneshot: &oneshot
+  <<: *hardened
+  restart: "no"
+
+networks:
+  edge: {}                  # only caddy publishes ports here
+  app: { internal: true }
+  control: { internal: true }
+  data: { internal: true }
+  model-internal: { internal: true }
+  model-egress: {}          # outbound only, sole member is egress-proxy
+  demo: { internal: true }
+  obs: { internal: true }
+
+volumes:
+  pg-data: {}
+
+secrets:
+  pg_admin: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_admin" }
+  pg_api: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_api" }
+  pg_worker: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_worker" }
+  pg_relay: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_relay" }
+  pg_grader: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_grader" }
+  pg_temporal: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal" }
+  pg_temporal_schema: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal_schema" }
+  gateway_hs256: { file: "${SECRETS_DIR:-../../.ci-secrets}/gateway_hs256" }
+  session_signing: { file: "${SECRETS_DIR:-../../.ci-secrets}/session_signing" }
+  dex_config: { file: "${SECRETS_DIR:-../../.ci-secrets}/dex_config.yaml" }
+
+services:
+  postgres:
+    <<: *hardened
+    image: postgres:16.6-bookworm
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: rf_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+    secrets: [pg_admin, pg_api, pg_worker, pg_relay, pg_grader, pg_temporal, pg_temporal_schema]
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ../postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    tmpfs: [/var/run/postgresql, /tmp]
+    networks: [data]
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rf_admin -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  temporal-schema:
+    <<: *oneshot
+    image: temporalio/admin-tools:1.26.2
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export SQL_PASSWORD="$$(cat /run/secrets/pg_temporal_schema)"
+        for db in temporal temporal_visibility; do
+          dir=temporal; [ "$$db" = temporal_visibility ] && dir=visibility
+          temporal-sql-tool --plugin postgres12 --ep postgres -p 5432 -u temporal_schema --db "$$db" setup-schema -v 0.0
+          temporal-sql-tool --plugin postgres12 --ep postgres -p 5432 -u temporal_schema --db "$$db" update-schema -d "/etc/temporal/schema/postgresql/v12/$$dir/versioned"
+        done
+    secrets: [pg_temporal_schema]
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 128m
+    cpus: 0.5
+
+  temporal:
+    <<: *hardened
+    image: temporalio/server:1.26.2
+    # The image reads POSTGRES_PWD only from the environment, so a wrapper reads the secret file.
+    entrypoint: ["/bin/sh", "-ec", "export POSTGRES_PWD=\"$$(cat /run/secrets/pg_temporal)\"; exec /etc/temporal/entrypoint.sh"]
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_SEEDS: postgres
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      BIND_ON_IP: 0.0.0.0
+      TEMPORAL_BROADCAST_ADDRESS: 0.0.0.0
+      SKIP_DEFAULT_NAMESPACE_CREATION: "false"
+    secrets: [pg_temporal]
+    tmpfs: ["/etc/temporal/config:mode=1777", "/tmp:mode=1777"]
+    networks: [control, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      temporal-schema: { condition: service_completed_successfully }
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 7233"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  egress-proxy:
+    <<: *hardened
+    image: ubuntu/squid:6.6-24.04_edge
+    user: "13:13"
+    volumes:
+      - ../squid/squid.conf:/etc/squid/squid.conf:ro
+      - ../squid/allowed-hosts.txt:/etc/squid/allowed-hosts.txt:ro
+    tmpfs: ["/var/spool/squid:uid=13,gid=13,mode=0750", "/var/log/squid:uid=13,gid=13,mode=0750", "/tmp:mode=1777"]
+    networks: [model-internal, model-egress]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ': </dev/tcp/127.0.0.1/3128'"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    <<: *hardened
+    image: relayforge-gateway
+    build:
+      context: ../..
+      dockerfile: deploy/docker/gateway.Dockerfile
+    environment:
+      PORT: "8081"
+      GATEWAY_TOKEN_SECRET_FILE: /run/secrets/gateway_hs256
+      GATEWAY_ALLOWED_SUBJECTS: "${GATEWAY_ALLOWED_SUBJECTS:-relayforge-worker}"
+      HTTPS_PROXY: http://egress-proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+      # MODEL_PROVIDER_KEY_FILE is deliberately unset: no provider key means MODEL_UNAVAILABLE.
+    secrets: [gateway_hs256]
+    tmpfs: [/tmp]
+    networks: [model-internal]
+    depends_on:
+      egress-proxy: { condition: service_healthy }
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  dex:
+    <<: *hardened
+    image: ghcr.io/dexidp/dex:v2.41.1
+    profiles: [dev, demo]
+    command: ["dex", "serve", "/run/secrets/dex_config"]
+    secrets: [dex_config]
+    networks: [app]
+    mem_limit: 128m
+    cpus: 0.25
+
+  caddy:
+    <<: *hardened
+    image: caddy:2.9.1
+    profiles: [demo, production]
+    ports:
+      - "${CADDY_BIND:-127.0.0.1}:8080:80"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs: [/data, /config]
+    networks: [edge, app]
+    mem_limit: 128m
+    cpus: 0.25
+
+  # ---- application services: profile `app` only until their entry points exist ----
+  migrate:
+    <<: *oneshot
+    image: relayforge-api
+    build: &backend_build
+      context: ../..
+      dockerfile: deploy/docker/backend.Dockerfile
+    profiles: [app]
+    command: ["python", "-m", "relayforge.entrypoints.migrate"]
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+    cpus: 0.5
+
+  api:
+    <<: *hardened
+    image: relayforge-api
+    build: *backend_build
+    profiles: [app]
+    command: ["python", "-m", "relayforge.entrypoints.api"]
+    secrets: [pg_api, session_signing]
+    tmpfs: [/tmp]
+    networks: [app, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=2).status==200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  relay:
+    <<: *hardened
+    image: relayforge-api
+    build: *backend_build
+    profiles: [app]
+    command: ["python", "-m", "relayforge.entrypoints.relay"]
+    secrets: [pg_relay]
+    tmpfs: [/tmp]
+    networks: [control, data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_healthy }
+    mem_limit: 256m
+    cpus: 0.5
+
+  worker:
+    <<: *hardened
+    image: relayforge-worker
+    build: *backend_build
+    profiles: [app]
+    command: ["python", "-m", "relayforge.entrypoints.worker"]
+    environment:
+      GATEWAY_URL: http://gateway:8081
+    secrets: [pg_worker, pg_grader, gateway_hs256]
+    tmpfs: [/tmp]
+    networks: [control, data, model-internal, demo]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_healthy }
+    mem_limit: 768m
+    cpus: 1.0

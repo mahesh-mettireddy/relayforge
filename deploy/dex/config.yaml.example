@@ -1,0 +1,10 @@
+# Template only. The admin script renders the real file (with bcrypt hashes) outside the repository
+# and mounts it as the secret `dex_config`. No user or password is stored here.
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+staticClients: []
+enablePasswordDB: true
+staticPasswords: []

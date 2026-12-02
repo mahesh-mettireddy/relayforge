@@ -1,0 +1,19 @@
+# Demo ingress. TLS is configured per deployment after owner approval; this skeleton serves HTTP only.
+{
+	auto_https off
+}
+:80 {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
+	}
+	handle /dex/* {
+		reverse_proxy dex:5556
+	}
+	handle {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+}

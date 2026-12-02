@@ -29,6 +29,30 @@ jobs:
       - id: d
         run: bash scripts/ci/detect.sh
 
+  compose-config:
+    needs: detect
+    if: needs.detect.outputs.has_compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: deploy/compose/compose.yml
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Generate throwaway CI secrets
+        run: |
+          bash scripts/ci/make_ci_secrets.sh
+          : > .ci-secrets/dex_config.yaml
+      - name: Render every profile and check network and secret invariants
+        run: |
+          for p in dev test demo production; do
+            docker compose --profile app --profile "$p" config --quiet
+          done
+          docker compose --profile app --profile demo config --format json | python3 deploy/compose/check_config.py
+      - name: Build images
+        run: docker compose --profile app build
+
   integration:
     needs: detect
     if: needs.detect.outputs.has_compose == 'true' && needs.detect.outputs.has_integration == 'true'
@@ -36,7 +60,7 @@ jobs:
     timeout-minutes: 45
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: demo
+      COMPOSE_PROFILES: test
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -50,7 +74,10 @@ jobs:
           { echo '## Runner'; nproc; free -m; df -h / ; } | tee runner-resources.txt >>"$GITHUB_STEP_SUMMARY"
       - name: Generate throwaway CI secrets
         # Random per run, written to a gitignored directory. Never committed, never reused.
-        run: bash scripts/ci/make_ci_secrets.sh
+        run: |
+          bash scripts/ci/make_ci_secrets.sh
+          # Throwaway files on an ephemeral runner. Containers run as non-root uids and must read them.
+          chmod -R a+rX .ci-secrets
       - name: Start stack
         run: |
           start=$(date +%s)
