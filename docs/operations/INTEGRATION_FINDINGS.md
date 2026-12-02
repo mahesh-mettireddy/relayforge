@@ -121,3 +121,7 @@ Source: Trivy reports from run 46883907513. SRE-owned base image fixes are in `d
 
 Verification still pending: the rebuilt images have not been scanned. Compare the next `ci-supply-chain` reports against this list, in particular the caddy gobinary class.
 
+
+## No provisioning entry point in #35, #36, #37 (FEAT-003)
+
+The heads `7e0e63a` (#35), `6901915` (#36) and `dd44973` (#37) contain only the OIDC modules under `infrastructure/identity` and the entrypoints `api`, `migrate`, `relay`, `retention` and `worker`. None of them provisions tenants, users or a CI identity. `scripts/ci/check_ci_identity.py` therefore stays fail-closed and unchanged, and `ci-browser` and `ci-integration` are not rewired. Rewiring waits for a provisioning entry point from the principal engineer.
