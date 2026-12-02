@@ -89,7 +89,8 @@ services:
     image: temporalio/server:1.26.2
     # The image reads POSTGRES_PWD only from the environment, so a wrapper reads the secret file.
     # The image template (/etc/temporal/config/config_template.yaml) must stay visible, so the config is
-    # rendered into a separate tmpfs and passed with --config-file instead of mounting over that directory.
+    # rendered into a separate tmpfs; temporal-server 1.26.2 has no --config-file flag, so it loads
+    # <root>/<config>/<env>.yaml via --root / --config etc/temporal/rendered --env docker.
     # The broadcast address must be the container IP: 0.0.0.0 is not a dialable membership address.
     entrypoint:
       - /bin/sh
@@ -98,7 +99,7 @@ services:
         export POSTGRES_PWD="$$(cat /run/secrets/pg_temporal)"
         export TEMPORAL_BROADCAST_ADDRESS="$$(hostname -i | cut -d' ' -f1)"
         dockerize -template /etc/temporal/config/config_template.yaml:/etc/temporal/rendered/docker.yaml
-        exec temporal-server --config-file /etc/temporal/rendered/docker.yaml --env docker start
+        exec temporal-server --root / --config etc/temporal/rendered --env docker start
     environment:
       DB: postgres12
       DB_PORT: "5432"
@@ -107,6 +108,7 @@ services:
       DBNAME: temporal
       VISIBILITY_DBNAME: temporal_visibility
       BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/docker.yaml
     secrets: [pg_temporal]
     tmpfs: ["/etc/temporal/rendered:mode=1777", "/tmp:mode=1777"]
     networks: [control, data]
