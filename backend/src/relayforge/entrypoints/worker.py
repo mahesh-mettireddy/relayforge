@@ -24,6 +24,7 @@ from relayforge.infrastructure.context.repository import PgContextStore
 from relayforge.infrastructure.credentials import FileSecretResolver
 from relayforge.infrastructure.db.dsn import ConfigError, require_env, service_dsn
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
+from relayforge.worker.activities.model_budget import PgModelBudget
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
@@ -86,6 +87,7 @@ async def main() -> None:
             PgContextStore(connect),
             privacy,
             PiGatewayClient(require_env("GATEWAY_URL"), _gateway_secret()),
+            budget=PgModelBudget(dsn),
         ),
         shadow=ShadowActivities(
             ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for

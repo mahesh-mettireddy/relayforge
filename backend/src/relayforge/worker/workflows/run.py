@@ -29,9 +29,13 @@ L2 (behind `workflow.patched(L2_PATCH)`, so histories recorded before it still r
 without them runs with `write_path` off: `run.next_action` then fails the run closed, and nothing here
 schedules a dispatch activity.
 
-Planning never invents a plan. The planner activity returns a typed outcome. Today every outcome is a typed
-failure (the proposal path is TASK-26), and MODEL_UNAVAILABLE ends the run FAILED with that reason. The only
-success outcome the loop understands is PROPOSAL_FINISH. Any other outcome fails the run closed.
+Planning never invents a plan. The planner activity returns a typed outcome: a gateway failure code (for
+example MODEL_UNAVAILABLE, which ends the run FAILED with that reason), a context outcome, or one of
+PROPOSAL_ACTION, PROPOSAL_CLARIFY, PROPOSAL_FINISH, PROPOSAL_REPLAN for a strictly parsed proposal (TASK-26).
+The workflow passes the outcome code to `run.complete_plan`, which decides (`run_lifecycle.decide`). Only
+PROPOSAL_FINISH continues to `run.finish`. The other proposal kinds fail the run closed with a typed
+`*_NOT_ENABLED` reason until their consumers exist. The proposal body never enters workflow history
+(REC-W-02), so this decision changed no workflow command and needs no patch marker.
 """
 
 from dataclasses import dataclass, field
@@ -193,6 +197,7 @@ class PlannerReply:
     envelope_id: str | None = None
     model_call_id: str | None = None
     detail: list[str] = field(default_factory=list)
+    proposal_id: str | None = None  # set for a PROPOSAL_* outcome. The body never enters history (REC-W-02)
 
 
 @dataclass

@@ -6,6 +6,16 @@ Every outcome is a typed `PlannerResult`. The activity never fabricates a propos
 `MODEL_UNAVAILABLE` (no provider key, or the integration is absent) is returned as `MODEL_UNAVAILABLE` and the
 ledger records unknown usage. Retry policy belongs to the workflow, so nothing is retried in here.
 
+A proposal that the gateway client parsed and bound to this run, step and plan revision becomes one of the
+`PROPOSAL_*` outcomes with its `proposal_id`. The body stays out of the result, because activity results enter
+workflow history and carry IDs and codes only (REC-W-02). It is a candidate only: validation, policy, approval
+and dispatch happen later and are not decided here. A `PROPOSAL_FINISH` is a claim the verifier still checks.
+
+Before the call the envelope's dependency vector is checked against current state (a stale envelope is never
+sent) and the call's token budget (estimated input plus the output reserve) is reserved under the stable key
+`step:<step id>` (RF-B01). `run.complete_plan` settles that key from provider-reported usage, or at the
+reserved amount when usage is unknown. A refused reservation is BUDGET_EXHAUSTED and no call is made.
+
 Business failures (budget, privacy, missing mandatory context) are returned, not raised, so Temporal does not
 retry a decision that cannot change. Infrastructure errors (database) propagate and Temporal retries them.
 """
@@ -27,12 +37,15 @@ from relayforge.application.context import (
     ContextEngine,
     ContextStore,
     MandatoryContextMissing,
+    ModelBudget,
     PrivacyBlockedError,
+    Reservation,
 )
 from relayforge.application.context.wire import gateway_request
 from relayforge.application.ports.core import ModelGateway, PrivacyFilter
 from relayforge.application.ports.types import ModelRequest
 from relayforge.domain.ids import PrincipalId, RunId, TenantContext, TenantId
+from relayforge.domain.proposal import Clarify, Finish, ProposeAction, Replan
 from relayforge.domain.values import UsageState
 
 log = logging.getLogger(__name__)
@@ -44,7 +57,20 @@ CONTEXT_BUDGET_EXCEEDED = "CONTEXT_BUDGET_EXCEEDED"
 PRIVACY_BLOCKED = "PRIVACY_BLOCKED"
 CONTEXT_INCOMPLETE = "CONTEXT_INCOMPLETE"
 CONTEXT_STALE = "CONTEXT_STALE"
+BUDGET_EXHAUSTED = "BUDGET_EXHAUSTED"
 MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
+
+# Proposal outcomes. The kind of the parsed proposal selects exactly one of these (AGENT_HARNESS section 6.1).
+PROPOSAL_ACTION = "PROPOSAL_ACTION"
+PROPOSAL_CLARIFY = "PROPOSAL_CLARIFY"
+PROPOSAL_FINISH = "PROPOSAL_FINISH"
+PROPOSAL_REPLAN = "PROPOSAL_REPLAN"
+_PROPOSAL_OUTCOMES: dict[type, str] = {
+    ProposeAction: PROPOSAL_ACTION,
+    Clarify: PROPOSAL_CLARIFY,
+    Finish: PROPOSAL_FINISH,
+    Replan: PROPOSAL_REPLAN,
+}
 
 
 @dataclass(frozen=True)
@@ -59,14 +85,15 @@ class PlannerInput:
 
 @dataclass(frozen=True)
 class PlannerResult:
-    """`outcome` is one of the constants above or a gateway failure code. No proposal field exists yet: the
-    proposal path is TASK-26."""
+    """`outcome` is one of the constants above or a gateway failure code. `proposal_id` is set if and only
+    if `outcome` is one of the `PROPOSAL_*` constants (the kind is in the outcome code)."""
 
     outcome: str
     retryable: bool = False
     envelope_id: str | None = None
     model_call_id: str | None = None
     detail: tuple[str, ...] = ()
+    proposal_id: str | None = None
 
 
 class PlannerActivities:
@@ -77,9 +104,12 @@ class PlannerActivities:
         gateway: ModelGateway,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         engine: ContextEngine | None = None,
+        *,
+        budget: ModelBudget,
     ) -> None:
         self._store = store
         self._gateway = gateway
+        self._budget = budget
         self._engine = engine or ContextEngine(privacy)
         self._clock = clock
 
@@ -108,6 +138,15 @@ class PlannerActivities:
             return PlannerResult(CONTEXT_INCOMPLETE, detail=(str(e),))
 
         envelope_id = await self._store.persist_envelope(ctx, built)
+        before = await self._store.check_stale(ctx, envelope_id)
+        if before.stale:  # never send an envelope whose sources already moved: rebuild instead
+            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, tuple(before.changed))
+        reserved = built.estimated_input_tokens + built.max_output_tokens
+        held = await self._budget.reserve_tokens(ctx, run_id, f"step:{step_id}", reserved)
+        if held is Reservation.REFUSED:
+            return PlannerResult(BUDGET_EXHAUSTED, False, str(envelope_id), None, ("TOKENS",))
+        if held is Reservation.CHANGED:  # a retry whose context differs from the reserved one
+            return PlannerResult(CONTEXT_STALE, True, str(envelope_id), None, ("TOKENS:reservation",))
         body = gateway_request(
             built,
             envelope_id=envelope_id,
@@ -128,8 +167,16 @@ class PlannerActivities:
         if stale.stale:  # the answer, if any, is not authoritative: the workflow rebuilds the context
             return PlannerResult(CONTEXT_STALE, True, str(envelope_id), str(call_id), tuple(stale.changed))
         failure = result.failure
-        if failure is None:  # unreachable until TASK-26 parses proposals; never turn it into a guess
-            raise ContextBuildError("a proposal reached the planner before the proposal path exists")
+        if failure is None:
+            proposal = result.proposal
+            outcome = _PROPOSAL_OUTCOMES.get(type(proposal)) if proposal is not None else None
+            if (
+                proposal is None or outcome is None
+            ):  # ModelResult guarantees one of the two. Never turn a gap into a guess
+                raise ContextBuildError("the gateway result holds neither a known proposal nor a failure")
+            return PlannerResult(
+                outcome, False, str(envelope_id), str(call_id), proposal_id=str(proposal.proposal_id)
+            )
         return PlannerResult(failure.code, failure.retryable, str(envelope_id), str(call_id))
 
 

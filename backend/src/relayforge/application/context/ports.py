@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
@@ -46,3 +47,21 @@ class ContextStore(Protocol):
     ) -> UUID:
         """Insert the ledger row of one gateway call. Unknown usage stays unknown (never zero)."""
         ...
+
+
+class Reservation(StrEnum):
+    RESERVED = "RESERVED"  # held now, or already held under the same key and amount (a retried activity)
+    REFUSED = "REFUSED"  # the run budget cannot cover it, or no budget row exists (fail closed)
+    CHANGED = "CHANGED"  # the key is held with another amount: the context changed since it was reserved
+
+
+class ModelBudget(Protocol):
+    """Reserves the token budget of one model call before the call (DSP-13, RF-B01).
+
+    `key` is the stable logical key of the call (`step:<step id>`), so a retried activity reserves once.
+    The settlement replaces the reservation by provider-reported usage, or charges the reserved amount when
+    usage is unknown. That happens when the planning round completes, not here."""
+
+    async def reserve_tokens(
+        self, ctx: TenantContext, run_id: UUID, key: str, amount: int
+    ) -> Reservation: ...
