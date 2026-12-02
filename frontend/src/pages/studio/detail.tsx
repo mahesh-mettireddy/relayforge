@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { DisplayError } from "../../api/client";
+import { SECURE_CONTEXT_TEXT } from "../../api/errors";
 import { useApiMutation } from "../../api/hooks";
 import { objectField } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -144,6 +145,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   const invalidate = useInvalidate();
   /** Admission answers are authoritative. 403 and 409 are shown as the server's decision and the gating data is re-read. */
   const admissionText = (d: DisplayError): string | undefined => {
+    if (d.secureContextRequired) return SECURE_CONTEXT_TEXT;
     if (d.code === "MODE_FORBIDS_WRITE") return "The server refused this run: the selected mode does not allow write capabilities. Nothing was started.";
     if (d.code === "ACTIVATION_REQUIRED" || d.code === "ACTIVATION_STALE" || d.code === "ACTIVATION_EXPIRED")
       return "The server refused this run: the activation is missing, stale or expired. Nothing was started. Eligibility was re-read.";

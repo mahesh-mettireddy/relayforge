@@ -43,3 +43,11 @@ export function unwrap<D>(result: { data?: D; error?: unknown; response: Respons
   if (result.error !== undefined || !result.response.ok) throw new ApiError(toDisplayErrorFromResponse(result.response, result.error));
   return result.data as D;
 }
+
+/** Shown by every mutation surface when the request was refused before sending because SHA-256 is unavailable. */
+export const SECURE_CONTEXT_TEXT = "The request was not sent: this page needs a secure context (HTTPS or localhost) to protect repeated submissions. Nothing was sent.";
+
+/** The actionable text for a secure-context refusal, or undefined for any other error. */
+export function secureContextText(d: DisplayError | undefined): string | undefined {
+  return d?.secureContextRequired ? SECURE_CONTEXT_TEXT : undefined;
+}

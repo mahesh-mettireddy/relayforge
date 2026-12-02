@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -66,7 +67,7 @@ function AuditExportControl({ runId }: { runId: string }) {
       <button type="button" disabled={start.isPending || (exportId !== undefined && state !== "READY" && state !== "FAILED")} onClick={() => start.mutate()} className="min-h-8 rounded-md border border-line px-3 text-sm disabled:opacity-50">
         Request audit export
       </button>
-      {start.isError ? <span role="alert">The export request failed. Nothing was created.</span> : null}
+      {start.isError ? <span role="alert">{secureContextText(start.error.display) ?? "The export request failed. Nothing was created."}</span> : null}
       {exportId && state !== "READY" ? (
         <span role="status">Export requested. Status: {status.unavailable ? "UNAVAILABLE" : (state ?? "pending, not ready")}. It is not ready yet.</span>
       ) : null}

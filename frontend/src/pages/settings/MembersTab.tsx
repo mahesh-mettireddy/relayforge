@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
@@ -174,7 +175,7 @@ export function MembersTab() {
           ))}
           {add.isError ? (
             <p role="alert" className="text-danger">
-              {add.error.display.kind === "conflict" ? "This member already has that role." : "The member was not added."}
+              {secureContextText(add.error.display) ?? (add.error.display.kind === "conflict" ? "This member already has that role." : "The member was not added.")}
               {add.error.display.requestId ? ` Request ID: ${add.error.display.requestId}` : ""}
             </p>
           ) : null}
@@ -209,7 +210,7 @@ export function MembersTab() {
         />
         {revoke.isError ? (
           <p role="alert" className="mt-2 text-danger">
-            {conflict ? "This member changed since the list was loaded. Reload the list and try again." : "The member was not revoked."}
+            {secureContextText(revoke.error.display) ?? (conflict ? "This member changed since the list was loaded. Reload the list and try again." : "The member was not revoked.")}
             {revoke.error.display.requestId ? ` Request ID: ${revoke.error.display.requestId}` : ""}
           </p>
         ) : null}

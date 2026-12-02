@@ -109,3 +109,10 @@ curl -sI http://localhost:8080/ | grep -i content-security-policy   # default-sr
 ```
 
 Then `E2E_BASE_URL=http://localhost:8080 npx playwright test` (stack projects) from `frontend/`.
+
+## Review follow-up (activation read shape, secure context)
+
+- **`capability_ids` on the activation list is unconfirmed.** API-070 lists `effective_status` and the stale reason, and `capability_ids` is documented only as a POST input (API-071). The backend tree has no `/activations` route to check, and `captures.json` has no activation entry. The gate stays fail-closed: if the list omits `capability_ids`, live is disabled with the reason "does not report its approved capability set". This is intentional and is not relaxed on a guess. Action for the backend owner: confirm that `GET /v1/activations` returns `capability_ids`, or document another read path, then capture a real activation in `captures.json`.
+- **Secure-context refusal text** is now rendered by every mutation surface through `secureContextText` (`src/api/errors.ts`), not only Workflow Studio.
+- **Mixed activation states** are all named in the live-disabled reason instead of describing only the first item.
+- **`style-src-elem` exception** is unchanged. Resolving it needs a deploy-side decision (nonce or replacing the scroll lock), which is outside frontend ownership. The test filter only ignores that one directive and is listed in options 1 to 3 above.

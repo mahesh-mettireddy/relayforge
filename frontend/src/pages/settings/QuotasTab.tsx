@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -136,7 +137,7 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
         </ul>
         {save.isError ? (
           <p role="alert" className="mt-2 text-danger">
-            {conflict ? "The settings changed since you loaded them. Nothing was saved. Reload to see the current values." : "The settings were not saved."}
+            {secureContextText(save.error.display) ?? (conflict ? "The settings changed since you loaded them. Nothing was saved. Reload to see the current values." : "The settings were not saved.")}
             {save.error.display.requestId ? ` Request ID: ${save.error.display.requestId}` : ""}
           </p>
         ) : null}

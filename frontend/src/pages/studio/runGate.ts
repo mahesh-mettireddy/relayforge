@@ -55,9 +55,8 @@ export function evaluateRunGate(mode: RunMode, g: GateInput): GateResult {
     }
     const usable = mine.filter((a) => a.status === "ACTIVE" && a.staleReason === null && a.expiresAt > g.now);
     if (usable.length === 0) {
-      const a = mine[0]!;
-      const why = a.status === "STALE" || a.staleReason !== null ? "is STALE (a dependency changed). Republish it." : a.status === "ACTIVE" || a.status === "EXPIRED" ? "has expired." : `is ${a.status}, not ACTIVE.`;
-      return { reason: `No ACTIVE activation covers the published revision. The activation ${why}`, notes };
+      const why = describeUnusable(mine, g.now);
+      return { reason: `No ACTIVE activation covers the published revision. ${why}`, notes };
     }
     const scoped = usable.filter((a) => a.capabilityIds !== null);
     if (scoped.length === 0) return { reason: "The activation does not report its approved capability set, so its scope is unknown.", notes };
@@ -78,4 +77,19 @@ export function evaluateRunGate(mode: RunMode, g: GateInput): GateResult {
   const policy = g.published.approval_policy;
   if (policy && typeof policy === "object" && !Array.isArray(policy) && Object.keys(policy).length > 0) notes.push("The published revision defines an approval policy.");
   return { reason: null, notes };
+}
+
+/**
+ * Explains why no activation of the published revision is usable, naming every distinct state instead of the first item.
+ * Multiple states are each named once.
+ */
+function describeUnusable(mine: ParsedActivation[], now: number): string {
+  const states = new Map<string, string>(); // key -> sentence predicate
+  for (const a of mine) {
+    if (a.status === "STALE" || a.staleReason !== null) states.set("stale", "is STALE (a dependency changed). Republish it");
+    else if (a.status === "EXPIRED" || (a.status === "ACTIVE" && a.expiresAt <= now)) states.set("expired", "has expired");
+    else states.set(a.status, `is ${a.status}, not ACTIVE`);
+  }
+  const list = [...states.values()];
+  return list.length === 1 ? `The activation ${list[0]}.` : `${mine.length} activations cover it and none is usable. One ${list.join(". Another ")}.`;
 }

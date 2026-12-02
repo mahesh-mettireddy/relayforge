@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -120,7 +121,7 @@ export function ApprovalDrawer({ runId, actionId, open, onOpenChange }: { runId:
                     Reason
                     <textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-16 rounded-md border border-line bg-surface p-2" />
                   </label>
-                  {decide.isError ? <p role="alert" className="mt-2 text-danger">{decide.error.display.kind === "conflict" ? "The approval changed. Review it again." : "The decision failed. Nothing was changed."}</p> : null}
+                  {decide.isError ? <p role="alert" className="mt-2 text-danger">{secureContextText(decide.error.display) ?? (decide.error.display.kind === "conflict" ? "The approval changed. Review it again." : "The decision failed. Nothing was changed.")}</p> : null}
                 </ConfirmDialog>
                 {decide.isError && decide.error.display.kind === "conflict" ? <p role="alert" className="mt-2 text-danger">The approval changed since you opened it. It was reloaded. Review it again before deciding.</p> : null}
               </div>

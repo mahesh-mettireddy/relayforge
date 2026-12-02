@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -105,7 +106,7 @@ function ReconcileControl({ action, runId, allowed }: { action: ActionView; runI
           ) : null}
           {m.isError ? (
             <p role="alert" className="text-danger">
-              {conflict ? "The action changed. Reload and review it again before reconciling." : "The request failed. Nothing was changed."}
+              {secureContextText(m.error?.display) ?? (conflict ? "The action changed. Reload and review it again before reconciling." : "The request failed. Nothing was changed.")}
               {m.error?.display.requestId ? ` Request ID: ${m.error.display.requestId}` : ""}
             </p>
           ) : null}

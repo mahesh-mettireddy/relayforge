@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
@@ -150,7 +151,7 @@ export function FeedbackTab() {
           </div>
           {submit.isError ? (
             <p role="alert" className="text-danger">
-              {submit.error.display.code === "PRIVACY_BLOCKED" ? "The annotation was blocked by the privacy check." : "The feedback was not submitted."}
+              {secureContextText(submit.error.display) ?? (submit.error.display.code === "PRIVACY_BLOCKED" ? "The annotation was blocked by the privacy check." : "The feedback was not submitted.")}
               {submit.error.display.requestId ? ` Request ID: ${submit.error.display.requestId}` : ""}
             </p>
           ) : null}
@@ -188,7 +189,7 @@ export function FeedbackTab() {
         <input id="fb-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-8 w-full rounded-md border border-line bg-surface px-2" />
         {review.isError ? (
           <p role="alert" className="mt-2 text-danger">
-            {review.error.display.kind === "conflict" ? "This item changed. Reload and try again." : "The review was not saved."}
+            {secureContextText(review.error.display) ?? (review.error.display.kind === "conflict" ? "This item changed. Reload and try again." : "The review was not saved.")}
             {review.error.display.requestId ? ` Request ID: ${review.error.display.requestId}` : ""}
           </p>
         ) : null}

@@ -42,6 +42,12 @@ describe("run gate", () => {
     expect(live(withActs([act({ effective_status: "EXPIRED" })])).reason).toMatch(/expired/);
   });
 
+  it("names every unusable state, not only the first activation", () => {
+    const r = live(withActs([act({ id: "a1", effective_status: "REVOKED" }), act({ id: "a2", expires_at: "2020-01-01T00:00:00Z" })])).reason;
+    expect(r).toMatch(/is REVOKED, not ACTIVE/);
+    expect(r).toMatch(/has expired/);
+  });
+
   it("warns that write capabilities are refused in dry run", () => {
     expect(evaluateRunGate("dry_run", base).notes.join(" ")).toMatch(/MODE_FORBIDS_WRITE/);
   });

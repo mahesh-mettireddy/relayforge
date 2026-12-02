@@ -175,3 +175,12 @@ describe("SHA-256 intent fingerprint without a fallback (C)", () => {
     expect(src).toMatch(/SHA-256/);
   });
 });
+
+describe("secureContextText", () => {
+  it("returns the shared actionable text only for a secure-context refusal", async () => {
+    const { secureContextText, SECURE_CONTEXT_TEXT } = await import("./errors");
+    expect(secureContextText({ status: null, kind: "client", secureContextRequired: true })).toBe(SECURE_CONTEXT_TEXT);
+    expect(secureContextText({ status: null, kind: "client" })).toBeUndefined();
+    expect(secureContextText(undefined)).toBeUndefined();
+  });
+});

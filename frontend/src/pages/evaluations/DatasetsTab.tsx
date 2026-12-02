@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -116,7 +117,7 @@ export function DatasetsTab({ onOpenReport }: { onOpenReport: (id: string) => vo
           </div>
           {start.isError ? (
             <p role="alert" className="text-danger">
-              {start.error.display.code === "CONNECTOR_NOT_VALIDATED" ? "A connector in this contract is not validated." : start.error.display.code === "QUOTA_EXCEEDED" ? "The evaluation quota is exhausted." : "The evaluation was not started."}
+              {secureContextText(start.error.display) ?? (start.error.display.code === "CONNECTOR_NOT_VALIDATED" ? "A connector in this contract is not validated." : start.error.display.code === "QUOTA_EXCEEDED" ? "The evaluation quota is exhausted." : "The evaluation was not started.")}
               {start.error.display.requestId ? ` Request ID: ${start.error.display.requestId}` : ""}
             </p>
           ) : null}

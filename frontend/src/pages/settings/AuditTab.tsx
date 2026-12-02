@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { KeyValue } from "../../components/KeyValue";
@@ -83,7 +84,7 @@ export function AuditTab() {
           <UnavailableState endpoint="POST /v1/audit/exports" error={request.error.display} />
         ) : (
           <p role="alert" className="text-danger">
-            {request.error.display.kind === "forbidden" ? "You do not have permission to export the audit log." : "The export was not requested."}
+            {secureContextText(request.error.display) ?? (request.error.display.kind === "forbidden" ? "You do not have permission to export the audit log." : "The export was not requested.")}
             {request.error.display.requestId ? ` Request ID: ${request.error.display.requestId}` : ""}
           </p>
         )

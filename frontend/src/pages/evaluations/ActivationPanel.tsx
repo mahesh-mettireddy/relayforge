@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -165,7 +166,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
           </div>
           {publish.isError ? (
             <p role="alert" className="text-danger">
-              {(err?.code && CODE_TEXT[err.code]) ?? (err?.kind === "forbidden" ? "You do not have permission to publish." : "The activation was not published.")}
+              {secureContextText(err) ?? (err?.code && CODE_TEXT[err.code]) ?? (err?.kind === "forbidden" ? "You do not have permission to publish." : "The activation was not published.")}
               {err?.requestId ? ` Request ID: ${err.requestId}` : ""}
             </p>
           ) : null}
@@ -190,7 +191,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
         <input id="act-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 min-h-8 w-full rounded-md border border-line bg-surface px-2" />
         {revoke.isError ? (
           <p role="alert" className="mt-2 text-danger">
-            {revoke.error.display.kind === "conflict" ? "The activation changed. Reload and try again." : "The activation was not revoked."}
+            {secureContextText(revoke.error.display) ?? (revoke.error.display.kind === "conflict" ? "The activation changed. Reload and try again." : "The activation was not revoked.")}
             {revoke.error.display.requestId ? ` Request ID: ${revoke.error.display.requestId}` : ""}
           </p>
         ) : null}

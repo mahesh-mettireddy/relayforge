@@ -1,3 +1,4 @@
+import { secureContextText } from "../../api/errors";
 import { useRef, useState, type ReactNode } from "react";
 import { useApiMutation } from "../../api/hooks";
 import type { components } from "../../api/generated/schema";
@@ -97,13 +98,14 @@ export function SteeringPanel({ run, controlRevision, actions, clarificationId, 
 
   const err = m.error;
   const errorText =
-    err?.display.kind === "conflict"
+    secureContextText(err?.display) ??
+    (err?.display.kind === "conflict"
       ? "The run changed since you loaded it. The view was refreshed. Review it and try again."
       : err?.display.kind === "forbidden"
         ? "You do not have permission to do this."
         : err
           ? "The request failed. No command was stored."
-          : undefined;
+          : undefined);
 
   const close = (o: boolean) => {
     if (!o) {

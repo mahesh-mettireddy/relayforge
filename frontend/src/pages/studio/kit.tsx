@@ -1,3 +1,4 @@
+import { SECURE_CONTEXT_TEXT } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { DisplayError } from "../../api/client";
@@ -122,7 +123,7 @@ const CODE_TEXT: Partial<Record<string, string>> = {
 };
 
 export function describeError(d: DisplayError): string {
-  if (d.secureContextRequired) return "The request was not sent: this page needs a secure context (HTTPS or localhost) to protect repeated submissions. Nothing was sent.";
+  if (d.secureContextRequired) return SECURE_CONTEXT_TEXT;
   const byCode = d.code ? CODE_TEXT[d.code] : undefined;
   if (byCode) return byCode;
   if (d.kind === "forbidden") return CODE_TEXT.FORBIDDEN!;
