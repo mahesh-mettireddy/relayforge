@@ -35,6 +35,16 @@ References:
 1. WHEN context is built THEN the privacy filter SHALL minimize and sanitize it before it reaches the gateway.
 2. IF the Presidio model is missing THEN the worker SHALL fail closed at startup (D-A05).
 
+## Requirement 5: Minimum authorization on every read (INV-04, SEC-19, SEC-21)
+
+1. WHEN any read capability is invoked THEN the system SHALL evaluate identity, tenant scope, capability, destination and data class with default deny before the adapter runs (TASK-31).
+2. IF the policy denies THEN the system SHALL not resolve any credential (INV-11).
+
+## Requirement 6: Context Inspector (RF-A09, UI-M09)
+
+1. The Context Inspector SHALL display the actual context composition, source provenance, dependency revisions, token budget allocation, estimated and actual token usage, compaction and retrieval decisions, sanitization counters and stale-context invalidation, from stored run data (TASK-57).
+2. WHERE a value is unknown THEN the Inspector SHALL show it as unknown and SHALL NOT show zero or an invented saving.
+
 ## Test oracle
 
 T01, T02, T03, T06, T08, T11, T16, T21, T23. Expected values come from these documents, not from observed behaviour.

@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from trace_rules import derive  # noqa: E402
+from trace_rules import derive, informational  # noqa: E402
 
 DOCS = pathlib.Path("docs")
 OUT = DOCS / "REQUIREMENTS_TRACEABILITY.md"
@@ -32,7 +32,7 @@ def load_overrides() -> dict[str, tuple[str, str]]:
         for row in csv.DictReader(OVERRIDES.read_text(encoding="utf-8").splitlines()):
             if row["status"] not in STATUSES:
                 raise SystemExit(f"bad status {row['status']} for {row['ID']}")
-            out[row["ID"]] = (row["status"], row.get("evidence", ""))
+            out[row["ID"]] = (row["status"], "|".join([row.get("evidence", ""), row.get("commit", ""), row.get("job", ""), row.get("tests", "")]).rstrip("|"))
     return out
 
 
@@ -53,8 +53,8 @@ def main() -> int:
             tier = next((x for x in c if x in {"L1", "L2", "L3", "P1", "P2"}), "unassigned")
             text = re.sub(r"[`|]", "", c[1] if len(c[1]) > 14 else c[2])[:80]
             status, ev = ov.get(c[0], ("NOT_STARTED", ""))
-            task, tier, tests_s = derive(c[0], tier, ", ".join(tests) or "none declared")
-            rows.append((c[0], name + ".md", tier, tests_s, status, ev or "-", text, task))
+            task, tier, tests_s = derive(c[0], tier, ", ".join(tests) or "none declared", text)
+            rows.append((c[0], name + ".md", tier, tests_s, status, ev or "-", text, task, informational(c[0])))
     seen, uniq = set(), []
     for r in rows:
         if r[0] not in seen:
@@ -69,10 +69,10 @@ def main() -> int:
         "",
         "Status counts: " + ", ".join(f"{k} {v}" for k, v in counts.items()) + f". Total {len(uniq)}.",
         "",
-        "| ID | Design source | Tier | Tests | Status | Evidence | Summary | Task |",
-        "|---|---|---|---|---|---|---|---|",
+        "| ID | Design source | Tier | Tests | Status | Evidence | Summary | Task | Kind |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
-    lines += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5]} | {r[6]} | {r[7]} |" for r in uniq]
+    lines += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5]} | {r[6]} | {r[7]} | {r[8]} |" for r in uniq]
     text = "\n".join(lines) + "\n"
     if "--check" in sys.argv:
         cur = OUT.read_text(encoding="utf-8") if OUT.exists() else ""

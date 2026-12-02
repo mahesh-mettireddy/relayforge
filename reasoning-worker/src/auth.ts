@@ -2,45 +2,105 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const AUDIENCE = "pi-gateway";
 export const OPERATION = "proposals:generate";
-const MAX_LIFETIME_SECONDS = 60;
+export const MAX_LIFETIME_SECONDS = 60;
+export const MAX_TOKEN_CHARS = 2048;
 const CLOCK_SKEW_SECONDS = 5;
+const B64URL = /^[A-Za-z0-9_-]+$/;
 
-export type AuthResult = { ok: true; subject: string } | { ok: false; status: 401 | 403 };
-
-function b64url(input: Buffer | string): string {
-  return Buffer.from(input).toString("base64url");
+export interface AuthPolicy {
+  /** Accepted signing keys by key ID. Rotation: configure the new key first, switch the issuer, then drop the old key. */
+  keys: ReadonlyMap<string, Buffer>;
+  /** Key ID assumed when the token header has no `kid`. */
+  defaultKid: string;
+  issuer: string;
+  /** Worker service identities that may call the gateway. Any other subject is forbidden. */
+  allowedSubjects: ReadonlySet<string>;
 }
 
-/** Verifies a short-lived HS256 service token (SEC-91, API-G-01). The algorithm is fixed, never read from the token. */
-export function verifyServiceToken(authorization: string | undefined, secret: Buffer, nowSeconds: number): AuthResult {
-  if (!authorization || !authorization.startsWith("Bearer ")) return { ok: false, status: 401 };
-  const parts = authorization.slice("Bearer ".length).split(".");
-  if (parts.length !== 3) return { ok: false, status: 401 };
-  const [h, p, s] = parts as [string, string, string];
-  let header: unknown;
-  let claims: unknown;
+export type AuthFailure = "MALFORMED" | "BAD_SIGNATURE" | "BAD_CLAIMS" | "EXPIRED" | "REPLAY" | "SUBJECT_FORBIDDEN" | "OPERATION_FORBIDDEN";
+export type AuthResult = { ok: true; subject: string } | { ok: false; status: 401 | 403; reason: AuthFailure };
+
+const fail = (status: 401 | 403, reason: AuthFailure): AuthResult => ({ ok: false, status, reason });
+
+/** Re-encoding must reproduce the segment exactly. This rejects padding, whitespace and non-canonical encodings. */
+function decodeCanonical(segment: string): Buffer | null {
+  if (segment.length === 0 || !B64URL.test(segment)) return null;
+  const buf = Buffer.from(segment, "base64url");
+  return buf.toString("base64url") === segment ? buf : null;
+}
+
+function parseObject(segment: string): Record<string, unknown> | null {
+  const buf = decodeCanonical(segment);
+  if (!buf) return null;
   try {
-    header = JSON.parse(Buffer.from(h, "base64url").toString("utf8"));
-    claims = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
+    const v: unknown = JSON.parse(buf.toString("utf8"));
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch {
-    return { ok: false, status: 401 };
+    return null;
   }
-  if (typeof header !== "object" || header === null || (header as Record<string, unknown>)["alg"] !== "HS256") {
-    return { ok: false, status: 401 };
+}
+
+const safeInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/**
+ * Bounded record of token IDs seen inside their lifetime. A token whose `jti` was already accepted is rejected.
+ * The record is per process and in memory, so it is a defence in depth and not a distributed replay guarantee.
+ * The 60 s lifetime is the outer bound (SEC-91). With several gateway replicas a token may be replayed once per replica.
+ */
+export class ReplayCache {
+  private readonly seen = new Map<string, number>();
+  constructor(private readonly capacity = 10_000) {}
+
+  /** Returns false when the id was already used. Entries expire with the token. Eviction never drops an unexpired id silently: a full cache refuses new ids. */
+  accept(jti: string, expSeconds: number, nowSeconds: number): boolean {
+    for (const [id, exp] of this.seen) {
+      if (exp <= nowSeconds) this.seen.delete(id);
+      else break; // insertion order follows expiry closely enough for the short lifetime cap
+    }
+    if (this.seen.has(jti)) return false;
+    if (this.seen.size >= this.capacity) return false;
+    this.seen.set(jti, expSeconds);
+    return true;
   }
-  const expected = createHmac("sha256", secret).update(`${h}.${p}`).digest();
-  const given = Buffer.from(s, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return { ok: false, status: 401 };
-  if (typeof claims !== "object" || claims === null) return { ok: false, status: 401 };
-  const c = claims as Record<string, unknown>;
-  const { aud, exp, iat, sub, jti, op } = c;
-  if (aud !== AUDIENCE) return { ok: false, status: 401 };
-  if (typeof exp !== "number" || typeof iat !== "number") return { ok: false, status: 401 };
-  if (exp <= nowSeconds || iat > nowSeconds + CLOCK_SKEW_SECONDS) return { ok: false, status: 401 };
-  if (exp - iat > MAX_LIFETIME_SECONDS) return { ok: false, status: 401 };
-  if (typeof sub !== "string" || sub.length === 0 || typeof jti !== "string" || jti.length === 0) {
-    return { ok: false, status: 401 };
-  }
-  if (op !== OPERATION) return { ok: false, status: 403 };
+}
+
+/** Verifies a short-lived HS256 service token (SEC-91, API-G-01). The algorithm is fixed and never read from the token. */
+export function verifyServiceToken(
+  authorization: string | undefined,
+  policy: AuthPolicy,
+  replay: ReplayCache,
+  nowSeconds: number,
+): AuthResult {
+  if (!authorization || !authorization.startsWith("Bearer ")) return fail(401, "MALFORMED");
+  const token = authorization.slice("Bearer ".length);
+  if (token.length > MAX_TOKEN_CHARS) return fail(401, "MALFORMED");
+  const parts = token.split(".");
+  if (parts.length !== 3) return fail(401, "MALFORMED");
+  const [h, p, s] = parts as [string, string, string];
+  const header = parseObject(h);
+  const claims = parseObject(p);
+  const given = decodeCanonical(s);
+  if (!header || !claims || !given) return fail(401, "MALFORMED");
+  if (header["alg"] !== "HS256") return fail(401, "MALFORMED");
+  if (header["typ"] !== undefined && header["typ"] !== "JWT") return fail(401, "MALFORMED");
+  const kid = header["kid"] === undefined ? policy.defaultKid : header["kid"];
+  if (typeof kid !== "string") return fail(401, "MALFORMED");
+  const key = policy.keys.get(kid);
+  if (!key) return fail(401, "BAD_SIGNATURE");
+
+  const expected = createHmac("sha256", key).update(`${h}.${p}`).digest();
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return fail(401, "BAD_SIGNATURE");
+
+  const { aud, iss, exp, iat, sub, jti, op } = claims;
+  if (aud !== AUDIENCE || iss !== policy.issuer) return fail(401, "BAD_CLAIMS");
+  if (!safeInt(exp) || !safeInt(iat) || exp <= iat) return fail(401, "BAD_CLAIMS");
+  if (exp - iat > MAX_LIFETIME_SECONDS) return fail(401, "BAD_CLAIMS");
+  if (iat > nowSeconds + CLOCK_SKEW_SECONDS) return fail(401, "BAD_CLAIMS");
+  if (exp <= nowSeconds) return fail(401, "EXPIRED");
+  if (typeof sub !== "string" || sub.length === 0 || sub.length > 128) return fail(401, "BAD_CLAIMS");
+  if (typeof jti !== "string" || jti.length < 8 || jti.length > 128) return fail(401, "BAD_CLAIMS");
+  if (op !== OPERATION) return fail(403, "OPERATION_FORBIDDEN");
+  if (!policy.allowedSubjects.has(sub)) return fail(403, "SUBJECT_FORBIDDEN");
+  if (!replay.accept(jti, exp, nowSeconds)) return fail(401, "REPLAY");
   return { ok: true, subject: sub };
 }

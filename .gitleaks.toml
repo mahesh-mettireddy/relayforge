@@ -1,0 +1,7 @@
+# Gitleaks configuration. Default rules stay on. One synthetic fixture is allowlisted.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Cross-language test vector: a token signed with a public test-only secret (tests/fixtures/service_token_vectors.json). Synthetic, never valid outside tests."
+paths = ['''tests/fixtures/service_token_vectors\.json''']

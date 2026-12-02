@@ -1,25 +1,78 @@
 # Tasks: L1 Shadow workflow
 
-Task IDs match `docs/TASKS.md`. Dependencies and exit workflows are defined there. Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack locally.
+Generated from `docs/TASKS.md` by `scripts/ci/sync_kiro_specs.py`. Do not edit by hand.
+A box is checked only for a VERIFIED task (the status text starts with VERIFIED).
+Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack locally.
 
-- [ ] TASK-01 Finish CA-3 corrections and keep `scripts/ci/check_docs.py` clean
-- [ ] TASK-02 SPK-03 RLS and relay isolation (`spikes/spk03-rls`, workflow `spk-03-rls`)
-- [ ] TASK-14 Backend scaffold with import-linter contracts
-- [ ] TASK-15 Gateway scaffold
-- [ ] TASK-16 Compose skeleton with internal networks and egress proxy
-- [ ] TASK-17 Domain model and ports
-- [ ] TASK-18 Migrations, roles, grants and RLS from DATA_MODEL
-- [ ] TASK-19 Identity (Dex, JWKS, session, CSRF)
+- [x] TASK-01 CA-3 corrections across LLD, DATA_MODEL, API_CONTRACTS (A2)
+  - Depends: none. Exit: `ci-fast` docs job. Status: VERIFIED for checks (docs job green). Independent review PENDING (TASK-04)
+- [x] TASK-02 SPK-03 RLS and relay isolation on PostgreSQL 16 (`spikes/spk03-rls`). Spike only
+  - Depends: TASK-01. Exit: `spk-03-rls`. Status: VERIFIED as a spike: 37 passed, 0 failed, 0 skipped, [run](https://github.com/mahesh-mettireddy/relayforge/act
+- [ ] TASK-03 Traceability generator, status overrides, release gate
+  - Depends: none. Exit: `ci-fast`, `ci-release`. Status: IN_PROGRESS
+- [ ] TASK-04 Round A verification review (3 fresh-context reviewers)
+  - Depends: TASK-01. Exit: REVIEWS.md. Status: BLOCKED (no independent reviewer available)
+- [ ] TASK-05 Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names. Provisional freeze on development branches while TASK-04 is pending (section 1)
+  - Depends: TASK-01. Exit: `ci-fast`. Status: IN_PROGRESS (provisional)
+- [ ] TASK-06 Bootstrap `main` from the verified baseline via pull request
+  - Depends: TASK-01, TASK-02, TASK-03, TASK-04, TASK-05, TASK-56. Exit: branch protection and `ci-release`. Status: BLOCKED until TASK-04 (independent review) is DONE and TASK-56 closes A2
+- [ ] TASK-56 A2 closure: T06 passes on the production migrations and the independent review of DATA_MODEL, LLD relay sections and the grant matrix is recorded
+  - Depends: TASK-18, TASK-04. Exit: `ci-security` (T06) and REVIEWS.md. Status: NOT_STARTED. A2 stays OPEN until this is VERIFIED
+- [ ] TASK-07 SPK-02 Temporal Python SDK: workflow, activity, approval signal, worker kill and resume, replay, start policy names (D-A18)
+  - Depends: none. Exit: `spk-02-temporal`. Status: NOT_STARTED
+- [ ] TASK-08 SPK-01 Pi `@earendil-works/pi-ai` strict structured proposal with usage
+  - Depends: none. Exit: `ci-eval` (needs key) else BLOCKED. Status: NOT_STARTED
+- [ ] TASK-09 SPK-04 Presidio and spaCy model: canary detection, fail closed when the model is absent
+  - Depends: none. Exit: `spk-04-presidio`. Status: NOT_STARTED
+- [ ] TASK-10 SPK-05 real SQL, file, REST (ticket service) and MCP read-only tool
+  - Depends: none. Exit: `spk-05-connectors`. Status: NOT_STARTED
+- [ ] TASK-11 SPK-06 SSE reconnect with `Last-Event-ID` through the pool
+  - Depends: TASK-02. Exit: `spk-06-sse`. Status: NOT_STARTED
+- [ ] TASK-12 SPK-07 provider availability and actual token accounting
+  - Depends: TASK-08. Exit: `ci-eval`. Status: BLOCKED until the key exists
+- [ ] TASK-13 SPK-08 stack footprint on a hosted runner
+  - Depends: TASK-16. Exit: `ci-integration` measurements. Status: NOT_STARTED
+- [x] TASK-14 Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy
+  - Depends: none. Exit: `ci-fast` backend. Status: VERIFIED for scaffold: ruff, mypy strict, 7 import-linter contracts, 8 architecture and unit tests, [run](http
+- [x] TASK-15 Gateway scaffold (Node, token verification, schema, no tools)
+  - Depends: none. Exit: `ci-fast` gateway. Status: VERIFIED for scaffold: typecheck, build, 13 tests (auth, strict schema, typed MODEL_UNAVAILABLE, 501 with key 
+- [ ] TASK-16 Compose skeleton: networks, egress proxy, secrets, profiles, health
+  - Depends: TASK-14, TASK-15. Exit: `ci-integration`. Status: NOT_STARTED
+- [ ] TASK-17 Domain model and ports (pure Python)
+  - Depends: TASK-05, TASK-14. Exit: `ci-fast` (T01). Status: NOT_STARTED
+- [ ] TASK-18 Migrations, roles, grants, RLS from DATA_MODEL
+  - Depends: TASK-02, TASK-17. Exit: `ci-security` (T06). Status: NOT_STARTED
+- [ ] TASK-19 Identity: Dex, JWKS validation, session, CSRF
+  - Depends: TASK-16, TASK-18. Exit: `ci-security` (T22). Status: NOT_STARTED
 - [ ] TASK-20 API: admission, idempotency, runs, commands, SSE
+  - Depends: TASK-18, TASK-19, TASK-31. Exit: `ci-integration` (T11, T20). Status: NOT_STARTED
 - [ ] TASK-21 Outbox relay and reconciliation workflows
-- [ ] TASK-22 Forge registry and read adapters, SecretResolver
-- [ ] TASK-23 Connector validation workflow
-- [ ] TASK-24 Privacy filter and canary suite
+  - Depends: TASK-07, TASK-18. Exit: `ci-reliability` (T15). Status: NOT_STARTED
+- [ ] TASK-22 Forge registry, SQL, file, REST, MCP read adapters, SecretResolver
+  - Depends: TASK-10, TASK-18, TASK-31, TASK-24. Exit: `ci-security` (T21). Status: NOT_STARTED
+- [ ] TASK-23 Connector validation workflow and SHADOW_READY
+  - Depends: TASK-21, TASK-22. Exit: `ci-integration`. Status: NOT_STARTED
+- [ ] TASK-24 Privacy filter (Presidio) and canary suite
+  - Depends: TASK-09. Exit: `ci-security` (T08). Status: NOT_STARTED
 - [ ] TASK-25 Context engine and planner activity
-- [ ] TASK-26 Pi gateway proposal path
-- [ ] TASK-27 `compute.match_records` and the shadow workflow
-- [ ] TASK-28 Evidence engine
-- [ ] TASK-29 Frontend shell and read views
-- [ ] TASK-30 Example environment
-
-Checkpoint: a Connect, Validate, Shadow run with zero writes is demonstrable and `ci-integration`, `ci-security` are green on the same commit.
+  - Depends: TASK-17, TASK-24, TASK-31. Exit: `ci-integration`. Status: NOT_STARTED
+- [ ] TASK-26 Pi gateway proposal path and typed `MODEL_UNAVAILABLE`
+  - Depends: TASK-08, TASK-15. Exit: `ci-integration` (T04, T19). Status: NOT_STARTED
+- [ ] TASK-27 `compute.match_records` and the deterministic shadow comparison against the baseline (no model call)
+  - Depends: TASK-22, TASK-25, TASK-31. Exit: `ci-integration` (T03, T16). Status: NOT_STARTED
+- [ ] TASK-55 AI-assisted shadow workflow: Pi explains the verified unmatched set and proposes the next capability. Needs the real Pi integration and a provider key
+  - Depends: TASK-26, TASK-08, TASK-27, TASK-25. Exit: `ci-eval` (live) else BLOCKED. Status: BLOCKED until the key exists
+- [ ] TASK-28 Evidence engine, evaluation runs and grading
+  - Depends: TASK-27. Exit: `ci-integration` (T23). AI-run evaluation is added by TASK-55. Status: NOT_STARTED
+- [ ] TASK-29 Frontend shell, generated client, auth, read views for the 13 menus
+  - Depends: TASK-58, TASK-20. Exit: `ci-fast` frontend, `ci-browser`. Status: NOT_STARTED
+- [ ] TASK-58 Frontend design system, app shell, theme, typed API client generated from the verified contract, isolated test fixtures (dev only)
+  - Depends: TASK-05. Exit: `ci-fast` frontend, `ci-browser`. Status: NOT_STARTED
+- [ ] TASK-57 Context Inspector (minimum functional, L1): composition, source provenance, dependency revisions, token budget allocation, estimated and actual usage, compaction and retrieval decisions, sanitization counters, stale-context invalidation. Real data only
+  - Depends: TASK-25, TASK-29, TASK-20. Exit: `ci-browser` (T27). Status: NOT_STARTED
+- [ ] TASK-30 Example environment (synthetic data, ticket service, MCP server, baseline script)
+  - Depends: TASK-16. Exit: `ci-integration`. Status: NOT_STARTED
+- [ ] TASK-31 Policy evaluator: deterministic, default deny, hard deny wins. Covers read capabilities from L1 (identity, tenant scope, capability, destination, data class). Property tests
+  - Depends: TASK-17. Exit: `ci-fast` (T07, T09). Status: NOT_STARTED
+- [ ] TASK-33 Run workflow core: statuses, safe boundaries, `apply_pending_commands`, budgets, pause and cancel, read-only steps
+  - Depends: TASK-21, TASK-25. Exit: `ci-reliability` (T05, T14). Status: NOT_STARTED

@@ -29,6 +29,7 @@ export interface Limits {
   maxCapabilities: number;
   maxSections: number;
   maxSectionChars: number;
+  maxAggregateChars: number;
 }
 
 class Bad extends Error {}
@@ -36,7 +37,7 @@ class Bad extends Error {}
 function obj(v: unknown, keys: string[], where: string): Record<string, unknown> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Bad(`${where}: object expected`);
   const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Bad(`${where}: unexpected field ${k}`);
+  for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Bad(`${where}: unexpected field`);
   for (const k of keys) if (!(k in o)) throw new Bad(`${where}: missing field ${k}`);
   return o;
 }
@@ -82,6 +83,8 @@ export function validateProposalRequest(input: unknown, limits: Limits): Validat
       if (typeof text !== "string" || text.length > limits.maxSectionChars) throw new Bad(`section[${i}].text: invalid`);
       return { kind, untrusted: o["untrusted"], text };
     });
+    const aggregate = sections.reduce((n, s) => n + s.text.length, 0);
+    if (aggregate > limits.maxAggregateChars) throw new Bad("sections: aggregate too large");
     const trace = cor["trace_id"];
     if (trace !== null) str(trace, TRACE, "trace_id");
     return {

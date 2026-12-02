@@ -1,17 +1,21 @@
-# Documentation gate status (2 Dec 2026)
-Gate: NOT PASSED. Reason: independent reviews are pending. No implementation of production modules has started.
-Evidence is linked to CI runs on branch `chore/ci-strategy`. `main` has no commits and receives nothing until the gate passes.
+# Documentation and implementation status (2 Dec 2026)
+
+Updated from the repository and CI results. Scaffold verification is not feature verification.
+
+Gates: G0 documentation baseline, G1 development integration, G2 security promotion, G3 release (docs/TASKS.md section 2.1).
+`main` has no commits. Promotion needs G0 and G2. Nothing is promoted yet.
+
 | Item | State |
 |---|---|
-| 17 derived docs | Done |
-| Round A reviews and resolution (D-A01..D-A23) | Done |
-| CA-1, CA-2, CA-4 corrections | Applied by the author. Verification review PENDING_INDEPENDENT_REVIEW |
-| CA-3 corrections (LLD, DATA_MODEL, API_CONTRACTS, CONTEXT_ENGINE field name) | Applied by the author. `scripts/ci/check_docs.py` reports 0 findings. Verification review PENDING_INDEPENDENT_REVIEW |
-| A2-01 Blocker, design level | Spike `spk-03-rls` green on PostgreSQL 16: 37 passed, 0 failed, 0 skipped ([run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893)). It covers relay privileges, exactly two cross-tenant policies, tenant isolation, pool reuse and holdout isolation against the spike schema |
-| A2-01 closure | NOT closed. The spike schema is not the production migration. Closure needs T06 on the production migrations (TASK-18) and the independent review |
-| Rounds A verification, B, C | NOT_STARTED. No independent reviewer capability in this session. See `reviews/REVIEWS.md` |
-| TASKS.md, REQUIREMENTS_TRACEABILITY.md (generated, 1147 rows, 0 VERIFIED, 5 IN_PROGRESS) | Written |
-| `.kiro/specs` | Three specs written (l1-shadow-workflow, l2-governed-write, l3-breadth-release). Steering (5) and hooks (5, light local checks only) exist |
-| CI | Seven workflows plus `spk-03-rls`. Stage jobs for backend, integration, security suite, browser, reliability and live evaluations are NOT_STARTED because their code does not exist yet. The release gate classifies VERIFIED, FAILED, BLOCKED, NOT_STARTED and DEFERRED and fails on anything but VERIFIED or approved DEFERRED |
-| SPK-01..02, 04..08 | Not run. SPK-01 and SPK-07 are BLOCKED until `RELAYFORGE_MODEL_API_KEY` exists in the `model-eval` environment |
-| GitHub CLI | Installed and authenticated. The earlier gitleaks action failure (run 46747076929) produced a SARIF with 0 results, so it was an action problem and not a leak. The pinned CLI replacement passes |
+| Crew workers | NOT AVAILABLE in this session. No tool exists to start subagents, so all work is sequential and no independent review ran. See reviews/REVIEWS.md |
+| A2 Blocker (relay cross-tenant read) | OPEN. Design evidence: spike `spk-03-rls` green, 37 passed. Closure needs TASK-56: T06 on the production migrations plus independent review |
+| Documentation baseline (G0) | CA-1..CA-4 applied by the author. `check_docs.py`, task-graph validation and traceability checks pass. Independent verification reviews are NOT_STARTED |
+| TASK-14 backend scaffold, TASK-15 gateway scaffold | Scaffold verified in CI (run 46804988969). Not feature verification |
+| Audit corrections RF-A01..A05, A06/A07, A10 | Implemented on this branch. CI evidence is recorded in docs/TASKS.md once the run is green |
+| Release gate | `release_policy.json` makes every stage mandatory and non-deferrable. Deferral needs a deferrable stage, owner, approval, scope and release version. Unit tests cover failed, skipped, missing, cancelled, blocked and timed-out stages |
+| Gateway | Service token: fixed HS256, issuer, authorized subjects, safe-integer times, 60 s cap, canonical encodings, 2048 char cap, key rotation via `kid`, per-process replay cache. Startup configuration validated. Readiness reports credential, integration, availability and model_available separately. No provider call exists, so `model_available` is always false |
+| Traceability | 1147 rows, 0 VERIFIED, 5 IN_PROGRESS. Every row has a task, tier, test and kind. VERIFIED needs run URL, 40-char commit, job and tests that belong to the requirement |
+| Native specs | Task lists are generated from TASKS.md and checked in CI (57 tasks, no cycles) |
+| SPK-01, SPK-07 | BLOCKED: no model-provider key in the `model-eval` environment |
+| SPK-02, 04, 05, 06, 08 | NOT_STARTED |
+| Frontend | NOT_STARTED. TASK-58 (design system) and TASK-57 (Context Inspector, L1) are defined |

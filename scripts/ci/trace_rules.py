@@ -54,11 +54,19 @@ RULES = [
     (r"^API-\d+$", "TASK-20", None, "T22"),
     (r"^CTX-", "TASK-25", "L1", "T08, T10"),
     (r"^HAR-", "TASK-33", None, "T04"),
-    (r"^SEC-", "TASK-19", None, "T22"),
-    (r"^EVAL-", "TASK-28", None, "T23"),
-    (r"^UI-", "TASK-29", None, "T27"),
+    (r"^RF-01", "TASK-22, TASK-23", None, "T21"),
+    (r"^RF-02", "TASK-43", None, "T27"),
+    (r"^RF-03", "TASK-27", None, "T16"),
+    (r"^RF-04", "TASK-37", None, "T17"),
+    (r"^RF-05", "TASK-20, TASK-33", None, "T11, T14"),
+    (r"^RF-06", "TASK-32", None, "T09"),
+    (r"^RF-07", "TASK-34, TASK-35", None, "T12"),
+    (r"^RF-08", "TASK-28", None, "T23"),
+    (r"^RF-09", "TASK-19", None, "T22"),
     (r"^RF-", "TASK-20", None, "T11"),
-    (r"^NFR-|^OBS-|^RET-", "TASK-45", None, "T24"),
+    (r"^OBS-", "TASK-45", None, "T22"),
+    (r"^RET-", "TASK-46", None, "T25"),
+    (r"^NFR-", "TASK-48", None, "T24"),
     (r"^DEP-", "TASK-50", None, "T26"),
 ]
 # Overrides for rows whose natural owner differs from the prefix default.
@@ -67,12 +75,72 @@ OWNER_OVERRIDES = {
 }
 
 
-def derive(row_id: str, tier: str, tests: str):
+SEC_RANGES = [  # (low, high, task, fallback tests). Ranges follow the section order of docs/SECURITY.md
+    (1, 10, "TASK-19", "T22"), (90, 90, "TASK-19", "T22"),
+    (11, 14, "TASK-18", "T06"), (15, 18, "TASK-31", "T06, T09"),
+    (19, 25, "TASK-31", "T07, T09"),
+    (26, 32, "TASK-32", "T09"),
+    (33, 43, "TASK-24", "T08"),
+    (44, 45, "TASK-26", "T21"), (46, 46, "TASK-22", "T22"), (47, 49, "TASK-16", "T26"),
+    (89, 89, "TASK-16", "T21"), (91, 91, "TASK-26", "T22"), (92, 92, "TASK-16", "T26"),
+    (95, 95, "TASK-18", "T06"), (96, 96, "TASK-21", "T21"), (97, 97, "TASK-16", "T22"),
+    (50, 54, "TASK-22", "T22"), (93, 94, "TASK-22", "T22"),
+    (55, 60, "TASK-58", "T22"),
+    (61, 65, "TASK-40", "T22"),
+    (66, 73, "TASK-49", "T28"),
+    (74, 78, "TASK-41", "T09"),
+    (79, 85, "TASK-22", "T21"),
+    (86, 86, "TASK-44", "T22"),
+    (87, 87, "TASK-33", "T19"),
+    (88, 88, "TASK-28", "T23"),
+]
+UI_KEYWORDS = [  # (keyword in the requirement text, task). First match wins. Falls back to the app shell
+    ("context inspector", "TASK-57"), ("approval", "TASK-38"), ("mission control", "TASK-38"),
+    ("run explorer", "TASK-38"), ("evaluation lab", "TASK-43"), ("workflow studio", "TASK-43"),
+    ("governance", "TASK-43"), ("agent profile", "TASK-43"), ("operations", "TASK-43"),
+    ("settings", "TASK-43"), ("documentation", "TASK-43"), ("forge registry", "TASK-29"),
+    ("overview", "TASK-29"),
+]
+EVAL_KEYWORDS = [
+    ("activation", "TASK-37"), ("shadow", "TASK-27"), ("holdout", "TASK-28"), ("grader", "TASK-28"),
+    ("feedback", "TASK-28"), ("report", "TASK-28"),
+]
+
+
+def informational(row_id: str) -> str:
+    """Kind of entry: executable requirement, architectural constraint or informational statement."""
+    if row_id.startswith("PRD-NG") or row_id.startswith("PRD-"):
+        return "informational"
+    if row_id.startswith(("TRD-", "TS-", "DEP-", "PORT-", "INV-")):
+        return "constraint"
+    return "executable"
+
+
+def derive(row_id: str, tier: str, tests: str, text: str = ""):
     task, dtier, dtests = "unassigned", None, None
+    m = re.match(r"^SEC-(\d+)$", row_id)
+    if m:
+        n = int(m.group(1))
+        for lo, hi, tk, ts in SEC_RANGES:
+            if lo <= n <= hi:
+                task, dtests = tk, ts
+                break
+        return _finish(row_id, tier, tests, task, None, dtests)
+    low = text.lower()
+    if row_id.startswith("UI-"):
+        task = next((tk for kw, tk in UI_KEYWORDS if kw in low), "TASK-29")
+        return _finish(row_id, tier, tests, task, None, "T27")
+    if row_id.startswith("EVAL-"):
+        task = next((tk for kw, tk in EVAL_KEYWORDS if kw in low), "TASK-28")
+        return _finish(row_id, tier, tests, task, None, "T23")
     for pat, tk, tr, ts in RULES:
         if re.search(pat, row_id):
             task, dtier, dtests = tk, tr, ts
             break
+    return _finish(row_id, tier, tests, task, dtier, dtests)
+
+
+def _finish(row_id: str, tier: str, tests: str, task: str, dtier, dtests):
     if row_id in OWNER_OVERRIDES:
         task, dtier = OWNER_OVERRIDES[row_id]
     if tier == "unassigned" and dtier:

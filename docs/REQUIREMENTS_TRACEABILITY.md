@@ -5,1152 +5,1152 @@ Status changes only through `docs/evidence/status_overrides.csv`. A `VERIFIED` r
 
 Status counts: BLOCKED 0, DEFERRED 0, FAILED 0, IN_PROGRESS 5, NOT_STARTED 1142, VERIFIED 0. Total 1147.
 
-| ID | Design source | Tier | Tests | Status | Evidence | Summary | Task |
-|---|---|---|---|---|---|---|---|
-| INV-01 | README.md | L1 (derived) | T04, T07 (derived) | NOT_STARTED | - | Pi returns a structured proposal only. It never calls adapters, runs a tool loop | TASK-26 |
-| INV-02 | README.md | L1 (derived) | T05 (derived) | NOT_STARTED | - | Temporal is the only durable scheduler and control-flow authority. No second orc | TASK-33 |
-| INV-03 | README.md | L1 (derived) | T05, T06 (derived) | NOT_STARTED | - | PostgreSQL Run Store owns authoritative business state. Browser, process memory  | TASK-18 |
-| INV-04 | README.md | L1 (derived) | T07, T09 (derived) | NOT_STARTED | - | Every capability invocation passes deterministic policy evaluation and final aut | TASK-31 |
-| INV-05 | README.md | L1 (derived) | T08 (derived) | NOT_STARTED | - | Model context is bounded by a token budget, sanitized by the privacy pipeline an | TASK-24, TASK-25 |
-| INV-06 | README.md | L1 (derived) | T10, T14 (derived) | NOT_STARTED | - | A newer verified entity revision supersedes older values in active context, retr | TASK-25 |
-| INV-07 | README.md | L1 (derived) | T25 (derived) | NOT_STARTED | - | Superseded revisions and audit evidence remain available as history according to | TASK-18, TASK-46 |
-| INV-08 | README.md | L1 (derived) | T10, T11 (derived) | NOT_STARTED | - | Concurrent updates use compare-and-swap or row locks. A stale write is rejected, | TASK-18 |
-| INV-09 | README.md | L2 (derived) | T09 (derived) | NOT_STARTED | - | An approval binds to a canonical action hash, tenant, resource versions and expi | TASK-32 |
-| INV-10 | README.md | L2 (derived) | T09, T10 (derived) | NOT_STARTED | - | Any change to a bound material field, resource version or dependency invalidates | TASK-32 |
-| INV-11 | README.md | L1 (derived) | T22 (derived) | NOT_STARTED | - | A capability that is not authorized for the run cannot cause credential resoluti | TASK-22 |
-| INV-12 | README.md | L2 (derived) | T12 (derived) | NOT_STARTED | - | A dispatch whose outcome is not known enters OUTCOME_UNKNOWN / NEEDS_RECONCILIAT | TASK-35 |
-| INV-13 | README.md | L2 (derived) | T12 (derived) | NOT_STARTED | - | A retry reuses the logical action ID and idempotency key. A non-idempotent write | TASK-34 |
-| INV-14 | README.md | L1 (derived) | T16 | NOT_STARTED | - | Shadow and dry-run modes use read-only credentials and expose no write capabilit | TASK-27 |
-| INV-15 | README.md | L2 (derived) | T17 | NOT_STARTED | - | A material change to any field in the activation manifest invalidates the activa | TASK-37 |
-| INV-16 | README.md | L1 (derived) | T14, T15 (derived) | NOT_STARTED | - | Steering commands are authenticated, revision-checked, deduplicated by command I | TASK-33 |
-| INV-17 | README.md | L1 (derived) | T19 (derived) | NOT_STARTED | - | Per-run budgets for tokens, cost, wall time, steps, model calls, tool calls, ret | TASK-33 |
-| INV-18 | README.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant isolation holds for database rows (RLS), memory, artifacts, caches, retri | TASK-18, TASK-56 |
-| INV-19 | README.md | L2 (derived) | T22 | NOT_STARTED | - | Mandatory audit events are persisted before a consequential dispatch and after i | TASK-40 |
-| INV-20 | README.md | L1 (derived) | T02 | NOT_STARTED | - | Production modules contain no mock behaviour, sample-data fallback or demo branc | TASK-14 |
-| PRD-U-01 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Integration engineer | TASK-51 |
-| PRD-U-02 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Configure goals, business invariants and workflow versions; request shadow and a | TASK-51 |
-| PRD-U-03 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Start and steer runs (pause, resume, cancel, clarify, revise goal, replan, revok | TASK-51 |
-| PRD-U-04 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Independent reviewer | TASK-51 |
-| PRD-U-05 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Security administrator | TASK-51 |
-| PRD-U-06 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Read evidence: audit events, receipts, run history, evaluation reports. | TASK-51 |
-| PRD-U-07 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Platform operator | TASK-51 |
-| PRD-U-08 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Service account | TASK-51 |
-| PRD-G-01 | PRD.md | L3 (derived) | T03, T23, T26 | NOT_STARTED | - | One complete adoption path works end to end: Connect, Validate, Shadow, Activate | TASK-51 |
-| PRD-G-02 | PRD.md | L3 (derived) | T03, T23 | NOT_STARTED | - | Business results are correct, not merely fluent. | TASK-51 |
-| PRD-G-03 | PRD.md | L3 (derived) | T06, T07, T09, T16, T21, T22 | NOT_STARTED | - | No unauthorized side effect. | TASK-51 |
-| PRD-G-04 | PRD.md | L3 (derived) | T16 | NOT_STARTED | - | Shadow and dry-run modes cannot write. | TASK-51 |
-| PRD-G-05 | PRD.md | L3 (derived) | T05, T12, T15, T19 | NOT_STARTED | - | Runs survive failure with predictable outcomes. | TASK-51 |
-| PRD-G-06 | PRD.md | L3 (derived) | T17 | NOT_STARTED | - | Activation is bound to current evidence. | TASK-51 |
-| PRD-G-07 | PRD.md | L3 (derived) | T09, T14 | NOT_STARTED | - | Humans approve the exact action. | TASK-51 |
-| PRD-G-08 | PRD.md | L3 (derived) | T08 | NOT_STARTED | - | Sensitive data does not leave the trusted boundary. | TASK-51 |
-| PRD-G-09 | PRD.md | L3 (derived) | T18, T24 | NOT_STARTED | - | Context is bounded and measurable. | TASK-51 |
-| PRD-G-10 | PRD.md | L3 (derived) | T20, T27 | NOT_STARTED | - | The console is usable and accessible. | TASK-51 |
-| PRD-G-11 | PRD.md | L3 (derived) | T02, T26, T28 | NOT_STARTED | - | Deployment is reproducible and supply chain is controlled. | TASK-51 |
-| PRD-G-12 | PRD.md | L3 (derived) | T24, T27 | NOT_STARTED | - | Performance targets are measured and honestly reported. | TASK-51 |
-| PRD-G-13 | PRD.md | L3 (derived) | T26, T28 | NOT_STARTED | - | Claims match what is built. | TASK-51 |
-| PRD-NG-01 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | An unrestricted coding agent, a shell or filesystem agent. | TASK-51 |
-| PRD-NG-02 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A fake demo dashboard, a chatbot wrapper, or a hardcoded successful run. | TASK-51 |
-| PRD-NG-03 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A universal replacement for enterprise systems. | TASK-51 |
-| PRD-NG-04 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A second orchestration framework (no LangGraph, CrewAI, ADK, Kafka or Redis) or  | TASK-51 |
-| PRD-NG-05 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Pi as an execution controller or tool-loop owner. Pi returns a structured propos | TASK-51 |
-| PRD-NG-06 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Agent swarms or independent delegated controllers. | TASK-51 |
-| PRD-NG-07 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Mock behaviour, sample-data fallback or demo branches in production modules. Mis | TASK-51 |
-| PRD-NG-08 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A public direct tool-execution endpoint, or arbitrary model-chosen URLs, hosts,  | TASK-51 |
-| PRD-NG-09 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Arbitrary code execution from a workflow editor or manifest, or runtime package  | TASK-51 |
-| PRD-NG-10 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Automatic promotion of feedback or evaluation results to production prompts, pol | TASK-51 |
-| PRD-NG-11 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Treating evaluation as authorization of individual actions, or activation as a r | TASK-51 |
-| PRD-NG-12 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A shared privileged demo identity, default coordinator, persona headers, or mode | TASK-51 |
-| PRD-NG-13 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Returning raw secrets from any UI or API. Putting credentials in model context,  | TASK-51 |
-| PRD-NG-14 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Claims of first-of-kind, exactly-once effects, rollback of irreversible effects, | TASK-51 |
-| PRD-NG-15 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | WebSocket transport unless a bidirectional need is proven. | TASK-51 |
-| PRD-NG-16 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A drag-and-drop execution editor that bypasses server validation. P0 Workflow St | TASK-51 |
-| PRD-NG-17 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Employer or client code, records, credentials, runbooks or identifiers. Real sec | TASK-51 |
-| PRD-NG-18 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Competition branding in the product or core architecture. | TASK-51 |
-| PRD-NG-19 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Fake enabled connectors, simulated success for unimplemented endpoints, or inter | TASK-51 |
-| PRD-NG-20 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | High-risk actions in the demo. | TASK-51 |
-| PRD-NG-21 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Vector search server without measured retrieval need. | TASK-51 |
-| PRD-NG-22 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Kubernetes as a requirement, or paid provisioning and spending without owner app | TASK-51 |
-| RF-01.01 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | An authenticated tenant admin MUST be able to create a connector configuration t | TASK-20 |
-| RF-01.02 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | The system MUST test connectivity with scoped credentials, schema contracts, rea | TASK-20 |
-| RF-01.03 | FRD.md | L1 | T27 | NOT_STARTED | - | A connector MUST NOT be enabled automatically on registration. | TASK-20 |
-| RF-01.04 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Capability activation MUST be separate from registration and from individual act | TASK-20 |
-| RF-01.05 | FRD.md | L1 | T07 | NOT_STARTED | - | An unknown or unconfigured capability MUST be denied. | TASK-20 |
-| RF-01.06 | FRD.md | L1 | T01, T21 | NOT_STARTED | - | An adapter MUST declare adapter_id, version, capability ID and version, JSON Sch | TASK-20 |
-| RF-01.07 | FRD.md | L1 | T17 | NOT_STARTED | - | Registered descriptors MUST be immutable and pinned to workflow revisions. Deplo | TASK-20 |
-| RF-01.08 | FRD.md | L1 | T22, T28 | NOT_STARTED | - | Secret values MUST NOT be hashed into public evidence. The system MUST use the s | TASK-20 |
-| RF-01.09 | FRD.md | L1 | T21 | NOT_STARTED | - | Registration MUST validate signatures or configured trust and schema constraints | TASK-20 |
-| RF-01.10 | FRD.md | L1 | T21, T28 | NOT_STARTED | - | The system MUST NOT install packages at runtime or execute arbitrary code from a | TASK-20 |
-| RF-01.11 | FRD.md | L1 | T07, T21 | NOT_STARTED | - | Adapters MUST NOT accept model-chosen URLs, hosts, ports, SQL strings, shell com | TASK-20 |
-| RF-01.12 | FRD.md | L1 | T17, T27 | NOT_STARTED | - | The connector lifecycle MUST be DISCONNECTED, REGISTERED, VALIDATING, VALIDATED  | TASK-20 |
-| RF-01.13 | FRD.md | L1 | T19, T27 | NOT_STARTED | - | Health MUST be a separate dimension (healthy, degraded, unavailable, unknown) an | TASK-20 |
-| RF-01.14 | FRD.md | L1 | T17 | NOT_STARTED | - | Reconfiguration MUST create a new revision (POST /v1/connectors/{id}/revisions). | TASK-20 |
-| RF-01.15 | FRD.md | L1 | T03, T21, T23 | NOT_STARTED | - | Validation MUST cover connectivity, authentication, schema, least privilege, tim | TASK-20 |
-| RF-01.16 | FRD.md | L1 | T01 | NOT_STARTED | - | Discovery, validation, health, read, write and reconcile SHOULD be separate port | TASK-20 |
-| RF-01.17 | FRD.md | L1 | T01, T02 | NOT_STARTED | - | The adapter contract test harness MUST use real disposable dependencies. Fake ad | TASK-20 |
-| RF-01.18 | FRD.md | L1 | T08, T22 | NOT_STARTED | - | Connector credentials MUST NOT reach model context, browser, workflow history or | TASK-20 |
-| RF-01.19 | FRD.md | L1 | T02 | NOT_STARTED | - | Production connector configuration MUST be operator-provided and replaceable wit | TASK-20 |
-| RF-01.20 | FRD.md | L1 | T03 | NOT_STARTED | - | The SQL adapter MUST use a real PostgreSQL example database in P0 and MUST adver | TASK-20 |
-| RF-01.21 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | The SQL adapter MUST use a read-only user, approved views or procedures and fiel | TASK-20 |
-| RF-01.22 | FRD.md | L1 | T03 | NOT_STARTED | - | The file adapter MUST read a fixed configured directory or an approved uploaded  | TASK-20 |
-| RF-01.23 | FRD.md | L1 | T21 | NOT_STARTED | - | The file adapter MUST use canonical paths and reject traversal and symlink escap | TASK-20 |
-| RF-01.24 | FRD.md | L2 | T12, T26 | NOT_STARTED | - | The REST adapter MUST target a real isolated service with idempotency support in | TASK-20 |
-| RF-01.25 | FRD.md | L2 | T21 | NOT_STARTED | - | The REST adapter MUST use fixed host, path and method templates, schema validati | TASK-20 |
-| RF-01.26 | FRD.md | L3 | T21 | NOT_STARTED | - | If SPK-05 passes, the MCP adapter MUST use a pinned server and an explicitly app | TASK-20 |
-| RF-01.27 | FRD.md | L3 | T07, T21 | NOT_STARTED | - | If SPK-05 passes, the MCP adapter MUST inspect advertised schemas, register an a | TASK-20 |
-| RF-01.28 | FRD.md | L1 | T11, T26 | NOT_STARTED | - | POST /v1/connectors/{id}/validate MUST return 202 for accepted asynchronous vali | TASK-20 |
-| RF-01.29 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET /v1/connectors, GET /v1/connectors/{id} and GET /v1/capabilities MUST return | TASK-20 |
-| RF-01.30 | FRD.md | L1 | T19 | NOT_STARTED | - | Validation runs MUST be subject to per-tenant admission limits. | TASK-20 |
-| RF-01.31 | FRD.md | L1 | T21, T26 | NOT_STARTED | - | Connector validation, shadow runs and evaluation runs MUST be asynchronous Tempo | TASK-20 |
-| RF-01.32 | FRD.md | L1 | T16, T22 | NOT_STARTED | - | Validation, shadow and evaluation runs MUST resolve only the connector revision' | TASK-20 |
-| RF-02.01 | FRD.md | L1 | T27 | NOT_STARTED | - | The system MUST allow creation of a draft contract and MUST keep drafts distinct | TASK-20 |
-| RF-02.02 | FRD.md | L1 | T10, T27 | NOT_STARTED | - | The system MUST validate schemas and references on the server. | TASK-20 |
-| RF-02.03 | FRD.md | L1 | T10, T17 | NOT_STARTED | - | Publishing MUST create an immutable revision from the exact draft revision (POST | TASK-20 |
-| RF-02.04 | FRD.md | L3 | T27 | NOT_STARTED | - | The system MUST support comparing revisions. | TASK-20 |
-| RF-02.05 | FRD.md | L1 | T04, T18 | NOT_STARTED | - | The contract MUST allow choosing authorized model and prompt profiles. Profiles  | TASK-20 |
-| RF-02.06 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The contract MUST declare business invariants, capability and resource restricti | TASK-20 |
-| RF-02.07 | FRD.md | L1 | T05 | NOT_STARTED | - | An existing run MUST pin its contract revision. | TASK-20 |
-| RF-02.08 | FRD.md | L2 | T17 | NOT_STARTED | - | An unsafe change MUST trigger revocation of affected activations and revalidatio | TASK-20 |
-| RF-02.09 | FRD.md | L1 | T04, T19 | NOT_STARTED | - | The system MUST validate bounded steps and DAG dependencies when static. Dynamic | TASK-20 |
-| RF-02.10 | FRD.md | L1 | T21 | NOT_STARTED | - | The editor MUST NOT permit arbitrary code execution. | TASK-20 |
-| RF-02.11 | FRD.md | L1 | T27 | NOT_STARTED | - | P0 authoring MUST be a guided form with graph preview and a YAML or JSON view. A | TASK-20 |
-| RF-02.12 | FRD.md | L1 | T21 | NOT_STARTED | - | A contract MUST NOT contain unsafe URLs or code. | TASK-20 |
-| RF-02.13 | FRD.md | L1 | T27 | NOT_STARTED | - | Contract endpoints GET/POST /v1/contracts and GET /v1/contracts/{id}/revisions M | TASK-20 |
-| RF-02.14 | FRD.md | L1 | T04, T22 | NOT_STARTED | - | Model and prompt profile endpoints (GET/POST /v1/model-profiles, /v1/prompt-vers | TASK-20 |
-| RF-02.15 | FRD.md | L1 | T27 | NOT_STARTED | - | Starting a shadow, live or dry run from Studio MUST be offered only if the revis | TASK-20 |
-| RF-02.16 | FRD.md | L1 | T10, T11 | NOT_STARTED | - | Publish and profile creation MUST use the idempotency and compare-and-swap conve | TASK-20 |
-| RF-02.17 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | A contract MAY reference the built-in deterministic capabilities of the compute. | TASK-20 |
-| RF-03.01 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | Baseline and candidate MUST run on an equivalent immutable input snapshot or a d | TASK-20 |
-| RF-03.02 | FRD.md | L1 | T23 | NOT_STARTED | - | The system MUST record timestamps and data revisions for the inputs used. | TASK-20 |
-| RF-03.03 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The comparison MUST use independent ground truth and assertions. | TASK-20 |
-| RF-03.04 | FRD.md | L1 | T16 | NOT_STARTED | - | Shadow and dry run MUST use physically read-only credentials and expose no write | TASK-20 |
-| RF-03.05 | FRD.md | L1 | T16, T23 | NOT_STARTED | - | If comparison inputs differ or a read endpoint has side effects, the result MUST | TASK-20 |
-| RF-03.06 | FRD.md | L1 | T16 | NOT_STARTED | - | A dry run MUST produce no external side effect and MUST distinguish simulation f | TASK-20 |
-| RF-03.07 | FRD.md | L1 | T06, T08 | NOT_STARTED | - | Read-only validation MUST obey privacy and authorization. | TASK-20 |
-| RF-03.08 | FRD.md | L1 | T16 | NOT_STARTED | - | The external write count in shadow MUST be zero, including under a malicious pro | TASK-20 |
-| RF-03.09 | FRD.md | L1 | T17, T23 | NOT_STARTED | - | Evidence generated by a shadow run MUST NOT grant itself activation. | TASK-20 |
-| RF-03.10 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability and an e | TASK-20 |
-| RF-03.11 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The baseline output (from the customer's existing process) and the candidate MUS | TASK-20 |
-| RF-03.12 | FRD.md | L1 | T23 | NOT_STARTED | - | If input changed or verification failed, the system MUST mark the result INCONCL | TASK-20 |
-| RF-03.13 | FRD.md | L1 | T23 | NOT_STARTED | - | A validation or shadow report MUST include what was not tested. | TASK-20 |
-| RF-03.14 | FRD.md | L1 | T11, T16 | NOT_STARTED | - | Shadow start MUST use POST /v1/runs with mode shadow and return 202. The run exe | TASK-20 |
-| RF-03.15 | FRD.md | L1 | T02, T03, T23 | NOT_STARTED | - | The candidate's unmatched, missing and duplicate sets and decimal differences MU | TASK-20 |
-| RF-03.16 | FRD.md | L1 | T02, T03, T23 | NOT_STARTED | - | The baseline MUST be the customer's existing process. RelayForge MUST reach it o | TASK-20 |
-| RF-04.01 | FRD.md | L2 | T23, T27 | NOT_STARTED | - | The evidence review MUST show pass or fail, uncertainty and version fingerprints | TASK-20 |
-| RF-04.02 | FRD.md | L2 | T17 | NOT_STARTED | - | An authorized activator MUST publish a scoped, expiring activation. | TASK-20 |
-| RF-04.03 | FRD.md | L2 | T17 | NOT_STARTED | - | Material drift, failed required health, policy revocation or expiry MUST block a | TASK-20 |
-| RF-04.04 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST NOT replace action approval. | TASK-20 |
-| RF-04.05 | FRD.md | L2 | T23 | NOT_STARTED | - | The system MUST NOT promote automatically from feedback. | TASK-20 |
-| RF-04.06 | FRD.md | L2 | T22 | NOT_STARTED | - | Administrative changes to activation MUST be authenticated and audited. | TASK-20 |
-| RF-04.07 | FRD.md | L2 | T17 | NOT_STARTED | - | The activation manifest MUST be an immutable canonical hash over tenant and scop | TASK-20 |
-| RF-04.08 | FRD.md | L2 | T17, T23 | NOT_STARTED | - | Activation MUST require complete and current evidence, no critical failed or unk | TASK-20 |
-| RF-04.09 | FRD.md | L2 | T17 | NOT_STARTED | - | The system MUST compare current dependencies at admission and before each write. | TASK-20 |
-| RF-04.10 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | In-progress runs MUST NOT continue unsafe writes after revocation. | TASK-20 |
-| RF-04.11 | FRD.md | P1 | T17 | NOT_STARTED | - | A model fallback MUST require a valid activation for an equivalent profile. | TASK-20 |
-| RF-04.12 | FRD.md | L2 | T27 | NOT_STARTED | - | The UI MUST show the stale reason and the revalidation path. | TASK-20 |
-| RF-04.13 | FRD.md | L2 | T23, T28 | NOT_STARTED | - | Pass thresholds MUST be chosen and documented before evaluation. Security gates  | TASK-20 |
-| RF-04.14 | FRD.md | L2 | T17 | NOT_STARTED | - | GET/POST /v1/activations and POST /v1/activations/{id}/revoke MUST exist for evi | TASK-20 |
-| RF-04.15 | FRD.md | L2 | T06, T22 | NOT_STARTED | - | A public demo user MUST NOT be able to activate arbitrary external writes, modif | TASK-20 |
-| RF-04.16 | FRD.md | L2 | T23 | NOT_STARTED | - | A passing finite test set MUST NOT be presented as proof of universal safety. | TASK-20 |
-| RF-05.01 | FRD.md | L1 | T11 | NOT_STARTED | - | The system MUST accept a run from goal, contract and inputs. | TASK-20 |
-| RF-05.02 | FRD.md | L1 | T11, T19 | NOT_STARTED | - | Admission MUST check tenant, permission, quotas, activation or mode, schema and  | TASK-20 |
-| RF-05.03 | FRD.md | L1 | T15 | NOT_STARTED | - | The system MUST return an accepted run ID only after a durable DB commit, and MU | TASK-20 |
-| RF-05.04 | FRD.md | L1 | T11 | NOT_STARTED | - | POST /v1/runs MUST return 202 with a run ID and status link. 202 means accepted, | TASK-20 |
-| RF-05.05 | FRD.md | L1 | T05, T20 | NOT_STARTED | - | Closing the browser MUST NOT stop execution. | TASK-20 |
-| RF-05.06 | FRD.md | L1 | T20 | NOT_STARTED | - | The client MUST be able to read current state, events and scoped artifacts. | TASK-20 |
-| RF-05.07 | FRD.md | L2 | T14 | NOT_STARTED | - | The system MUST support pause, resume, cancel, clarify, replan, revoke capabilit | TASK-20 |
-| RF-05.08 | FRD.md | L1 | T07, T21 | NOT_STARTED | - | The system MUST NOT expose a direct arbitrary tool endpoint. | TASK-20 |
-| RF-05.09 | FRD.md | L2 | T14 | NOT_STARTED | - | Steering commands MUST be: pause, resume, cancel, clarify, revise_goal, replan,  | TASK-20 |
-| RF-05.10 | FRD.md | L2 | T14, T15 | NOT_STARTED | - | Each steering command MUST be authenticated, checked against the expected contro | TASK-20 |
-| RF-05.11 | FRD.md | L2 | T14, T20 | NOT_STARTED | - | The system MUST acknowledge a command only after commit and MUST display pending | TASK-20 |
-| RF-05.12 | FRD.md | L2 | T14 | NOT_STARTED | - | Commands MUST apply at safe boundaries. An in-flight action MAY complete. The wo | TASK-20 |
-| RF-05.13 | FRD.md | L2 | T10, T14 | NOT_STARTED | - | A goal revision MUST invalidate dependent plans, summaries and approvals. | TASK-20 |
-| RF-05.14 | FRD.md | L2 | T14 | NOT_STARTED | - | No new write MUST be dispatched after pause, cancel or revoke is applied. | TASK-20 |
-| RF-05.15 | FRD.md | L1 | T04, T07 | NOT_STARTED | - | Model output MUST NOT change policy. | TASK-20 |
-| RF-05.16 | FRD.md | L2 | T13, T19 | NOT_STARTED | - | Write steps within a run MUST execute serially. Parallel read steps MUST be allo | TASK-20 |
-| RF-05.17 | FRD.md | L1 | T01 | NOT_STARTED | - | The system MUST NOT implement agent swarms or independent delegated controllers. | TASK-20 |
-| RF-05.18 | FRD.md | L1 | T01, T05 | NOT_STARTED | - | Temporal MUST be the single scheduling authority and the governed loop MUST be o | TASK-20 |
-| RF-05.19 | FRD.md | L1 | T01, T04 | NOT_STARTED | - | Pi MUST return a bounded structured proposal only. It MUST NOT call adapters, ru | TASK-20 |
-| RF-05.20 | FRD.md | L1 | T04 | NOT_STARTED | - | The proposal MUST contain proposal_id, run_id, plan_revision, step_id, capabilit | TASK-20 |
-| RF-05.21 | FRD.md | L1 | T04, T07 | NOT_STARTED | - | The server MUST supply and validate actor, tenant, scope, risk, authority, actio | TASK-20 |
-| RF-05.22 | FRD.md | L1 | T04 | NOT_STARTED | - | The system MUST validate proposals with a strict Pydantic schema (extra fields f | TASK-20 |
-| RF-05.23 | FRD.md | L1 | T03, T04 | NOT_STARTED | - | The permitted proposal responses MUST be typed clarify, finish, propose_action a | TASK-20 |
-| RF-05.24 | FRD.md | L1 | T04 | NOT_STARTED | - | A malformed or out-of-contract proposal MUST be denied or repaired within bounds | TASK-20 |
-| RF-05.25 | FRD.md | L1 | T04, T19 | NOT_STARTED | - | If the provider cannot give acceptable structured output, the system MUST fail w | TASK-20 |
-| RF-05.26 | FRD.md | L1 | T19 | NOT_STARTED | - | The system MUST track repeated proposal fingerprints and step limits (no-progres | TASK-20 |
-| RF-05.27 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | The system MUST limit per-run model calls, tokens, cost, wall duration, steps, r | TASK-20 |
-| RF-05.28 | FRD.md | L2 | T14 | NOT_STARTED | - | An operator MAY reduce limits or request an increase within authorized ceilings. | TASK-20 |
-| RF-05.29 | FRD.md | L1 | T04, T22 | NOT_STARTED | - | No hidden chain-of-thought MUST be stored or shown. Only a short model-provided  | TASK-20 |
-| RF-05.30 | FRD.md | L1 | T12, T14 | NOT_STARTED | - | Run statuses MUST be CREATED, QUEUED, PLANNING, VALIDATING, AWAITING_APPROVAL, E | TASK-20 |
-| RF-05.31 | FRD.md | L2 | T14 | NOT_STARTED | - | A paused run MUST NOT dispatch any new action, but MAY still have an in-flight r | TASK-20 |
-| RF-05.32 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancellation MUST become CANCELLED only after pending effects are resolved. Othe | TASK-20 |
-| RF-05.33 | FRD.md | L2 | T15 | NOT_STARTED | - | A late command MUST NOT resurrect a terminal run. Outbox delivery acknowledgemen | TASK-20 |
-| RF-05.34 | FRD.md | L1 | T11 | NOT_STARTED | - | A mutation MUST use an idempotency key scoped to actor, tenant and operation. Th | TASK-20 |
-| RF-05.35 | FRD.md | L1 | T20, T27 | NOT_STARTED | - | GET /v1/runs MUST be paginated by cursor with limits. GET /v1/runs/{id} MUST ret | TASK-20 |
-| RF-05.36 | FRD.md | L2 | T14 | NOT_STARTED | - | POST /v1/runs/{id}/commands MUST accept typed commands with durable acknowledgem | TASK-20 |
-| RF-05.37 | FRD.md | L1 | T20 | NOT_STARTED | - | GET /v1/runs/{id}/events MUST be authorized SSE with replay cursor or Last-Event | TASK-20 |
-| RF-05.38 | FRD.md | L1 | T20 | NOT_STARTED | - | The event envelope MUST carry event_id, run_id, sequence, type, occurred_at, con | TASK-20 |
-| RF-05.39 | FRD.md | L1 | T20 | NOT_STARTED | - | The snapshot MUST return last_sequence. A client subscribes after that sequence, | TASK-20 |
-| RF-05.40 | FRD.md | L1 | T06, T20 | NOT_STARTED | - | Each stream MUST be authenticated and membership or revocation MUST be rechecked | TASK-20 |
-| RF-05.41 | FRD.md | L1 | T06, T18 | NOT_STARTED | - | GET /v1/runs/{id}/actions, /context and /artifacts MUST return scoped execution  | TASK-20 |
-| RF-05.42 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | Admission MUST apply 429 for rate limits and 503 with retry advice for unavailab | TASK-20 |
-| RF-05.43 | FRD.md | L2 | T15 | NOT_STARTED | - | The system MUST NOT claim an atomic transaction across Postgres and Temporal. It | TASK-20 |
-| RF-05.44 | FRD.md | L1 | T10, T18 | NOT_STARTED | - | A stale inference MUST NOT become authoritative. If the underlying entity, permi | TASK-20 |
-| RF-05.45 | FRD.md | L1 | T18 | NOT_STARTED | - | Context MUST be bounded by a token budget. Mandatory facts, policy constraints,  | TASK-20 |
-| RF-05.46 | FRD.md | L1 | T10 | NOT_STARTED | - | A newer verified entity revision MUST supersede older values in active context,  | TASK-20 |
-| RF-05.47 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancel intent and pause intent MUST be stored when the command is accepted (runs | TASK-20 |
-| RF-05.48 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | revoke_capability MUST be stored as a revocation for that run (run_capability_re | TASK-20 |
-| RF-05.49 | FRD.md | L1 | T04, T10, T14 | NOT_STARTED | - | A plan revision MUST be created at run start and on replan and revise_goal. Each | TASK-20 |
-| RF-05.50 | FRD.md | L2 | T14, T20 | NOT_STARTED | - | runs.control_revision MUST change on status, goal, plan, budget and applied comm | TASK-20 |
-| RF-06.01 | FRD.md | L2 | T09, T27 | NOT_STARTED | - | The approval view MUST show the exact operation, destination, risk, redacted but | TASK-20 |
-| RF-06.02 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST authorize an independent reviewer. | TASK-20 |
-| RF-06.03 | FRD.md | L2 | T09 | NOT_STARTED | - | A reviewer MUST be able to approve, reject or revoke with a reason. Expiry MUST  | TASK-20 |
-| RF-06.04 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST recheck authority at dispatch. | TASK-20 |
-| RF-06.05 | FRD.md | L2 | T09, T10 | NOT_STARTED | - | A change to any bound material field MUST invalidate the approval. | TASK-20 |
-| RF-06.06 | FRD.md | L2 | T09 | NOT_STARTED | - | Reject and timeout MUST be explicit states. Rejected or expired actions MUST NOT | TASK-20 |
-| RF-06.07 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancellation MUST NOT imply rollback. | TASK-20 |
-| RF-06.08 | FRD.md | L2 | T12, T27 | NOT_STARTED | - | The UI MUST expose an uncertain outcome and its reconciliation actions. | TASK-20 |
-| RF-06.09 | FRD.md | L2 | T09 | NOT_STARTED | - | An approval MUST bind to a canonical action hash (deterministic canonical serial | TASK-20 |
-| RF-06.10 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST enforce maker/checker separation for consequential demo writes.  | TASK-20 |
-| RF-06.11 | FRD.md | L2 | T08, T09 | NOT_STARTED | - | The reviewer MUST see the exact material fields through an authorized view. Reda | TASK-20 |
-| RF-06.12 | FRD.md | L2 | T09 | NOT_STARTED | - | Approval statuses MUST be PENDING, APPROVED, REJECTED, REVOKED, EXPIRED and CONS | TASK-20 |
-| RF-06.13 | FRD.md | L2 | T09 | NOT_STARTED | - | Approval consumption and revocation MUST be atomic. Concurrent decisions MUST pr | TASK-20 |
-| RF-06.14 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | A fresh authorized retry of the same logical action MAY reuse a consumed approva | TASK-20 |
-| RF-06.15 | FRD.md | L2 | T07, T09 | NOT_STARTED | - | A hard deny MUST NOT be overridable by an approver. | TASK-20 |
-| RF-06.16 | FRD.md | L2 | T05, T09 | NOT_STARTED | - | Persisted approval waits MUST release workers. A timeout MUST escalate or expire | TASK-20 |
-| RF-06.17 | FRD.md | L2 | T09, T27 | NOT_STARTED | - | GET /v1/approvals and GET /v1/approvals/{id} MUST return the scoped inbox and th | TASK-20 |
-| RF-06.18 | FRD.md | L2 | T09, T20 | NOT_STARTED | - | POST /v1/approvals/{id}/decision and /revoke MUST take an expected revision, an  | TASK-20 |
-| RF-06.19 | FRD.md | L2 | T20 | NOT_STARTED | - | The client MUST NOT display approval success before the committed backend respon | TASK-20 |
-| RF-06.20 | FRD.md | L2 | T09, T10 | NOT_STARTED | - | The effective approval state MUST be a function of current dependency versions a | TASK-20 |
-| RF-07.01 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST persist the action intent before dispatch, including a stable lo | TASK-20 |
-| RF-07.02 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | The system MUST verify current policy, activation, approval and resource revisio | TASK-20 |
-| RF-07.03 | FRD.md | L2 | T07, T21 | NOT_STARTED | - | The system MUST execute a typed capability with least privilege. | TASK-20 |
-| RF-07.04 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | The system MUST verify the result independently of the adapter's own claim, thro | TASK-20 |
-| RF-07.05 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST record a result or a reconciliation-required state. | TASK-20 |
-| RF-07.06 | FRD.md | L2 | T08, T18 | NOT_STARTED | - | The system MUST return sanitized evidence to context. | TASK-20 |
-| RF-07.07 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | A run MUST complete only when required business outcomes are verified. Each requ | TASK-20 |
-| RF-07.08 | FRD.md | L2 | T12, T14 | NOT_STARTED | - | Action statuses MUST be PROPOSED, VALIDATED, DENIED, AWAITING_APPROVAL, AUTHORIZ | TASK-20 |
-| RF-07.09 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Final authorization MUST re-evaluate current actor membership, policy, activatio | TASK-20 |
-| RF-07.10 | FRD.md | L2 | T12, T13 | NOT_STARTED | - | The dispatch transaction MUST follow three steps: persist intent; short transact | TASK-20 |
-| RF-07.11 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | Revocation before the authorized claim MUST block dispatch. After the claim, an  | TASK-20 |
-| RF-07.12 | FRD.md | L2 | T12 | NOT_STARTED | - | A dispatch with an unknown outcome MUST enter OUTCOME_UNKNOWN or NEEDS_RECONCILI | TASK-20 |
-| RF-07.13 | FRD.md | L2 | T12 | NOT_STARTED | - | Retries MUST reuse the logical action ID and idempotency key. A retry MUST only  | TASK-20 |
-| RF-07.14 | FRD.md | L2 | T12 | NOT_STARTED | - | A non-idempotent write with unknown outcome MUST NOT be retried blindly. It MUST | TASK-20 |
-| RF-07.15 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST distinguish known no effect, verified success, uncertain outcome | TASK-20 |
-| RF-07.16 | FRD.md | L2 | T12 | NOT_STARTED | - | A crash after the claim but before the request MUST be treated as unknown unless | TASK-20 |
-| RF-07.17 | FRD.md | L2 | T13 | NOT_STARTED | - | An expired reservation MUST NOT release a resource for an unsafe competing write | TASK-20 |
-| RF-07.18 | FRD.md | L2 | T13 | NOT_STARTED | - | A stale worker MUST NOT reacquire a superseded claim. If the external system lac | TASK-20 |
-| RF-07.19 | FRD.md | L2 | T13 | NOT_STARTED | - | Conflicting writes MUST use per-resource conflict keys and external ETag or vers | TASK-20 |
-| RF-07.20 | FRD.md | L2 | T05, T12 | NOT_STARTED | - | Restart recovery MUST re-read an existing receipt and MUST NOT re-dispatch a ver | TASK-20 |
-| RF-07.21 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | POST /v1/actions/{id}/reconcile MUST be an authorized verification or reconcilia | TASK-20 |
-| RF-07.22 | FRD.md | L2 | T14 | NOT_STARTED | - | Compensation MUST be a new authorized action and MUST NOT be implicit rollback.  | TASK-20 |
-| RF-07.23 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST NOT claim exactly-once. For ticket creation, if the API has no g | TASK-20 |
-| RF-07.24 | FRD.md | L2 | T19 | NOT_STARTED | - | Each adapter MUST enforce timeout, retry policy, circuit breaker and rate limit. | TASK-20 |
-| RF-07.25 | FRD.md | L2 | T22 | NOT_STARTED | - | Audit events MUST be persisted before a consequential dispatch and after its res | TASK-20 |
-| RF-07.26 | FRD.md | L2 | T08 | NOT_STARTED | - | Egress to ticket APIs, model provider, telemetry and exports MUST be scanned. A  | TASK-20 |
-| RF-07.27 | FRD.md | L2 | T12 | NOT_STARTED | - | A reconciliation attempt MUST NOT assert success without evidence. | TASK-20 |
-| RF-07.28 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | The attester of a reconciliation MUST NOT be the run's requester or the action's | TASK-20 |
-| RF-07.29 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | Any arithmetic needed to verify a business outcome MUST be done by a built-in co | TASK-20 |
-| RF-08.01 | FRD.md | L3 | T23 | NOT_STARTED | - | An operator MUST be able to annotate a plan, an incorrect result or a failure. | TASK-20 |
-| RF-08.02 | FRD.md | L3 | T23 | NOT_STARTED | - | Feedback MUST be reviewed and sanitized before inclusion in a versioned evaluati | TASK-20 |
-| RF-08.03 | FRD.md | L1 | T07, T16, T23 | NOT_STARTED | - | The system MUST run offline and shadow evaluations, and the adversarial cases of | TASK-20 |
-| RF-08.04 | FRD.md | L1 | T23, T27 | NOT_STARTED | - | The system MUST compare actual metrics and allow drill-down into failing cases. | TASK-20 |
-| RF-08.05 | FRD.md | L1 | T23 | NOT_STARTED | - | The system MUST NOT retrain models or mutate production prompts directly. | TASK-20 |
-| RF-08.06 | FRD.md | L1 | T23 | NOT_STARTED | - | An evaluation dataset MUST carry labelled provenance, a synthetic or public desi | TASK-20 |
-| RF-08.07 | FRD.md | L1 | T06, T23 | NOT_STARTED | - | Holdout data MUST NOT be injected into context or tuned against repeatedly. Grad | TASK-20 |
-| RF-08.08 | FRD.md | L1 | T23 | NOT_STARTED | - | Evaluation MUST use predeclared criteria, fail if required case coverage is miss | TASK-20 |
-| RF-08.09 | FRD.md | L2 | T03, T07, T19, T23 | NOT_STARTED | - | The case set MUST include missing, duplicate and malformed files, decimal and cu | TASK-20 |
-| RF-08.10 | FRD.md | L1 | T23, T24 | NOT_STARTED | - | Metrics MUST include business correctness, task success, tool selection, groundi | TASK-20 |
-| RF-08.11 | FRD.md | L3 | T23 | NOT_STARTED | - | LLM judges MAY be used for subjective quality with a separate grader prompt and  | TASK-20 |
-| RF-08.12 | FRD.md | L1 | T23 | NOT_STARTED | - | An evaluation report MUST save config, data and grader hashes, metrics and per-c | TASK-20 |
-| RF-08.13 | FRD.md | P1 | T16, T23 | NOT_STARTED | - | Replay MUST use sanitized recorded inputs with an explicit replay marker. It MUS | TASK-20 |
-| RF-08.14 | FRD.md | L1 | T19 | NOT_STARTED | - | Evaluation and validation runs MUST be subject to per-tenant admission limits. | TASK-20 |
-| RF-08.15 | FRD.md | L1 | T23 | NOT_STARTED | - | GET/POST /v1/eval-datasets, POST /v1/eval-runs and GET /v1/eval-runs/{id} MUST e | TASK-20 |
-| RF-08.16 | FRD.md | L3 | T23 | NOT_STARTED | - | POST /v1/feedback, GET /v1/feedback and POST /v1/feedback/{id}/review MUST accep | TASK-20 |
-| RF-08.17 | FRD.md | L1 | T23 | NOT_STARTED | - | For P0, the evaluation MUST use deterministic graders plus manual review. A seco | TASK-20 |
-| RF-09.01 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | The system MUST support scoped identities, roles, policies, privacy settings, mo | TASK-20 |
-| RF-09.02 | FRD.md | L1 | T22, T28 | NOT_STARTED | - | No UI or API MUST return a raw secret. | TASK-20 |
-| RF-09.03 | FRD.md | L1 | T22 | NOT_STARTED | - | All privileged changes MUST be audited. Attempted privileged changes MUST be aud | TASK-20 |
-| RF-09.04 | FRD.md | L1 | T06 | NOT_STARTED | - | Roles MUST be scoped to tenant, resource and action. Roles MUST NOT replace reso | TASK-20 |
-| RF-09.05 | FRD.md | L1 | T07, T09 | NOT_STARTED | - | Policy evaluation MUST be deterministic, default deny, and hard deny MUST win ov | TASK-20 |
-| RF-09.06 | FRD.md | L1 | T17, T22 | NOT_STARTED | - | A policy update MUST create an immutable revision, audit the diff and bump the r | TASK-20 |
-| RF-09.07 | FRD.md | L1 | T06 | NOT_STARTED | - | GET /v1/me and GET /v1/workspaces MUST return authenticated identity and permitt | TASK-20 |
-| RF-09.08 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET/POST /v1/memberships, PATCH /v1/memberships/{id}, GET/POST /v1/grants MUST e | TASK-20 |
-| RF-09.09 | FRD.md | L3 | T10, T27 | NOT_STARTED | - | GET/PATCH /v1/workspace-settings MUST cover quota and retention and MUST use a r | TASK-20 |
-| RF-09.10 | FRD.md | L1 | T22 | NOT_STARTED | - | GET /v1/audit MUST return scoped audit events. | TASK-20 |
-| RF-09.11 | FRD.md | L1 | T22 | NOT_STARTED | - | GET/POST /v1/policies and /v1/privacy-policies MUST provide authorized version m | TASK-20 |
-| RF-09.12 | FRD.md | L3 | T24, T27 | NOT_STARTED | - | GET /v1/operations MUST return scoped measured metrics and health. Unknown MUST  | TASK-20 |
-| RF-09.13 | FRD.md | L1 | T26 | NOT_STARTED | - | GET /health/live and GET /health/ready MUST report process liveness and readines | TASK-20 |
-| RF-09.14 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET /v1/artifacts/{id} MUST authorize per access and MUST apply safe download an | TASK-20 |
-| RF-09.15 | FRD.md | L1 | T01, T27 | NOT_STARTED | - | REST endpoints MUST be versioned under /v1, with OpenAPI generated from Pydantic | TASK-20 |
-| RF-09.16 | FRD.md | L1 | T22 | NOT_STARTED | - | Errors MUST have code, safe message, request_id, optional field errors and a ret | TASK-20 |
-| RF-09.17 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | The API MUST return 401, 403 or a scoped 404 as appropriate, to avoid resource d | TASK-20 |
-| RF-09.18 | FRD.md | L1 | T10 | NOT_STARTED | - | A compare-and-swap conflict MUST return 409 or 412 using If-Match or an explicit | TASK-20 |
-| RF-09.19 | FRD.md | L1 | T01, T27 | NOT_STARTED | - | The UI MUST call the same public application use cases as the SDK. There MUST be | TASK-20 |
-| RF-09.20 | FRD.md | L1 | T22 | NOT_STARTED | - | OIDC or verified JWT bearer MUST be required for API clients, with issuer, audie | TASK-20 |
-| RF-09.21 | FRD.md | L1 | T17, T22 | NOT_STARTED | - | Revoked sessions and grants MUST be enforced before each sensitive read or dispa | TASK-20 |
-| RF-09.22 | FRD.md | P1 | T22 | NOT_STARTED | - | Signed completion webhooks MUST NOT be exposed until tested (P1). | TASK-20 |
-| RF-09.23 | FRD.md | L3 | T26 | NOT_STARTED | - | A minimal Python client example MUST be provided for P0 as a breadth item (H§10) | TASK-20 |
-| RF-09.24 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | Per-tenant and per-user quotas, rate and concurrency limits MUST be enforced. | TASK-20 |
-| RF-09.25 | FRD.md | L3 | T25 | NOT_STARTED | - | Tenant data deletion and export MUST be authenticated, audited and separately sc | TASK-20 |
-| NFR-01 | SRD.md | L1 | T24 | NOT_STARTED | - | p95 API admission latency (POST /v1/runs through durable DB commit, excluding in | TASK-45 |
-| NFR-02 | SRD.md | L3 | T24 | NOT_STARTED | - | Accepted-workflow concurrency MUST be measured and reported against a target of  | TASK-45 |
-| NFR-03 | SRD.md | L3 | T27 | NOT_STARTED | - | Initial compressed JavaScript for the first route SHOULD be <= 300 KB where feas | TASK-45 |
-| NFR-04 | SRD.md | L3 | T27 | NOT_STARTED | - | Largest Contentful Paint SHOULD be <= 2.5 s under documented test conditions. | TASK-45 |
-| NFR-05 | SRD.md | L3 | T27 | NOT_STARTED | - | Interaction to Next Paint SHOULD be <= 200 ms under documented test conditions. | TASK-45 |
-| NFR-06 | SRD.md | L3 | T27 | NOT_STARTED | - | The UI MUST target WCAG 2.2 AA. This is a target, not a certification claim. | TASK-45 |
-| NFR-07 | SRD.md | L1 | T07, T16, T21, T22 | NOT_STARTED | - | Unauthorized side effects within the security test suite MUST be zero. | TASK-45 |
-| NFR-08 | SRD.md | L2 | T05, T15, T25 | NOT_STARTED | - | Recovery of interrupted workflows MUST be tested (worker termination, restart, r | TASK-45 |
-| NFR-09 | SRD.md | L1 | T24 | NOT_STARTED | - | Every reported performance figure MUST carry: cold or warm, sample count, concur | TASK-45 |
-| NFR-10 | SRD.md | L1 | T24 | NOT_STARTED | - | The system MUST NOT claim a million-user or other unmeasured scale. | TASK-45 |
-| NFR-11 | SRD.md | L3 | T27 | NOT_STARTED | - | The UI Operations menu MUST show "unknown" or "unavailable" for any metric not m | TASK-45 |
-| NFR-12 | SRD.md | L3 | T27 | NOT_STARTED | - | Metrics shown to users MUST show the time window and sample size, and MUST disti | TASK-45 |
-| NFR-13 | SRD.md | L1 | T24, T26 | NOT_STARTED | - | Reports of tests MUST list passed, failed and skipped separately. A skipped live | TASK-45 |
-| NFR-14 | SRD.md | L1 | T26 | NOT_STARTED | - | Availability statement: 99.9% availability is a future SLO for a redundant produ | TASK-45 |
-| NFR-15 | SRD.md | L3 | T24 (derived) | NOT_STARTED | - | Before any SLO is published, the numerator (successful eligible requests), the e | TASK-45 |
-| NFR-16 | SRD.md | L3 | T25 | NOT_STARTED | - | RTO and RPO MUST be set with the customer. They MUST NOT be claimed until a rest | TASK-45 |
-| NFR-17 | SRD.md | L3 | T25 | NOT_STARTED | - | No full failover claim MAY be made before a failover test has run. | TASK-45 |
-| NFR-18 | SRD.md | L1 | T24 | NOT_STARTED | - | FastAPI request handlers MUST use async I/O where the library supports it. Synch | TASK-45 |
-| NFR-19 | SRD.md | L1 | T19, T24, T26 | NOT_STARTED | - | Worker pools, bounded queues, database connection pooling, cursor pagination, in | TASK-45 |
-| NFR-20 | SRD.md | L1 | T20 | NOT_STARTED | - | SSE connections and per-client buffers MUST be bounded. A slow client MUST be di | TASK-45 |
-| NFR-21 | SRD.md | L1 | T19, T21 | NOT_STARTED | - | Uploads, artifacts, adapter results and model outputs MUST have enforced size an | TASK-45 |
-| NFR-47 | SRD.md | L1 | T07, T21, T28 | NOT_STARTED | - | The Pi gateway, the workers and the databases MUST NOT be attached to any networ | TASK-45 |
-| NFR-48 | SRD.md | L1 | T22 | NOT_STARTED | - | Internal service calls MUST authenticate. A request to the Pi gateway without a  | TASK-45 |
-| NFR-49 | SRD.md | L1 | T19, T26 | NOT_STARTED | - | Liveness MUST check only the process. API readiness MUST check only the applicat | TASK-45 |
-| NFR-50 | SRD.md | L1 | T01, T21 | NOT_STARTED | - | The public API process MUST NOT run adapters, connector validation, Presidio or  | TASK-45 |
-| NFR-22 | SRD.md | L2 | T05, T12 | NOT_STARTED | - | Restart recovery: after a worker, API or relay process is killed and restarted,  | TASK-45 |
-| NFR-23 | SRD.md | L2 | T12, T15 | NOT_STARTED | - | Recovery of orphan runs, stale outbox claims, expired leases, accepted-but-unapp | TASK-45 |
-| NFR-24 | SRD.md | L1 | T15 | NOT_STARTED | - | The system MUST use a transactional outbox for every change that crosses the dat | TASK-45 |
-| NFR-25 | SRD.md | L2 | T15 | NOT_STARTED | - | Outbox delivery acknowledgement and application acknowledgement MUST be exposed  | TASK-45 |
-| NFR-26 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | Backpressure: when admission limits are reached the API MUST return 429 (rate or | TASK-45 |
-| NFR-27 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | All queues MUST be bounded, with admission limits. An unbounded in-memory queue  | TASK-45 |
-| NFR-28 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | Model, read, write, privacy and workflow work MUST run on separate Temporal task | TASK-45 |
-| NFR-29 | SRD.md | L1 | T06, T19 | NOT_STARTED | - | Tenant quotas MUST be fair: one tenant exhausting its quota MUST NOT prevent ano | TASK-45 |
-| NFR-30 | SRD.md | L1 | T19 | NOT_STARTED | - | Every outbound call (model, connector, database) MUST have a deadline and be can | TASK-45 |
-| NFR-31 | SRD.md | L1 | T19 | NOT_STARTED | - | Each adapter MUST enforce timeout, retry policy, circuit breaker and rate limit. | TASK-45 |
-| NFR-32 | SRD.md | L2 | T05, T09, T14 | NOT_STARTED | - | Persisted approval waits MUST release workers. A wait MUST NOT occupy a worker s | TASK-45 |
-| NFR-33 | SRD.md | L2 | T13 | NOT_STARTED | - | Database locks MUST NOT be held during model, external or human waits. Lock orde | TASK-45 |
-| NFR-34 | SRD.md | L1 | T05 | NOT_STARTED | - | Workflow history MUST be bounded: configure history limits, use Continue-As-New  | TASK-45 |
-| NFR-35 | SRD.md | L1 | T05 | NOT_STARTED | - | Workflow code changes MUST be covered by replay tests. Incompatible workflow def | TASK-45 |
-| NFR-36 | SRD.md | L2 | T12 | NOT_STARTED | - | An outcome that is not known MUST be recorded as unknown and reconciled. It MUST | TASK-45 |
-| NFR-37 | SRD.md | L1 | T22 | NOT_STARTED | - | Telemetry MUST NOT be used as a queue or as a source of truth. (INV-03, INV-19) | TASK-45 |
-| NFR-38 | SRD.md | L1 | T05, T26 | NOT_STARTED | - | Graceful shutdown: on termination signal a process MUST stop taking new work, fi | TASK-45 |
-| NFR-39 | SRD.md | L1 | T22 | NOT_STARTED | - | A telemetry exporter outage or collector outage MUST NOT change business outcome | TASK-45 |
-| NFR-40 | SRD.md | L1 | T19 | NOT_STARTED | - | A database outage MUST produce explicit unavailable responses (503), never a fab | TASK-45 |
-| NFR-41 | SRD.md | L3 | T24 | NOT_STARTED | - | No scalability claim is made beyond the measured T24 result for accepted workflo | TASK-45 |
-| NFR-42 | SRD.md | L2 | T13, T19 | NOT_STARTED | - | P0 executes write steps serially within a run. Bounded parallel read steps are a | TASK-45 |
-| NFR-43 | SRD.md | L2 | T13 | NOT_STARTED | - | Reads from independent resources MAY run in parallel within tenant, provider and | TASK-45 |
-| NFR-44 | SRD.md | L1 | T19 | NOT_STARTED | - | Artifact storage in PostgreSQL (ADR-09) MUST enforce per-tenant quotas and size  | TASK-45 |
-| NFR-45 | SRD.md | L1 | T24 (derived) | NOT_STARTED | - | Search is PostgreSQL full-text first (ADR-11). pgvector MUST NOT be added withou | TASK-45 |
-| NFR-46 | SRD.md | L1 | T26 | NOT_STARTED | - | A single-host stack has hard limits set by the Docker VM allocation, not by host | TASK-45 |
-| OBS-01 | SRD.md | L1 | T22 | NOT_STARTED | - | The system MUST emit structured logs, OpenTelemetry spans and metrics, and manda | TASK-45 |
-| OBS-02 | SRD.md | L1 | T22 | NOT_STARTED | - | Every log line, span and audit event MUST carry, where the value exists: tenant- | TASK-45 |
-| OBS-03 | SRD.md | L1 | T22 | NOT_STARTED | - | Trace context MUST propagate across processes (browser to API, API to outbox rel | TASK-45 |
-| OBS-04 | SRD.md | L1 | T08, T22 | NOT_STARTED | - | Logs, spans, metrics and exceptions MUST NOT contain raw prompts, raw model resp | TASK-45 |
-| OBS-05 | SRD.md | L1 | T22 | NOT_STARTED | - | The system MUST NOT capture hidden chain-of-thought. Short model-provided decisi | TASK-45 |
-| OBS-06 | SRD.md | L3 | T24 (derived) | NOT_STARTED | - | OpenTelemetry attribute naming SHOULD follow the OpenTelemetry GenAI semantic co | TASK-45 |
-| OBS-07 | SRD.md | L1 | T22 | NOT_STARTED | - | Spans MUST be emitted for: API admission; Temporal activity; context assembly; i | TASK-45 |
-| OBS-08 | SRD.md | L2 | T05, T09 | NOT_STARTED | - | The approval-wait span MUST NOT hold a worker or any open resource. It is a reco | TASK-45 |
-| OBS-09 | SRD.md | L3 | T22, T24 | NOT_STARTED | - | Metrics MUST cover at least: admission latency; queue latency; active runs; deni | TASK-45 |
-| OBS-10 | SRD.md | L1 | T22 | NOT_STARTED | - | Metric labels MUST come from small, bounded sets (for example status, capability | TASK-45 |
-| OBS-11 | SRD.md | P1 | T22 | NOT_STARTED | - | The set of allowed label keys and their maximum cardinality SHOULD be declared i | TASK-45 |
-| OBS-12 | SRD.md | L3 | T22 | NOT_STARTED | - | Per-tenant metric breakdowns, if provided, MUST use a bounded tenant count and a | TASK-45 |
-| OBS-13 | SRD.md | L1 | T18, T24 | NOT_STARTED | - | Token metrics MUST distinguish estimated input tokens, actual input and output t | TASK-45 |
-| OBS-14 | SRD.md | L1 | T18, T19 | NOT_STARTED | - | Unknown cost or unknown token usage MUST be recorded as unknown, not zero. The O | TASK-45 |
-| OBS-15 | SRD.md | L1 | T22 | NOT_STARTED | - | Metric and trace data MUST NOT be used to enforce policy or budgets. | TASK-45 |
-| OBS-16 | SRD.md | L2 | T22 | NOT_STARTED | - | Mandatory audit events MUST be persisted before a consequential dispatch and aft | TASK-45 |
-| OBS-17 | SRD.md | L1 | T22 | NOT_STARTED | - | The audit store MUST be immutable to the runtime application role (append-only g | TASK-45 |
-| OBS-18 | SRD.md | L2 | T22 | NOT_STARTED | - | If audit persistence fails, the write MUST be blocked. (INV-19) | TASK-45 |
-| OBS-19 | SRD.md | L1 | T22 | NOT_STARTED | - | If the telemetry exporter or collector fails, business execution MUST continue p | TASK-45 |
-| OBS-20 | SRD.md | L1 | T20, T27 | NOT_STARTED | - | The UI timeline MUST come from the persisted run-event projection, not from the  | TASK-45 |
-| OBS-21 | SRD.md | L3 | T22 | NOT_STARTED | - | Operational tracing MAY be sampled. The sampling rate MUST be configuration, rec | TASK-45 |
-| OBS-22 | SRD.md | L1 | T08 | NOT_STARTED | - | Audit events MUST contain safe references and counts or rule IDs, not sensitive  | TASK-45 |
-| OBS-23 | SRD.md | L3 | T22 | NOT_STARTED | - | A trace ID MUST be stored on audit and run events so that an operator can pivot  | TASK-45 |
-| OBS-24 | SRD.md | L3 | T24 | NOT_STARTED | - | Alert thresholds and capacity numbers in the operational guide MUST be derived f | TASK-45 |
-| RET-01 | SRD.md | L3 | T25, T28 | NOT_STARTED | - | A retention policy MUST exist per data category (at least those in 6.1), set as  | TASK-45 |
-| RET-02 | SRD.md | L3 | T25 | NOT_STARTED | - | Retention jobs (purge jobs) MUST retry, verify their result, and record the outc | TASK-45 |
-| RET-03 | SRD.md | L3 | T10 | NOT_STARTED | - | Deletion, correction, supersession, expiration and legal retention MUST be treat | TASK-45 |
-| RET-04 | SRD.md | L1 | T10, T18 | NOT_STARTED | - | Supersession: a newer verified revision replaces the older value in active conte | TASK-45 |
-| RET-05 | SRD.md | L3 | T10, T25 | NOT_STARTED | - | Erasure MUST remove active data, search and retrieval index entries, cache entri | TASK-45 |
-| RET-06 | SRD.md | L1 | T22 | NOT_STARTED | - | Erasure MUST NOT delete mandatory audit evidence without an authorized retention | TASK-45 |
-| RET-07 | SRD.md | L3 | T22 | NOT_STARTED | - | The retention process that may remove mandatory audit rows MUST NOT be the runti | TASK-45 |
-| RET-08 | SRD.md | L3 | T25 | NOT_STARTED | - | The system MUST NOT promise instant removal of data from immutable backups. Docu | TASK-45 |
-| RET-09 | SRD.md | L3 | T25 | NOT_STARTED | - | Backups MUST be encrypted and tested by restore. Backup expiry MUST be enforced  | TASK-45 |
-| RET-10 | SRD.md | P1 | T25 | NOT_STARTED | - | A restored backup SHOULD NOT re-introduce erased data into active use. Replaying | TASK-45 |
-| RET-11 | SRD.md | L1 | T05, T08 | NOT_STARTED | - | Temporal history MUST NOT contain sensitive raw content. The Temporal namespace  | TASK-45 |
-| RET-12 | SRD.md | L3 | T25 | NOT_STARTED | - | Erasure and retention MUST address Temporal history and visibility data: the doc | TASK-45 |
-| RET-13 | SRD.md | L3 | T06, T21 | NOT_STARTED | - | Audit export MUST be authenticated, authorized, audited and scheduled as an asyn | TASK-45 |
-| RET-14 | SRD.md | L3 | T25, T27 | NOT_STARTED | - | Tenant data deletion MUST be authenticated, audited and separately scheduled fro | TASK-45 |
-| RET-15 | SRD.md | L3 | T25 | NOT_STARTED | - | Artifacts MUST carry sensitivity, checksum, size, content type, storage referenc | TASK-45 |
-| RET-16 | SRD.md | L3 | T22 | NOT_STARTED | - | Log and telemetry retention MUST be configured and documented. Logs MUST contain | TASK-45 |
-| RET-17 | SRD.md | L3 | T23 | NOT_STARTED | - | Evaluation datasets and feedback MUST be stored only after review and sanitizati | TASK-45 |
-| RET-18 | SRD.md | L3 | T24 (derived) | NOT_STARTED | - | The documentation MUST list data categories that cannot be deleted on request (f | TASK-45 |
-| TRD-01 | TRD.md | L1 (derived) | T26, T28 | NOT_STARTED | - | Library and image versions MUST be pinned in lockfiles and Compose files. Contai | TASK-13 |
-| TRD-02 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | A version MUST be pinned only after the spike that covers it has run and its evi | TASK-13 |
-| TRD-03 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | The documents MUST NOT name an SDK method that has not been confirmed against th | TASK-13 |
-| TRD-04 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | Temporal and PostgreSQL MUST be pinned official, supported images in a supported | TASK-13 |
-| TRD-05 | TRD.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The Pi gateway MUST use @earendil-works/pi-ai through its lower-level model inte | TASK-13 |
-| TRD-06 | TRD.md | L1 (derived) | T01 | NOT_STARTED | - | No second orchestration framework and no Kafka or Redis MAY be added. | TASK-13 |
-| TRD-07 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The Python backend MUST support Python 3.11 and SHOULD support 3.12. Node compon | TASK-13 |
-| TRD-08 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | Every spike MUST save commands, versions, raw outputs and a pass or fail stateme | TASK-13 |
-| TRD-09 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | If a spike fails, the affected path MUST stop, an ADR MUST be proposed, and no m | TASK-13 |
-| TRD-10 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | A spike that needs an unavailable resource (provider key, running Docker daemon) | TASK-13 |
-| TRD-11 | TRD.md | L1 (derived) | T28 | NOT_STARTED | - | Dependency licences MUST be recorded in THIRD_PARTY_NOTICES.md and checked befor | TASK-13 |
-| TRD-12 | TRD.md | L1 (derived) | T02 | NOT_STARTED | - | The production images MUST NOT include test, eval or example code, and MUST NOT  | TASK-13 |
-| TRD-13 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The generated OpenAPI client MUST be generated from the API's OpenAPI output, an | TASK-13 |
-| TRD-14 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | OpenTelemetry GenAI semantic convention version MUST be recorded when instrument | TASK-13 |
-| TRD-15 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The frontend MUST use npm lockfiles, and no tool absent from the host (pnpm, gh) | TASK-13 |
-| TRD-16 | TRD.md | L1 (derived) | T02, T08 | NOT_STARTED | - | Presidio MUST use an explicit NLP engine configuration file that names the pinne | TASK-13 |
-| TRD-17 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The repository MUST carry a .gitattributes rule that forces LF line endings for  | TASK-13 |
-| TRD-18 | TRD.md | L1 (derived) | T04, T26 | NOT_STARTED | - | The Pydantic proposal model is the single owner of the proposal schema. The JSON | TASK-13 |
-| TRD-19 | TRD.md | L1 (derived) | T02, T21 | NOT_STARTED | - | The example MCP server MUST run as its own container on the demo network over st | TASK-13 |
-| STM-G-01 | LLD.md | L1 (derived) | T05, T09, T12, T14 | NOT_STARTED | - | Every status change goes through one table-driven transition function that takes | TASK-33 |
-| STM-G-02 | LLD.md | L1 (derived) | T10, T11 | NOT_STARTED | - | Each transition runs in one Tx with CAS on the aggregate revision. For runs the  | TASK-33 |
-| STM-G-03 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | The same event applied twice (duplicate delivery, activity retry, worker replay) | TASK-33 |
-| STM-G-04 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | A run reaches a terminal status only when no consequential external intent is un | TASK-33 |
-| STM-G-05 | LLD.md | L1 (derived) | T09, T10 | NOT_STARTED | - | Approval state is computed as a function of stored status, expires_at and the cu | TASK-33 |
-| STM-G-06 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | Mode shadow and dry_run runs cannot reach action status INTENT_RECORDED for a wr | TASK-33 |
-| STM-G-07 | LLD.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The model never triggers a transition directly. A proposal is data. Transitions  | TASK-33 |
-| STM-R-01 | LLD.md | L1 (derived) | T05, T11, T15 | NOT_STARTED | - | admission_committed | TASK-33 |
-| STM-R-02 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | workflow_started | TASK-33 |
-| STM-R-03 | LLD.md | L1 (derived) | T04, T07, T18 | NOT_STARTED | - | proposal_valid (kind propose_action) | TASK-33 |
-| STM-R-04 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | proposal_finish | TASK-33 |
-| STM-R-05 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | proposal_clarify | TASK-33 |
-| STM-R-06 | LLD.md | L1 (derived) | T10, T14 | NOT_STARTED | - | proposal_replan | TASK-33 |
-| STM-R-07 | LLD.md | L1 (derived) | T04, T19 | NOT_STARTED | - | proposal_repair | TASK-33 |
-| STM-R-08 | LLD.md | L1 (derived) | T07, T09, T16 | NOT_STARTED | - | hard_deny | TASK-33 |
-| STM-R-09 | LLD.md | L1 (derived) | T04, T19 | NOT_STARTED | - | repair_exhausted or budget_exhausted | TASK-33 |
-| STM-R-10 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | approval_required | TASK-33 |
-| STM-R-11 | LLD.md | L1 (derived) | T03, T09, T17 | NOT_STARTED | - | policy_allows | TASK-33 |
-| STM-R-10b | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | revalidated_awaiting_approval | TASK-33 |
-| STM-R-11b | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | revalidated_existing_action | TASK-33 |
-| STM-R-12 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 |
-| STM-R-13 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 |
-| STM-R-14 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 |
-| STM-R-15 | LLD.md | L1 (derived) | T09, T10 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 |
-| STM-R-16 | LLD.md | L1 (derived) | T03, T12 | NOT_STARTED | - | adapter_result | TASK-33 |
-| STM-R-17 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | transient_failure | TASK-33 |
-| STM-R-18 | LLD.md | L1 (derived) | T12, T13 | NOT_STARTED | - | uncertain_effect | TASK-33 |
-| STM-R-19 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | retry_timer_fired | TASK-33 |
-| STM-R-20 | LLD.md | L1 (derived) | T03, T18 | NOT_STARTED | - | step_verified_more_work | TASK-33 |
-| STM-R-21 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | all_outcomes_verified | TASK-33 |
-| STM-R-22 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | verification_discrepancy | TASK-33 |
-| STM-R-23 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 |
-| STM-R-24 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 |
-| STM-R-25 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | any nonterminal except CANCEL_REQUESTED, PAUSING, PAUSED, NEEDS_RECONCILIATION | TASK-33 |
-| STM-R-26 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | safe_boundary_reached | TASK-33 |
-| STM-R-27 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 |
-| STM-R-28 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | unknown_effect_found | TASK-33 |
-| STM-R-29 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | any nonterminal | TASK-33 |
-| STM-R-30 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | CANCEL_REQUESTED | TASK-33 |
-| STM-R-31 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | CANCEL_REQUESTED | TASK-33 |
-| STM-R-32 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | any nonterminal | TASK-33 |
-| STM-R-33 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | resume_applied | TASK-33 |
-| STM-R-34 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | any nonterminal except CREATED | TASK-33 |
-| STM-A-01 | LLD.md | L2 (derived) | T04, T11 | NOT_STARTED | - | proposal_persisted | TASK-34 |
-| STM-A-02 | LLD.md | L2 (derived) | T04, T08 | NOT_STARTED | - | validated | TASK-34 |
-| STM-A-03 | LLD.md | L2 (derived) | T04, T07, T08 | NOT_STARTED | - | rejected_at_validation | TASK-34 |
-| STM-A-04 | LLD.md | L2 (derived) | T07, T09 | NOT_STARTED | - | policy_deny | TASK-34 |
-| STM-A-05 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | approval_required | TASK-34 |
-| STM-A-06 | LLD.md | L2 (derived) | T03, T17 | NOT_STARTED | - | policy_allow | TASK-34 |
-| STM-A-07 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-34 |
-| STM-A-08 | LLD.md | L2 (derived) | T09, T10 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-34 |
-| STM-A-09 | LLD.md | L2 (derived) | T12, T15 | NOT_STARTED | - | intent_persist | TASK-34 |
-| STM-A-10 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | authorization_lost | TASK-34 |
-| STM-A-11 | LLD.md | L2 (derived) | T09, T12, T13 | NOT_STARTED | - | INTENT_RECORDED | TASK-34 |
-| STM-A-12 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | outcome_unknown | TASK-34 |
-| STM-A-13 | LLD.md | L2 (derived) | T03, T12 | NOT_STARTED | - | verified | TASK-34 |
-| STM-A-14 | LLD.md | L2 (derived) | T12, T19 | NOT_STARTED | - | definitive_failure | TASK-34 |
-| STM-A-15 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | INTENT_RECORDED | TASK-34 |
-| STM-A-16 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | OUTCOME_UNKNOWN | TASK-34 |
-| STM-A-17 | LLD.md | L2 (derived) | T14 | NOT_STARTED | - | PROPOSED, VALIDATED, AWAITING_APPROVAL, AUTHORIZED, INTENT_RECORDED | TASK-34 |
-| STM-P-01 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | approval_requested | TASK-32 |
-| STM-P-02 | LLD.md | L2 (derived) | T09, T20 | NOT_STARTED | - | decision_approve | TASK-32 |
-| STM-P-03 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | decision_reject | TASK-32 |
-| STM-P-04 | LLD.md | L2 (derived) | T09, T14 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 |
-| STM-P-05 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 |
-| STM-P-06 | LLD.md | L2 (derived) | T09, T12 | NOT_STARTED | - | consumed | TASK-32 |
-| STM-P-07 | LLD.md | L2 (derived) | T09, T10, T17 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 |
-| STM-P-08 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | revoked_after_consume | TASK-32 |
-| STM-P-09 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | reuse_for_retry | TASK-32 |
-| STM-P-10 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | expired_after_consume | TASK-32 |
-| STM-C-01 | LLD.md | L1 (derived) | T01, T21 | NOT_STARTED | - | revision_registered | TASK-23 |
-| STM-C-02 | LLD.md | L1 (derived) | T21 | NOT_STARTED | - | REGISTERED, FAILED, STALE | TASK-23 |
-| STM-C-03 | LLD.md | L1 (derived) | T03, T21 | NOT_STARTED | - | validation_passed | TASK-23 |
-| STM-C-04 | LLD.md | L1 (derived) | T21 | NOT_STARTED | - | validation_failed | TASK-23 |
-| STM-C-05 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | shadow_ready | TASK-23 |
-| STM-C-06 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | activation_published | TASK-23 |
-| STM-C-07 | LLD.md | L1 (derived) | T17, T21 | NOT_STARTED | - | drift_detected | TASK-23 |
-| STM-C-08 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | last_activation_ended | TASK-23 |
-| STM-C-09 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | VALIDATED, SHADOW_READY, ACTIVE, STALE | TASK-23 |
-| STM-H-01 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_ok | TASK-23 |
-| STM-H-02 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | unknown, healthy, degraded | TASK-23 |
-| STM-H-03 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_partial | TASK-23 |
-| STM-H-04 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | degraded, unavailable | TASK-23 |
-| STM-H-05 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_partial | TASK-23 |
-| STM-H-06 | LLD.md | L1 (derived) | T19, T27 | NOT_STARTED | - | healthy, degraded, unavailable | TASK-23 |
-| STM-V-01 | LLD.md | L2 (derived) | T09, T17, T23 | NOT_STARTED | - | activation_published | TASK-37 |
-| STM-V-02 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | dependency_changed | TASK-37 |
-| STM-V-03 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | revoked | TASK-37 |
-| STM-V-04 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | expired | TASK-37 |
-| STM-D-01 | LLD.md | L1 (derived) | T11, T14, T15 | NOT_STARTED | - | command_accepted | TASK-21 |
-| STM-D-02 | LLD.md | L1 (derived) | T06, T15 | NOT_STARTED | - | relay_acknowledged | TASK-21 |
-| STM-D-03 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | PERSISTED, DELIVERED | TASK-21 |
-| STM-D-04 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | PERSISTED, DELIVERED | TASK-21 |
-| STM-X-01 | LLD.md | L1 (derived) | T05, T14, T15 | NOT_STARTED | - | Terminal run resurrection: any transition out of COMPLETED, FAILED, DENIED, CANC | TASK-33 |
-| STM-X-02 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Dispatch from a rejected, expired or revoked approval, or from an approval bound | TASK-33 |
-| STM-X-03 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | PAUSED, PAUSING, CANCEL_REQUESTED or NEEDS_RECONCILIATION run dispatching a new  | TASK-33 |
-| STM-X-04 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | CANCELLED run with an unresolved effect (action in INTENT_RECORDED with claim, D | TASK-33 |
-| STM-X-05 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | PAUSED while an unresolved uncertain write would be hidden. Use STM-R-27 (flag)  | TASK-33 |
-| STM-X-06 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | Any transition out of a terminal action status. In particular VERIFIED_SUCCESS t | TASK-33 |
-| STM-X-07 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | OUTCOME_UNKNOWN to INTENT_RECORDED or DISPATCHING by automatic retry. A non-idem | TASK-33 |
-| STM-X-08 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Approval transitions out of REJECTED, EXPIRED or REVOKED. APPROVED to PENDING. C | TASK-33 |
-| STM-X-09 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | STALE, REVOKED or EXPIRED activation returning to ACTIVE. A new activation row w | TASK-33 |
-| STM-X-10 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | Run to COMPLETED without independent verification: PLANNING, EXECUTING or any st | TASK-33 |
-| STM-X-11 | LLD.md | L1 (derived) | T17, T21 | NOT_STARTED | - | Connector revision to ACTIVE without passing VALIDATED and SHADOW_READY. Mutatio | TASK-33 |
-| STM-X-12 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | A shadow or dry-run run claiming a write capability. | TASK-33 |
-| STM-X-13 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Command APPLIED or REJECTED returning to PERSISTED or DELIVERED. Applied sequenc | TASK-33 |
-| STM-X-14 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Approval decision on a run that is terminal, or by the maker of the action. | TASK-33 |
-| OBX-I-01 | LLD.md | L1 (derived) | T11, T14, T15 | NOT_STARTED | - | API acceptance. Authenticate, resolve the tenant from identity, authorize the co | TASK-21 |
-| OBX-I-02 | LLD.md | L1 (derived) | T11, T15 | NOT_STARTED | - | Durable inbox. commands has UNIQUE (tenant_id, run_id, command_id). The server g | TASK-21 |
-| OBX-I-03 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Sequence allocation. command_seq is a per-run monotonic integer taken from runs. | TASK-21 |
-| OBX-I-04 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Signal content and handler. The relay signals the workflow with a wake-up that c | TASK-21 |
-| OBX-I-05 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | Apply Tx (apply_pending_commands(run_id) activity). At each safe boundary (OBX-I | TASK-21 |
-| OBX-I-06 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | Safe boundaries. A command applies only at one of: before selecting the next ste | TASK-21 |
-| OBX-I-07 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | Late command on a terminal run. If the run is terminal when the command is appli | TASK-21 |
-| OBX-I-08 | LLD.md | L1 (derived) | T15, T20 | NOT_STARTED | - | Two acknowledgements. commands.state and outbox.state are both exposed. The UI s | TASK-21 |
-| OBX-I-09 | LLD.md | L1 (derived) | T10, T14, T17 | NOT_STARTED | - | Goal and plan invalidation on apply. revise_goal increments runs.goal_revision a | TASK-21 |
-| OBX-01 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Atomic write. Every outbox row is inserted in the same Tx as the business change | TASK-21 |
-| OBX-02 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Claim in a short Tx. The relay selects rows with state = PENDING, or state = CLA | TASK-21 |
-| OBX-03 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Deterministic workflow ID. workflow_id = "rf-run-" + tenant_id + "-" + run_id wi | TASK-21 |
-| OBX-04 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Start semantics (D-A18). The relay requests a workflow start with the stored wor | TASK-21 |
-| OBX-05 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Signal semantics. For a signal the relay sends the command reference (OBX-I-04). | TASK-21 |
-| OBX-06 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Delivery acknowledgement. After the workflow service accepts the request, the re | TASK-21 |
-| OBX-07 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Crash windows. (a) Crash before send: the lease expires and another relay claims | TASK-21 |
-| OBX-08 | LLD.md | L1 (derived) | T15, T19 | NOT_STARTED | - | Retry policy. Failed sends set next_attempt_at = now() + backoff(attempt) + jitt | TASK-21 |
-| OBX-09 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Ordering. No per-run delivery ordering is promised. Correctness does not depend  | TASK-21 |
-| OBX-10 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Lease length. lease_expires_at is longer than the configured relay request timeo | TASK-21 |
-| OBX-11 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Orphan recovery and unapplied commands. The periodic reconciler (REC-06) handles | TASK-21 |
-| OBX-12 | LLD.md | L1 (derived) | T22 | NOT_STARTED | - | No telemetry queue. OpenTelemetry is never used as a delivery or recovery channe | TASK-21 |
-| OBX-13 | LLD.md | L1 (derived) | T06, T15 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Cross-tenant relay access (A2-01, D-A17). rf_relay reads across tenants only the | TASK-21 |
-| DSP-01 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Principles. No database lock is held during network I/O. Every step is repeatabl | TASK-34 |
-| DSP-02 | LLD.md | L2 (derived) | T12, T22 | NOT_STARTED | - | Step 1, persist intent. Activity record_intent(tenant_id, logical_action_id) ins | TASK-34 |
-| DSP-02b | LLD.md | L2 (derived) | T09, T10, T14 | NOT_STARTED | - | Bound resource refresh (D-A22, A2-17). Before DSP-03, outside any Tx, the worker | TASK-34 |
-| DSP-03 | LLD.md | L2 (derived) | T09, T12, T13, T17 | NOT_STARTED | - | Step 2, authorization and claim Tx. One short Tx, with locks taken in the order  | TASK-34 |
-| DSP-04 | LLD.md | L2 (derived) | T13 | NOT_STARTED | - | Lock order. This is a global rule for every Tx that touches a run's rows, includ | TASK-34 |
-| DSP-05 | LLD.md | L2 (derived) | T09, T12, T17 | NOT_STARTED | - | Step 3a, pre-send recheck outside any Tx. The executor re-reads the claim and ch | TASK-34 |
-| DSP-06 | LLD.md | L2 (derived) | T12, T21 | NOT_STARTED | - | Step 3b, adapter call. The executor calls the write adapter with the same logica | TASK-34 |
-| DSP-07 | LLD.md | L2 (derived) | T12, T19 | NOT_STARTED | - | Result classification. The adapter call returns one of: SUCCESS_REPORTED (respon | TASK-34 |
-| DSP-08 | LLD.md | L2 (derived) | T03, T12 | NOT_STARTED | - | Record and verify. In one short Tx: set the attempt state, insert the receipts r | TASK-34 |
-| DSP-09 | LLD.md | L2 (derived) | T19, T24 | NOT_STARTED | - | Resilience controls per adapter. Timeout, retry policy, circuit breaker and rate | TASK-34 |
-| DSP-10 | LLD.md | L2 (derived) | T13 | NOT_STARTED | - | Fencing. resource_reservations.generation is a bigint that increases on every ac | TASK-34 |
-| DSP-11 | LLD.md | L2 (derived) | T09, T12 | NOT_STARTED | - | Approval reuse. The first claim consumes the approval (STM-P-06). A retry of the | TASK-34 |
-| DSP-12 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | Reservation hold and release. A reservation lease has an expiry, but expiry alon | TASK-34 |
-| DSP-13 | LLD.md | L2 (derived) | T19, T27 | NOT_STARTED | - | Budget reservation. Per budget kind (tokens, cost, wall time, steps, model calls | TASK-34 |
-| DSP-14 | LLD.md | L2 (derived) | T14, T17 | NOT_STARTED | - | Revocation boundary. A revocation committed before the DSP-03 commit blocks the  | TASK-34 |
-| DSP-15 | LLD.md | L2 (derived) | T22 | NOT_STARTED | - | Audit ordering. AUD(action.intent) and AUD(action.claimed) commit before any ada | TASK-34 |
-| REC-01 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Triggers. An action in OUTCOME_UNKNOWN. A receipt with verification_state DISCRE | TASK-35 |
-| REC-02 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Idempotent service lookup. If the capability descriptor declares reconcile_suppo | TASK-35 |
-| REC-03 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Non-idempotent or no lookup. An unknown outcome on a capability that is not idem | TASK-35 |
-| REC-04 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | Quarantine. When no trustworthy verification exists, the reservation for the res | TASK-35 |
-| REC-05 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Compensation. A compensating action is a new proposal with its own approval. Rec | TASK-35 |
-| REC-06 | LLD.md | L2 (derived) | T05, T12, T15 | NOT_STARTED | - | Periodic reconciliation. A Temporal Schedule starts a ReconciliationWorkflow tha | TASK-35 |
-| REC-07 | LLD.md | L2 (derived) | T05, T12 | NOT_STARTED | - | Restart recovery between receipt and progress signal. Every dispatch-related act | TASK-35 |
-| REC-08 | LLD.md | L2 (derived) | T10, T17, T18 | NOT_STARTED | - | Invalidation propagation. A material change (entity revision, policy, privacy, c | TASK-35 |
-| REC-09 | LLD.md | L2 (derived) | T12, T27 | NOT_STARTED | - | Reconciliation visibility. The run projection exposes unresolved_effect_count, t | TASK-35 |
-| REC-W-01 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Determinism. Workflow code contains no database access, no model call, no policy | TASK-33 |
-| REC-W-02 | LLD.md | L1 (derived) | T05, T08 | NOT_STARTED | - | Payloads. Workflow input, signals, activity inputs and results carry opaque IDs, | TASK-33 |
-| REC-W-03 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Loop shape. The workflow loop loads run state by activity, selects the next step | TASK-33 |
-| REC-W-04 | LLD.md | L1 (derived) | T05, T09, T14 | NOT_STARTED | - | Approval wait. The workflow waits on the approval decision signal and an expiry  | TASK-33 |
-| REC-W-05 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | History and Continue-As-New. History length and size limits are configured. The  | TASK-33 |
-| REC-W-06 | LLD.md | L1 (derived) | T05, T25 | NOT_STARTED | - | Versioning. Every change that alters the sequence of workflow commands uses the  | TASK-33 |
-| REC-W-07 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Replay tests. CI replays captured histories from fault-injection runs against th | TASK-33 |
-| REC-W-08 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | Activity cancellation. Cancelling an activity does not prove that the external r | TASK-33 |
-| REC-W-09 | LLD.md | L1 (derived) | T06 | NOT_STARTED | - | Namespace and tenancy. A Temporal namespace is not a tenant boundary. Tenant iso | TASK-33 |
-| REC-W-10 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Signals as wake-ups. The signal handler sets a flag and starts no activity. The  | TASK-33 |
-| REC-W-11 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | Bounded concurrency in the workflow. P0 runs write steps serially. Parallel read | TASK-33 |
-| DATA-GEN-01 | DATA_MODEL.md | L1 | T06, T11 | NOT_STARTED | - | Primary keys. Every tenant-owned table uses PRIMARY KEY (tenant_id, id) with id  | TASK-18 |
-| DATA-GEN-02 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Time. All timestamps are timestamptz, written and read as UTC. Connections set T | TASK-18 |
-| DATA-GEN-03 | DATA_MODEL.md | L1 | T03, T23 | NOT_STARTED | - | Money. Monetary amounts are numeric(38,12) in a pair <name>_amount and <name>_cu | TASK-18 |
-| DATA-GEN-04 | DATA_MODEL.md | L1 | T19, T24 | NOT_STARTED | - | Unknown versus zero. A nullable column means "unknown or not applicable". Where  | TASK-18 |
-| DATA-GEN-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Composite tenant-scoped foreign keys. Every reference between tenant tables is F | TASK-18 |
-| DATA-GEN-06 | DATA_MODEL.md | L1 | T05, T09 | NOT_STARTED | - | Status enums are text with a named CHECK (col IN (...)), not PostgreSQL enum typ | TASK-18 |
-| DATA-GEN-07 | DATA_MODEL.md | L1 | T10 | NOT_STARTED | - | Mutable aggregates carry revision bigint and change only through CAS (DATA-CAS-0 | TASK-18 |
-| DATA-GEN-08 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Tenant ID is never read from a request body. It comes from the authenticated ide | TASK-18 |
-| DATA-GEN-09 | DATA_MODEL.md | L1 | T24 | NOT_STARTED | - | Indexes. Every tenant table has an index starting with tenant_id. Status or time | TASK-18 |
-| DATA-GEN-10 | DATA_MODEL.md | L1 | T22, T28 | NOT_STARTED | - | Secrets. No table stores a secret value. secret_ref columns hold {provider, ref, | TASK-18 |
-| DATA-GEN-11 | DATA_MODEL.md | L1 | T19, T21 | NOT_STARTED | - | Text bounds. User-supplied text columns have CHECK (char_length(col) <= N). N va | TASK-18 |
-| DATA-GEN-12 | DATA_MODEL.md | L1 | T08 | NOT_STARTED | - | Sensitive content. Payload columns hold sanitized or reference data. Raw prompts | TASK-18 |
-| DATA-GEN-13 | DATA_MODEL.md | L1 | T06, T09, T12, T13, T14, T16, T17, T22 | NOT_STARTED | - | Release tier. Every table (section 3.0) and every rule row carries a tier from D | TASK-18 |
-| DATA-GEN-14 | DATA_MODEL.md | L1 | T09, T19 | NOT_STARTED | - | Reason codes. status_reason, reason_code, reject_reason_code, pause_reason and d | TASK-18 |
-| DATA-GEN-15 | DATA_MODEL.md | L1 | T05, T06 | NOT_STARTED | - | Counters and derived values. A value that can be computed from an indexed query  | TASK-18 |
-| DATA-HSH-01 | DATA_MODEL.md | L1 | T09, T10, T11 | NOT_STARTED | - | Canonical action hash. The server builds a typed hash document from validated an | TASK-18 |
-| DATA-HSH-02 | DATA_MODEL.md | L1 | T10, T17, T18 | NOT_STARTED | - | Dependency vector hash. Document {hash_version, entries: [{dep_type, dep_id, rev | TASK-18 |
-| DATA-HSH-03 | DATA_MODEL.md | L2 | T17, T23 | NOT_STARTED | - | Activation manifest hash. Document fields per H§12: tenant and scope, workflow ( | TASK-18 |
-| DATA-HSH-04 | DATA_MODEL.md | L1 | T07, T11 | NOT_STARTED | - | Request hash for idempotency (DATA-T07). SHA-256 over the method, the route temp | TASK-18 |
-| DATA-HSH-05 | DATA_MODEL.md | P1 | T09 | NOT_STARTED | - | Hash version change. A new hash_version is a code change plus migration. Approva | TASK-18 |
-| DATA-CAS-01 | DATA_MODEL.md | L1 | T10, T11 | NOT_STARTED | - | Generic CAS. Ordinary mutable updates use UPDATE t SET ..., revision = revision  | TASK-18 |
-| DATA-CAS-02 | DATA_MODEL.md | L1 | T10, T18 | NOT_STARTED | - | Entity update. In one Tx: (1) CAS UPDATE entities SET current_revision_no = $n + | TASK-18 |
-| DATA-CAS-03 | DATA_MODEL.md | L1 | T09, T17 | NOT_STARTED | - | Revocation epoch and dependency pointers. A change to membership, grant, policy, | TASK-18 |
-| DATA-CAS-04 | DATA_MODEL.md | L1 | T05, T14, T20 | NOT_STARTED | - | Event sequence, control revision and snapshot cursor. Two counters on runs have  | TASK-18 |
-| DATA-CAS-05 | DATA_MODEL.md | L1 | T20, T27 | NOT_STARTED | - | Projection lag. run_events is written in the same Tx as the state it describes,  | TASK-18 |
-| DATA-CAS-06 | DATA_MODEL.md | L1 | T19, T20 | NOT_STARTED | - | Tenant event sequence. A tenant event (DATA-T58) gets its sequence from UPDATE t | TASK-18 |
-| DATA-RLS-01 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Scope. Every table that has a tenant_id column, plus tenants, has ENABLE ROW LEV | TASK-18 |
-| DATA-RLS-02 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Policy expression. A helper rf_current_tenant() RETURNS uuid STABLE returns NULL | TASK-18 |
-| DATA-RLS-03 | DATA_MODEL.md | L1 | T06 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Transaction-local context. The tenant is set with SELECT set_config('app.tenant_ | TASK-18 |
-| DATA-RLS-04 | DATA_MODEL.md | L1 | T06, T15 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Cross-tenant work discovery. Only two cross-tenant read policies exist, and neit | TASK-18 |
-| DATA-RLS-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Identity lookup before tenant is known. rf_api gets FOR SELECT policies on princ | TASK-18 |
-| DATA-RLS-06 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit policies. audit_events has separate FOR INSERT and FOR SELECT policies for | TASK-18 |
-| DATA-RLS-07 | DATA_MODEL.md | L1 | T23 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Holdout isolation by role, not by setting. A setting such as app.holdout_access  | TASK-18 |
-| DATA-RLS-08 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | No bypass paths. No SECURITY DEFINER function reads tenant tables. Views over te | TASK-18 |
-| DATA-RLS-09 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Test contract. For every tenant table: tenant A cannot select, insert, update or | TASK-18 |
-| DATA-ROL-01 | DATA_MODEL.md | L1 | T06, T25 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Roles. rf_admin: owns all application objects, runs migrations and retention pur | TASK-18 |
-| DATA-ROL-02 | DATA_MODEL.md | L1 | T06, T28 | NOT_STARTED | - | Grants. REVOKE ALL from PUBLIC on the schema and all tables. Grants per group be | TASK-18 |
-| DATA-ROL-03 | DATA_MODEL.md | L1 | T28 | NOT_STARTED | - | Credentials. Each role has its own secret reference, per environment (dev, test, | TASK-18 |
-| DATA-ROL-04 | DATA_MODEL.md | L1 | T06, T28 | NOT_STARTED | - | Grant verification. A test compares information_schema privileges and pg_roles f | TASK-18 |
-| DATA-ROL-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Source of the grant matrix. The matrix below is derived from the Executed by col | TASK-18 |
-| DATA-AUD-01 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Append-only for application roles. audit_events grants are SELECT and INSERT onl | TASK-18 |
-| DATA-AUD-02 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit before and after. The audit event for intent and claim is inserted in the  | TASK-18 |
-| DATA-AUD-03 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit content. Actor, decision, rule IDs, reason code, request and trace IDs, re | TASK-18 |
-| DATA-IMM-01 | DATA_MODEL.md | L1 | T10, T17, T21 | NOT_STARTED | - | Immutability triggers. A BEFORE UPDATE OR DELETE trigger raises an error on: cap | TASK-18 |
-| DATA-ART-01 | DATA_MODEL.md | L1 | T01, T26 | NOT_STARTED | - | Bytes live in artifact_blobs.content (bytea). Large Objects are not used. The Ar | TASK-18 |
-| DATA-ART-02 | DATA_MODEL.md | L1 | T19, T24 | NOT_STARTED | - | Quotas. Upload is rejected above workspace_settings.max_artifact_bytes_each (HTT | TASK-18 |
-| DATA-ART-03 | DATA_MODEL.md | L1 | T21 | NOT_STARTED | - | Integrity. SHA-256 is computed while streaming the upload, compared with the cli | TASK-18 |
-| DATA-ART-04 | DATA_MODEL.md | L1 | T21, T22 | NOT_STARTED | - | Content type and safety. Only allowlisted content types are stored. Unknown bina | TASK-18 |
-| DATA-ART-05 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Immutability and deletion. Content never changes. A deletion policy sets state = | TASK-18 |
-| DATA-ART-06 | DATA_MODEL.md | L1 | T24 | NOT_STARTED | - | Memory bound. Reads and writes use bounded buffers and the per-artifact limit ke | TASK-18 |
-| DATA-RET-01 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Retention classes (labels only; durations are per-tenant configuration in worksp | TASK-18 |
-| DATA-RET-02 | DATA_MODEL.md | L3 | T06, T08 | NOT_STARTED | - | Sensitivity classes follow H§9: PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED, plus | TASK-18 |
-| DATA-RET-03 | DATA_MODEL.md | L3 | T28 | NOT_STARTED | - | Encryption at rest is deployment-managed with secret references and key rotation | TASK-18 |
-| DATA-RET-04 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Erasure and legal hold. Erasure removes active, index, cache and artifact refere | TASK-18 |
-| DATA-RET-05 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Purge jobs. retention_jobs rows track each purge with retry and a verification s | TASK-18 |
-| DATA-MIG-01 | DATA_MODEL.md | L1 | T26 | NOT_STARTED | - | Tool and layout. Alembic revisions under backend/migrations, SQLAlchemy models i | TASK-18 |
-| DATA-MIG-02 | DATA_MODEL.md | L1 | T26 | NOT_STARTED | - | One-shot job. Migrations run as a separate run-to-completion job (rf_admin), onc | TASK-18 |
-| DATA-MIG-03 | DATA_MODEL.md | L1 | T05, T25, T26 | NOT_STARTED | - | Expand and contract. Release N expands (new nullable columns, new tables, new in | TASK-18 |
-| DATA-MIG-04 | DATA_MODEL.md | P1 | T25 | NOT_STARTED | - | Destructive changes (column or table drop, type narrowing, status value removal) | TASK-18 |
-| DATA-MIG-05 | DATA_MODEL.md | P1 | T25 | NOT_STARTED | - | Rollback. Default is roll forward. Downgrade scripts exist only for expand steps | TASK-18 |
-| DATA-MIG-06 | DATA_MODEL.md | L1 | T05, T06, T26 | NOT_STARTED | - | Tests. CI runs migrations from an empty database on real PostgreSQL, then runs t | TASK-18 |
-| DATA-MIG-07 | DATA_MODEL.md | L1 | T25, T26 | NOT_STARTED | - | Temporal databases are separate (ADR-05) and are not managed by these migrations | TASK-18 |
-| API-C-01 | API_CONTRACTS.md | L1 (derived) | T01, T26 | NOT_STARTED | - | Versioning. All business endpoints are under /v1. Health endpoints are unversion | TASK-20 |
-| API-C-02 | API_CONTRACTS.md | L1 (derived) | T01, T27 | NOT_STARTED | - | OpenAPI. The OpenAPI document is generated from Pydantic models. Models use stri | TASK-20 |
-| API-C-03 | API_CONTRACTS.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant resolution. The tenant is resolved from the authenticated identity plus t | TASK-20 |
-| API-C-04 | API_CONTRACTS.md | L1 (derived) | T06, T22 | NOT_STARTED | - | Authentication. Bearer OIDC or verified JWT for API clients, same-origin session | TASK-20 |
-| API-C-05 | API_CONTRACTS.md | L1 (derived) | T03, T19, T24 | NOT_STARTED | - | Representations. IDs are UUID strings (lowercase, hyphenated). Timestamps are RF | TASK-20 |
-| API-C-06 | API_CONTRACTS.md | L1 (derived) | T06, T24 | NOT_STARTED | - | Pagination. List endpoints use cursor pagination: limit (default 50, maximum 200 | TASK-20 |
-| API-C-07 | API_CONTRACTS.md | L1 (derived) | T19, T21 | NOT_STARTED | - | Limits. Maximum JSON body 1 MiB (proposed default). Artifact upload uses the per | TASK-20 |
-| API-C-08 | API_CONTRACTS.md | L1 (derived) | T07, T11 | NOT_STARTED | - | Idempotency. Every POST, PUT and PATCH that creates or changes state requires an | TASK-20 |
-| API-C-09 | API_CONTRACTS.md | L1 (derived) | T09, T10 | NOT_STARTED | - | Compare-and-swap. A revisioned resource returns ETag: "<revision>". A change req | TASK-20 |
-| API-C-10 | API_CONTRACTS.md | L1 (derived) | T05, T11, T14 | NOT_STARTED | - | Asynchronous work. Endpoints that accept work and finish later return 202 Accept | TASK-20 |
-| API-C-11 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Overload and availability. Rate limits return 429 RATE_LIMITED with Retry-After  | TASK-20 |
-| API-C-12 | API_CONTRACTS.md | L1 (derived) | T06, T22 | NOT_STARTED | - | Safe errors. Responses never contain stack traces, SQL, provider error payloads, | TASK-20 |
-| API-C-13 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Request IDs. The server accepts an X-Request-ID of up to 64 characters from [A-Z | TASK-20 |
-| API-C-14 | API_CONTRACTS.md | L1 (derived) | T06, T09, T22 | NOT_STARTED | - | Authorization order. For every request: authenticate, resolve tenant, check the  | TASK-20 |
-| API-C-15 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Audit. Every mutation, and every denied attempt at a privileged mutation, emits  | TASK-20 |
-| API-C-16 | API_CONTRACTS.md | L1 (derived) | T22, T28 | NOT_STARTED | - | Secrets. No endpoint returns a raw secret. Connector, model profile and credenti | TASK-20 |
-| API-C-17 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Caching. Responses with tenant data set Cache-Control: no-store. Static document | TASK-20 |
-| API-C-18 | API_CONTRACTS.md | L1 (derived) | T26 | NOT_STARTED | - | Webhooks and SDK. Signed completion webhooks are P1 and are not exposed until te | TASK-20 |
-| API-001 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/live | TASK-20 |
-| API-002 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/ready | TASK-20 |
-| API-003 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/detail | TASK-20 |
-| API-004 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | identity:read | TASK-20 |
-| API-005 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/workspaces | TASK-20 |
-| API-010 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/connectors | TASK-20 |
-| API-011 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors | TASK-20 |
-| API-012 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/connectors/{id} | TASK-20 |
-| API-013 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/revisions | TASK-20 |
-| API-014 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/validate | TASK-20 |
-| API-016 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/revisions/{revision_id}/revoke | TASK-23 |
-| API-015 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/capabilities | TASK-20 |
-| API-020 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/contracts | TASK-20 |
-| API-021 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/contracts | TASK-20 |
-| API-023 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/contracts/{id}/revisions | TASK-20 |
-| API-026 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/contracts/{id}/publish | TASK-20 |
-| API-030 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/model-profiles | TASK-20 |
-| API-031 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/model-profiles | TASK-20 |
-| API-032 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/prompt-versions | TASK-20 |
-| API-033 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/prompt-versions | TASK-20 |
-| API-034 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/policies | TASK-20 |
-| API-035 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/policies | TASK-20 |
-| API-036 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/privacy-policies | TASK-20 |
-| API-037 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/privacy-policies | TASK-20 |
-| API-040 | API_CONTRACTS.md | L1 | T24 | NOT_STARTED | - | POST /v1/runs | TASK-20 |
-| API-041 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | run:read | TASK-20 |
-| API-042 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id} | TASK-20 |
-| API-043 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/runs/{id}/commands | TASK-20 |
-| API-044 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/runs/{id}/cancel | TASK-20 |
-| API-045 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/events | TASK-20 |
-| API-046 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/actions | TASK-20 |
-| API-047 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/context | TASK-20 |
-| API-048 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/artifacts | TASK-20 |
-| API-050 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | GET /v1/approvals | TASK-20 |
-| API-051 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | GET /v1/approvals/{id} | TASK-20 |
-| API-052 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/approvals/{id}/decision | TASK-20 |
-| API-053 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/approvals/{id}/revoke | TASK-20 |
-| API-055 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/actions/{id}/reconcile | TASK-20 |
-| API-060 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/eval-datasets | TASK-20 |
-| API-061 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/eval-datasets | TASK-20 |
-| API-062 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/eval-runs | TASK-20 |
-| API-064 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/eval-runs/{id} | TASK-20 |
-| API-070 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/activations | TASK-20 |
-| API-071 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/activations | TASK-20 |
-| API-072 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/activations/{id}/revoke | TASK-20 |
-| API-080 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/feedback | TASK-20 |
-| API-081 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/feedback | TASK-20 |
-| API-082 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/feedback/{id}/review | TASK-20 |
-| API-090 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/audit | TASK-20 |
-| API-091 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/audit/exports | TASK-20 |
-| API-093 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/operations | TASK-20 |
-| API-100 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/artifacts/{id} | TASK-20 |
-| API-110 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/memberships | TASK-20 |
-| API-111 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/memberships | TASK-20 |
-| API-112 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | PATCH /v1/memberships/{id} | TASK-20 |
-| API-113 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/grants | TASK-20 |
-| API-114 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/grants | TASK-20 |
-| API-115 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/workspace-settings | TASK-20 |
-| API-116 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | PATCH /v1/workspace-settings | TASK-20 |
-| API-S-01 | API_CONTRACTS.md | L1 (derived) | T20, T22 | NOT_STARTED | - | Envelope. Each SSE message has id: <sequence>, event: <type> and data: <JSON>. T | TASK-20 |
-| API-S-02 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Event type catalogue. run.created, run.status_changed, plan.revised, proposal.re | TASK-20 |
-| API-S-03 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Snapshot plus cursor. A client reads GET /v1/runs/{id} and gets last_event_seque | TASK-20 |
-| API-S-04 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Replay. The server replays committed events with sequence > cursor in order from | TASK-20 |
-| API-S-05 | API_CONTRACTS.md | L1 (derived) | T20, T27 | NOT_STARTED | - | Ordering and duplicates. Sequences per run are contiguous with no gaps (DATA-CAS | TASK-20 |
-| API-S-06 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Retention boundary. If the requested cursor is older than the earliest retained  | TASK-20 |
-| API-S-07 | API_CONTRACTS.md | L1 (derived) | T20, T26 | NOT_STARTED | - | Heartbeat and keepalive. The server sends an SSE comment line (: keepalive) at a | TASK-20 |
-| API-S-08 | API_CONTRACTS.md | L1 (derived) | T20, T22 | NOT_STARTED | - | Authentication and recheck. Each stream is authenticated at connect. The server  | TASK-20 |
-| API-S-09 | API_CONTRACTS.md | L1 (derived) | T19, T20 | NOT_STARTED | - | Bounds. The server limits open streams per principal and per tenant (429 STREAM_ | TASK-20 |
-| API-S-10 | API_CONTRACTS.md | L1 (derived) | T06, T20 | NOT_STARTED | - | Tenant isolation. A stream carries only the events of one run in the caller's te | TASK-20 |
-| API-S-11 | API_CONTRACTS.md | L1 (derived) | T20, T27 | NOT_STARTED | - | Freshness. The snapshot response carries projected_at. When the stream is discon | TASK-20 |
-| API-S-12 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | No WebSocket. The stream is server-to-client SSE. Commands go through REST. | TASK-20 |
-| API-G-01 | API_CONTRACTS.md | L1 (derived) | T04, T06, T28 | NOT_STARTED | - | Service authentication. Every request is authenticated with mutually authenticat | TASK-26 |
-| API-G-02 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Operation. POST /internal/v1/proposals. One call produces one proposal or one ty | TASK-26 |
-| API-G-03 | API_CONTRACTS.md | L1 (derived) | T04, T08, T21 | NOT_STARTED | - | Request schema (all objects forbid extra fields): see below. The gateway accepts | TASK-26 |
-| API-G-04 | API_CONTRACTS.md | L1 (derived) | T04, T19 | NOT_STARTED | - | Response schema: see below. Model-level outcomes (proposal, typed failure) retur | TASK-26 |
-| API-G-05 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Usage accounting. usage reports estimated, actual or unknown for each count. Unk | TASK-26 |
-| API-G-06 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The worker trusts nothing from the gateway. The proposal is re-validated with th | TASK-26 |
-| API-G-07 | API_CONTRACTS.md | L1 (derived) | T04, T19 | NOT_STARTED | - | No silent model switch. The request names one model profile ID and its fingerpri | TASK-26 |
-| API-G-08 | API_CONTRACTS.md | L1 (derived) | T08, T22 | NOT_STARTED | - | Logging. The gateway logs request ID, profile ID, sizes, timings, status and usa | TASK-26 |
-| API-G-09 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Limits. Maximum request size, maximum output tokens and deadline come from the r | TASK-26 |
-| API-P-01 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | Four response kinds: propose_action, clarify, finish, replan. Any other value is | TASK-25 |
-| API-P-02 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Strict validation. additionalProperties: false at every object level. Bounded st | TASK-25 |
-| API-P-03 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | Server-supplied fields are excluded from the schema and rejected if present: ten | TASK-25 |
-| API-P-04 | API_CONTRACTS.md | L1 (derived) | T04, T07, T21 | NOT_STARTED | - | arguments is validated twice more by the server: against the capability's input  | TASK-25 |
-| API-P-05 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Bounds in this schema are proposed defaults, owned by AGENT_HARNESS.md. Object d | TASK-25 |
-| PORT-21 | API_CONTRACTS.md | L1 (derived) | T01 | NOT_STARTED | - | Dependency direction. Ports are Protocol types in the application layer. Infrast | TASK-17 |
-| PORT-22 | API_CONTRACTS.md | L1 (derived) | T01, T02 | NOT_STARTED | - | Substitutability. Every port has a contract test suite that any implementation m | TASK-17 |
-| PORT-23 | API_CONTRACTS.md | L1 (derived) | T01, T12 | NOT_STARTED | - | Interface segregation. An adapter implements only the ports it supports. A write | TASK-17 |
-| PORT-24 | API_CONTRACTS.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant scope. Every port method that touches tenant data takes TenantContext. No | TASK-17 |
-| PORT-25 | API_CONTRACTS.md | L1 (derived) | T19, T22 | NOT_STARTED | - | Failure semantics. TelemetryPort never raises into business code. AuditSink rais | TASK-17 |
-| HAR-01 | AGENT_HARNESS.md | L1 | T01, T05 | NOT_STARTED | - | There MUST be one governed loop under Temporal. No other orchestrator or indepen | TASK-33 |
-| HAR-02 | AGENT_HARNESS.md | L1 | T01, T04, T28 | NOT_STARTED | - | Pi MUST be called through the lower-level model API only. Pi Agent Core MUST NOT | TASK-33 |
-| HAR-03 | AGENT_HARNESS.md | L1 | T04, T08 | NOT_STARTED | - | The gateway MUST accept only the sanitized envelope and a pinned profile, valida | TASK-33 |
-| HAR-04 | AGENT_HARNESS.md | L1 | T07, T21, T28 | NOT_STARTED | - | The gateway MUST have egress only to the configured model endpoint and no access | TASK-33 |
-| HAR-05 | AGENT_HARNESS.md | L1 | T22 | NOT_STARTED | - | Calls to the gateway MUST be authenticated per request with a mutual or scoped s | TASK-33 |
-| HAR-06 | AGENT_HARNESS.md | L1 | T05 | NOT_STARTED | - | Workflow code MUST be deterministic. All DB, model, I/O policy, randomness, exte | TASK-33 |
-| HAR-07 | AGENT_HARNESS.md | L1 | T05, T08 | NOT_STARTED | - | Workflow history and activity payloads MUST carry only opaque IDs and sanitized  | TASK-33 |
-| HAR-08 | AGENT_HARNESS.md | L1 | T19, T24 | NOT_STARTED | - | Model, read and write activities MUST run on separate bounded pools with tenant  | TASK-33 |
-| HAR-09 | AGENT_HARNESS.md | L2 | T12, T19 | NOT_STARTED | - | Retry policy MUST be set per activity. A non-idempotent write MUST NOT be auto-r | TASK-33 |
-| HAR-10 | AGENT_HARNESS.md | L1 | T04 | NOT_STARTED | - | A proposal MUST be one of propose_action, clarify, finish, replan. Free-form tex | TASK-33 |
-| HAR-11 | AGENT_HARNESS.md | L1 | T04, T07 | NOT_STARTED | - | Actor, tenant, scope, risk, authority, action ID and budgets MUST be supplied by | TASK-33 |
-| HAR-12 | AGENT_HARNESS.md | L1 | T04, T10 | NOT_STARTED | - | Validation MUST forbid extra fields, forbid coercion of identifiers, bound lengt | TASK-33 |
-| HAR-13 | AGENT_HARNESS.md | L1 | T03, T12 | NOT_STARTED | - | A finish response MUST NOT complete a run without independent verification of re | TASK-33 |
-| HAR-14 | AGENT_HARNESS.md | L1 | T04, T19 | NOT_STARTED | - | Repair MUST be bounded and counted against budgets. Policy denials MUST NOT be r | TASK-33 |
-| HAR-15 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | The harness MUST detect repeated proposal fingerprints and stop with a typed rea | TASK-33 |
-| HAR-16 | AGENT_HARNESS.md | L1 | T19, T24 | NOT_STARTED | - | Budgets for model calls, tokens, cost, wall time, steps, retries, tool calls, pa | TASK-33 |
-| HAR-17 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | Unknown usage MUST be charged conservatively and cost recorded as unknown, never | TASK-33 |
-| HAR-18 | AGENT_HARNESS.md | L1 | T14, T19 | NOT_STARTED | - | Budget exhaustion MUST stop the run explicitly and MUST NOT skip reconciliation. | TASK-33 |
-| HAR-19 | AGENT_HARNESS.md | L1 | T04, T09 | NOT_STARTED | - | The model MUST NOT change budgets, ceilings or policy. An operator increase MUST | TASK-33 |
-| HAR-20 | AGENT_HARNESS.md | L1 | T14, T15 | NOT_STARTED | - | Steering commands MUST be authenticated, revision-checked, deduplicated by comma | TASK-33 |
-| HAR-21 | AGENT_HARNESS.md | L1 | T14, T15, T20 | NOT_STARTED | - | The UI and API MUST expose pending versus applied for each command. Outbox deliv | TASK-33 |
-| HAR-22 | AGENT_HARNESS.md | L2 | T14 | NOT_STARTED | - | Commands MUST apply at safe boundaries. After pause, cancel or revoke is applied | TASK-33 |
-| HAR-23 | AGENT_HARNESS.md | L1 | T10, T14, T17 | NOT_STARTED | - | revise_goal, replan and revoke_capability MUST invalidate dependent plans, summa | TASK-33 |
-| HAR-24 | AGENT_HARNESS.md | L1 | T15 | NOT_STARTED | - | A late or duplicate command MUST NOT resurrect a terminal run or apply twice. | TASK-33 |
-| HAR-25 | AGENT_HARNESS.md | L2 | T14 | NOT_STARTED | - | Pause MUST NOT hide an unresolved uncertain write. Reconciliation obligation sur | TASK-33 |
-| HAR-26 | AGENT_HARNESS.md | L1 | T10, T18 | NOT_STARTED | - | A model result whose envelope dependencies changed MUST be discarded and context | TASK-33 |
-| HAR-27 | AGENT_HARNESS.md | L1 | T18 | NOT_STARTED | - | Policy and privacy checks MUST use current authoritative facts, not the summariz | TASK-33 |
-| HAR-28 | AGENT_HARNESS.md | L2 | T13 | NOT_STARTED | - | Writes MUST be serial within a run in P0. Parallel reads MUST need explicit cont | TASK-33 |
-| HAR-29 | AGENT_HARNESS.md | L1 | T17, T19 | NOT_STARTED | - | The model profile MUST be pinned per run. Fallback MUST be explicit, activated a | TASK-33 |
-| HAR-30 | AGENT_HARNESS.md | L1 | T04 | NOT_STARTED | - | A provider without acceptable structured output MUST yield MODEL_UNSUPPORTED. Pa | TASK-33 |
-| HAR-31 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | Model outage, timeout, oversize or malformed output MUST end as a typed failure  | TASK-33 |
-| HAR-32 | AGENT_HARNESS.md | L2 | T09, T12 | NOT_STARTED | - | Every dispatch MUST pass final authorization, intent record, claim and approval  | TASK-33 |
-| HAR-33 | AGENT_HARNESS.md | L2 | T05, T12 | NOT_STARTED | - | Restart between receipt and progress signal MUST re-read the receipt and MUST NO | TASK-33 |
-| HAR-34 | AGENT_HARNESS.md | L1 | T08 | NOT_STARTED | - | The harness MUST write no hidden reasoning. Only a short justification, labelled | TASK-33 |
-| HAR-35 | AGENT_HARNESS.md | L1 | T05, T15 | NOT_STARTED | - | Continue-As-New MUST occur only at a safe checkpoint and MUST carry pending comm | TASK-33 |
-| HAR-36 | AGENT_HARNESS.md | L1 | T16 | NOT_STARTED | - | Shadow and dry-run modes MUST expose no write capability to the harness, and a m | TASK-33 |
-| HAR-37 | AGENT_HARNESS.md | L1 | T04, T10, T14 | NOT_STARTED | - | Planning MUST go through the Planner port, implemented by the plan_next_step act | TASK-33 |
-| HAR-38 | AGENT_HARNESS.md | L1 | T14, T15 | NOT_STARTED | - | The Temporal signal for commands MUST carry only a pending marker and a watermar | TASK-33 |
-| HAR-39 | AGENT_HARNESS.md | L1 | T24 | NOT_STARTED | - | Activities MUST run on the task queues rf-workflow, rf-model, rf-read, rf-write  | TASK-33 |
-| HAR-40 | AGENT_HARNESS.md | L2 | T12, T15 | NOT_STARTED | - | External-effect reconciliation and orphan-run recovery MUST run as Temporal work | TASK-33 |
-| HAR-41 | AGENT_HARNESS.md | L1 | T19, T26 | NOT_STARTED | - | A missing provider key MUST surface as MODEL_UNAVAILABLE on model activities and | TASK-33 |
-| HAR-42 | AGENT_HARNESS.md | L1 | T10, T14 | NOT_STARTED | - | Commands MUST be checked against expected_control_revision. runs.control_revisio | TASK-33 |
-| HAR-43 | AGENT_HARNESS.md | L1 | T03, T04 | NOT_STARTED | - | The model MUST NOT perform arithmetic. Deterministic business computation MUST b | TASK-33 |
-| HAR-44 | AGENT_HARNESS.md | L2 | T12, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability named by | TASK-33 |
-| CTX-01 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Working context, execution memory and knowledge memory MUST be separate. Working | TASK-25 |
-| CTX-02 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The engine MUST NOT append conversation history without bound. | TASK-25 |
-| CTX-03 | CONTEXT_ENGINE.md | L1 (derived) | T08, T18 | NOT_STARTED | - | The pipeline stages MUST run in the order in section 3, with privacy filtering b | TASK-25 |
-| CTX-04 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | Stage 1 MUST load the latest verified facts by version. Unverified values MUST N | TASK-25 |
-| CTX-05 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | Stale and duplicate records MUST be excluded from active context. | TASK-25 |
-| CTX-06 | CONTEXT_ENGINE.md | L1 (derived) | T08 | NOT_STARTED | - | Fields MUST be classified and minimized to the step's allowlist. An unknown clas | TASK-25 |
-| CTX-07 | CONTEXT_ENGINE.md | L1 (derived) | T08, T19 | NOT_STARTED | - | A privacy component error MUST fail closed with no unfiltered fallback. | TASK-25 |
-| CTX-08 | CONTEXT_ENGINE.md | L1 (derived) | T03, T18 | NOT_STARTED | - | Projection MUST preserve exact decimal, currency and unit values and MUST NOT us | TASK-25 |
-| CTX-09 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Summaries MUST be advisory, carry source revisions, and MUST NOT be the sole sou | TASK-25 |
-| CTX-10 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | The envelope MUST carry a dependency version vector. | TASK-25 |
-| CTX-11 | CONTEXT_ENGINE.md | L1 (derived) | T07, T08 | NOT_STARTED | - | The envelope MUST carry the allowed capability set and the destination classific | TASK-25 |
-| CTX-12 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The envelope MUST carry provenance for each cited fact. | TASK-25 |
-| CTX-13 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The envelope MUST carry explicit truncation indicators. Partial data MUST NOT be | TASK-25 |
-| CTX-14 | CONTEXT_ENGINE.md | L1 (derived) | T18, T19 | NOT_STARTED | - | The envelope MUST carry the budget ledger (allocation, estimate, output reserve, | TASK-25 |
-| CTX-15 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The default allocation MUST follow section 5 for an 8,192-token profile and be r | TASK-25 |
-| CTX-16 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Rebalancing MUST follow the rules in section 5.2. | TASK-25 |
-| CTX-17 | CONTEXT_ENGINE.md | L1 (derived) | T18, T24 | NOT_STARTED | - | A safety margin MUST be reserved. | TASK-25 |
-| CTX-18 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | 4K, 16K and 32K profiles MUST be used only when the pinned profile declares supp | TASK-25 |
-| CTX-19 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Mandatory facts, policy constraints, pending approval and provenance MUST NOT be | TASK-25 |
-| CTX-20 | CONTEXT_ENGINE.md | L1 (derived) | T07 | NOT_STARTED | - | Prompts MUST separate trusted instructions from delimited untrusted evidence. Do | TASK-25 |
-| CTX-21 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Retrieval MUST use PostgreSQL full-text search scoped by tenant, permission, dat | TASK-25 |
-| CTX-22 | CONTEXT_ENGINE.md | L1 (derived) | T07, T21 | NOT_STARTED | - | The model MUST obtain additional data only through approved narrow read capabili | TASK-25 |
-| CTX-23 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Citations MUST resolve to authorized artifact or row versions and to the exact r | TASK-25 |
-| CTX-24 | CONTEXT_ENGINE.md | L1 (derived) | T10 | NOT_STARTED | - | Memory updates MUST use compare-and-swap on the expected revision and keep immut | TASK-25 |
-| CTX-25 | CONTEXT_ENGINE.md | L1 (derived) | T10 | NOT_STARTED | - | Unverified model guesses MUST be rejected as canonical updates. | TASK-25 |
-| CTX-26 | CONTEXT_ENGINE.md | L1 (derived) | T10, T17 | NOT_STARTED | - | A superseded revision MUST invalidate dependent plans, approvals, activations, s | TASK-25 |
-| CTX-27 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | After an update, only the newest revision MUST enter active context and retrieva | TASK-25 |
-| CTX-28 | CONTEXT_ENGINE.md | L1 (derived) | T10, T25 | NOT_STARTED | - | Deletion, correction, supersession, expiration and legal retention MUST be disti | TASK-25 |
-| CTX-29 | CONTEXT_ENGINE.md | L1 (derived) | T25 | NOT_STARTED | - | Erasure MUST remove active, index, cache and artifact references. The system MUS | TASK-25 |
-| CTX-30 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Caches MUST hold only sanitized material and MUST be scoped by tenant, identity  | TASK-25 |
-| CTX-31 | CONTEXT_ENGINE.md | L1 (derived) | T08 | NOT_STARTED | - | Provider prompt caching MUST be optional and used only where allowed. | TASK-25 |
-| CTX-32 | CONTEXT_ENGINE.md | L1 (derived) | T18, T24 | NOT_STARTED | - | Token metrics MUST separate estimated input, actual input and output, cached, re | TASK-25 |
-| CTX-33 | CONTEXT_ENGINE.md | L1 (derived) | T19 | NOT_STARTED | - | Unknown usage or cost MUST be recorded as unknown and counted conservatively, ne | TASK-25 |
-| CTX-34 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | A proposal returning after a dependency change MUST be invalidated and context r | TASK-25 |
-| CTX-35 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Policy and privacy checks MUST use current authoritative facts, not the summariz | TASK-25 |
-| CTX-36 | CONTEXT_ENGINE.md | L1 (derived) | T05, T08 | NOT_STARTED | - | Temporal history MUST contain no raw prompt, PII or file content, only opaque re | TASK-25 |
-| CTX-37 | CONTEXT_ENGINE.md | L1 (derived) | T27 | NOT_STARTED | - | The Context Inspector MUST show metadata only by default, and MUST label unknown | TASK-25 |
-| CTX-38 | CONTEXT_ENGINE.md | L1 (derived) | T18, T23, T24 | NOT_STARTED | - | Efficiency claims MUST come from the measurement plan against an uncompressed ba | TASK-25 |
-| SEC-01 | SECURITY.md | L1 | T22 | NOT_STARTED | - | API bearer tokens MUST be validated for signature, issuer, audience, expiration, | TASK-19 |
-| SEC-02 | SECURITY.md | L1 | T02, T26 | NOT_STARTED | - | The production profile MUST require a configured identity provider and MUST fail | TASK-19 |
-| SEC-03 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The browser session MUST be same-origin, backed by a verified identity, with coo | TASK-19 |
-| SEC-04 | SECURITY.md | L1 | T22 | NOT_STARTED | - | State-changing browser requests MUST carry CSRF protection and pass Origin or Re | TASK-19 |
-| SEC-05 | SECURITY.md | L1 | T22 | NOT_STARTED | - | CORS MUST allow only configured origins and MUST NOT use a wildcard with credent | TASK-19 |
-| SEC-06 | SECURITY.md | L1 | T02, T09, T26 | NOT_STARTED | - | Demo accounts MUST be demo-profile only, created through environment or admin se | TASK-19 |
-| SEC-07 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | No shared root token, provider key or bearer token MUST reach frontend code, loc | TASK-19 |
-| SEC-08 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Service accounts MUST be scoped to tenant, resource and action, and MUST be rota | TASK-19 |
-| SEC-09 | SECURITY.md | L1 | T09, T14, T17 | NOT_STARTED | - | Session and grant revocation MUST be enforced before each sensitive read and bef | TASK-19 |
-| SEC-10 | SECURITY.md | L1 | T06, T22 | NOT_STARTED | - | The API MUST return 401, 403 or a scoped 404 to avoid resource discovery, with s | TASK-19 |
-| SEC-90 | SECURITY.md | L1 | T09, T22, T26 | NOT_STARTED | - | Dev and demo MUST use the Dex OIDC provider with static users whose bcrypt hashe | TASK-19 |
-| SEC-11 | SECURITY.md | L1 | T06, T09 | NOT_STARTED | - | Authorization MUST be role plus tenant, resource and action grants. Role members | TASK-19 |
-| SEC-12 | SECURITY.md | L1 | T06 | NOT_STARTED | - | The tenant MUST come from authenticated identity and permitted workspace. A tena | TASK-19 |
-| SEC-13 | SECURITY.md | L1 | T06, T20 | NOT_STARTED | - | Every ID-bearing route, including SSE, artifacts and exports, MUST authorize tha | TASK-19 |
-| SEC-14 | SECURITY.md | L1 | T06, T26 | NOT_STARTED | - | Protected tables MUST use RLS with an application role that is not owner and has | TASK-19 |
-| SEC-15 | SECURITY.md | L2 | T09, T14, T17 | NOT_STARTED | - | Authorization MUST be rechecked immediately before dispatch against current memb | TASK-19 |
-| SEC-16 | SECURITY.md | L1 | T20 | NOT_STARTED | - | Each SSE stream MUST be authenticated, recheck membership and revocation periodi | TASK-19 |
-| SEC-17 | SECURITY.md | L2 | T06, T22 | NOT_STARTED | - | Approval, activation, evaluation and operational health endpoints MUST each have | TASK-19 |
-| SEC-18 | SECURITY.md | L3 | T06, T27 | NOT_STARTED | - | Search and the command palette MUST list only resources the principal may access | TASK-19 |
-| SEC-19 | SECURITY.md | L1 | T07, T09 | NOT_STARTED | - | Policy MUST default to deny. | TASK-19 |
-| SEC-20 | SECURITY.md | L2 | T09 | NOT_STARTED | - | A hard deny MUST win over allow and approval, and approvers MUST NOT be able to  | TASK-19 |
-| SEC-21 | SECURITY.md | L1 | T09, T17 | NOT_STARTED | - | Policy evaluation MUST cover membership, action, resource, purpose, capability v | TASK-19 |
-| SEC-22 | SECURITY.md | L1 | T17 | NOT_STARTED | - | Policy updates MUST create an immutable revision, an audit diff and a revocation | TASK-19 |
-| SEC-23 | SECURITY.md | L1 | T04, T07 | NOT_STARTED | - | LLM-authored policy MUST NOT auto-apply. Model output MUST NOT change policy. | TASK-19 |
-| SEC-24 | SECURITY.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST allow only the scoped workflow and capability set, and MUST NOT  | TASK-19 |
-| SEC-25 | SECURITY.md | L3 | T27 | NOT_STARTED | - | A policy preview MUST NOT authorize anything. | TASK-19 |
-| SEC-26 | SECURITY.md | L2 | T09 | NOT_STARTED | - | An approval MUST bind a canonical action hash computed by deterministic canonica | TASK-19 |
-| SEC-27 | SECURITY.md | L2 | T09 | NOT_STARTED | - | Maker and checker MUST be separate for consequential demo writes. Self-approval  | TASK-19 |
-| SEC-28 | SECURITY.md | L2 | T09, T27 | NOT_STARTED | - | The reviewer MUST see all material fields through an authorized view. Redaction  | TASK-19 |
-| SEC-29 | SECURITY.md | L2 | T09, T10 | NOT_STARTED | - | Approval decisions MUST carry an expected revision. Consumption and revocation M | TASK-19 |
-| SEC-30 | SECURITY.md | L2 | T09 | NOT_STARTED | - | Dispatch MUST recompute the action hash and compare it to the approved hash and  | TASK-19 |
-| SEC-31 | SECURITY.md | L2 | T09, T22 | NOT_STARTED | - | An approval MUST bind secret references, not secret values. | TASK-19 |
-| SEC-32 | SECURITY.md | L2 | T12 | NOT_STARTED | - | A reconciliation action MUST NOT assert success without evidence. Manual attesta | TASK-19 |
-| SEC-33 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Data MUST be classified. Unknown classes and unapproved external providers MUST  | TASK-19 |
-| SEC-34 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Inference input MUST pass minimization, Presidio, deterministic recognizers, dom | TASK-19 |
-| SEC-35 | SECURITY.md | L1 | T08, T19 | NOT_STARTED | - | Failure of a required privacy component MUST fail closed with no unfiltered fall | TASK-19 |
-| SEC-36 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Egress to model, ticket API, telemetry and exports MUST be scanned, and model ou | TASK-19 |
-| SEC-37 | SECURITY.md | L1 | T06, T08 | NOT_STARTED | - | Pseudonyms MUST be opaque, tenant and run scoped, with the mapping protected and | TASK-19 |
-| SEC-38 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Canary tests MUST inspect actual outbound requests, Temporal history, DB events, | TASK-19 |
-| SEC-39 | SECURITY.md | L1 | T08, T23 | NOT_STARTED | - | The system MUST NOT claim complete PII protection. Measured limitations MUST be  | TASK-19 |
-| SEC-40 | SECURITY.md | L1 | T08, T22 | NOT_STARTED | - | Audit and logs MUST record counts and rule IDs, not sensitive strings. | TASK-19 |
-| SEC-41 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Transport MUST be encrypted. Protected storage MUST use deployment-managed keys. | TASK-19 |
-| SEC-42 | SECURITY.md | L3 | T25 | NOT_STARTED | - | Retention per data category, tenant export and deletion, and purge jobs with ret | TASK-19 |
-| SEC-43 | SECURITY.md | L1 | T05, T08 | NOT_STARTED | - | No raw sensitive data MUST be stored in Temporal history or other immutable hist | TASK-19 |
-| SEC-44 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Internal calls (worker to gateway, worker to connector worker if any, API to wor | TASK-19 |
-| SEC-45 | SECURITY.md | L1 | T04, T21, T26 | NOT_STARTED | - | The Pi gateway MUST reach only its configured model endpoint, with no access to  | TASK-19 |
-| SEC-46 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Worker and adapter credentials MUST be scoped independently of the API identity. | TASK-19 |
-| SEC-47 | SECURITY.md | L1 | T06, T26 | NOT_STARTED | - | Temporal UI and API, PostgreSQL and the Pi gateway MUST NOT be exposed to the pu | TASK-19 |
-| SEC-48 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Admin configuration MUST NOT become an unrestricted proxy. Destinations and plug | TASK-19 |
-| SEC-49 | SECURITY.md | L1 | T19, T24 | NOT_STARTED | - | Per-tenant admission limits MUST apply to evaluation and validation runs as well | TASK-19 |
-| SEC-89 | SECURITY.md | L1 | T07, T21, T26 | NOT_STARTED | - | The Pi gateway MUST join internal networks only. A dedicated egress proxy (Squid | TASK-19 |
-| SEC-91 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Worker-to-gateway calls MUST carry a short-lived HS256 token signed with a per-d | TASK-19 |
-| SEC-92 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Documentation MUST state that Temporal in dev and demo has no authentication and | TASK-19 |
-| SEC-95 | SECURITY.md | L1 | T06, T15 | NOT_STARTED | - | The outbox relay database role MUST read only outbox and the commands id and sta | TASK-19 |
-| SEC-96 | SECURITY.md | L1 | T15, T21, T22 | NOT_STARTED | - | The public API process MUST NOT run adapters, connector validation, Presidio or  | TASK-19 |
-| SEC-50 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Connector configuration MUST store secret references only. No API or UI MUST ret | TASK-19 |
-| SEC-51 | SECURITY.md | L1 | T09, T22 | NOT_STARTED | - | A secret MUST be resolved just in time, only after authorization of the capabili | TASK-19 |
-| SEC-52 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Secrets MUST NOT appear in model context, browser, Temporal history, traces, log | TASK-19 |
-| SEC-53 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Rotation MUST be documented and tested: the new secret version is used and the o | TASK-19 |
-| SEC-54 | SECURITY.md | L1 | T28 | NOT_STARTED | - | .env.example MUST hold placeholders only. Real .env files MUST be ignored. Secre | TASK-19 |
-| SEC-93 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Secret references MUST be resolved through a SecretResolver port. The dev and de | TASK-19 |
-| SEC-94 | SECURITY.md | L1 | T16, T22 | NOT_STARTED | - | Connector revisions MUST carry separate read_secret_ref and write_secret_ref. Sh | TASK-19 |
-| SEC-55 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | The console MUST be served with a strict Content-Security-Policy that disallows  | TASK-19 |
-| SEC-56 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The console MUST forbid framing by other origins through CSP frame-ancestors and | TASK-19 |
-| SEC-57 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Production MUST use TLS and send HSTS. HTTP MUST redirect to HTTPS. | TASK-19 |
-| SEC-58 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | Output MUST be escaped. Raw HTML MUST NOT be rendered. Markdown MUST be sanitize | TASK-19 |
-| SEC-59 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | The console MUST send X-Content-Type-Options: nosniff, a restrictive Referrer-Po | TASK-19 |
-| SEC-60 | SECURITY.md | L1 | T06, T22 | NOT_STARTED | - | Artifact download MUST authorize per request, use a safe content type and dispos | TASK-19 |
-| SEC-97 | SECURITY.md | L1 | T20, T22, T26 | NOT_STARTED | - | The reverse proxy (Caddy) MUST terminate TLS, send HSTS and the CSP headers, and | TASK-19 |
-| SEC-61 | SECURITY.md | L2 | T22 | NOT_STARTED | - | Mandatory audit events MUST be persisted before a consequential dispatch and aft | TASK-19 |
-| SEC-62 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The runtime application role MUST have append-only access to audit tables. It MU | TASK-19 |
-| SEC-63 | SECURITY.md | L3 | T22 | NOT_STARTED | - | A hash chain over audit events and signed exports with a documented trust anchor | TASK-19 |
-| SEC-64 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Documentation MUST state that audit is not tamper-proof against database superus | TASK-19 |
-| SEC-65 | SECURITY.md | L1 | T08, T22 | NOT_STARTED | - | Telemetry MUST be a separate channel with sampled traces, no raw prompts, no sen | TASK-19 |
-| SEC-66 | SECURITY.md | L1 | T28 | NOT_STARTED | - | Dependency versions MUST be locked (Python lock, Node lockfile). Library version | TASK-19 |
-| SEC-67 | SECURITY.md | L1 | T26, T28 | NOT_STARTED | - | Container images MUST be pinned by tag and digest. Official Temporal and Postgre | TASK-19 |
-| SEC-68 | SECURITY.md | L3 | T28 | NOT_STARTED | - | A software bill of materials MUST be produced per release image. Licence notices | TASK-19 |
-| SEC-69 | SECURITY.md | L1 | T28 | NOT_STARTED | - | CI MUST run dependency vulnerability scanning, image scanning and secret scannin | TASK-19 |
-| SEC-70 | SECURITY.md | L1 | T28 | NOT_STARTED | - | CI workflows MUST use least-privilege tokens. Secrets MUST NOT be exposed to wor | TASK-19 |
-| SEC-71 | SECURITY.md | L1 | T28 | NOT_STARTED | - | No credentials MUST be present in Git history or .kiro. Rotation MUST be documen | TASK-19 |
-| SEC-72 | SECURITY.md | L1 | T02 | NOT_STARTED | - | Production image build contexts MUST exclude tests, eval datasets, fixtures and  | TASK-19 |
-| SEC-73 | SECURITY.md | L1 | T02, T21 | NOT_STARTED | - | Runtime package installation and arbitrary code execution from a workflow manife | TASK-19 |
-| SEC-74 | SECURITY.md | L2 | T09, T16 | NOT_STARTED | - | In the demo profile, users MUST NOT be able to activate arbitrary external write | TASK-19 |
-| SEC-75 | SECURITY.md | L1 | T09, T26 | NOT_STARTED | - | The demo MUST use separate operator and reviewer accounts, per-tenant quotas, an | TASK-19 |
-| SEC-76 | SECURITY.md | L3 | T28 | NOT_STARTED | - | Judge or reviewer credentials MUST be delivered only through private channels, n | TASK-19 |
-| SEC-77 | SECURITY.md | L1 | T19, T24 | NOT_STARTED | - | The demo MUST apply rate limits, quotas, upload and output bounds, and backpress | TASK-19 |
-| SEC-78 | SECURITY.md | L1 | T16, T23 | NOT_STARTED | - | Shadow, dry-run and evaluation replay MUST use physically read-only credentials. | TASK-19 |
-| SEC-79 | SECURITY.md | L1 | T03, T16, T21 | NOT_STARTED | - | SQL: connect with a read-only user on approved views and procedures with field l | TASK-19 |
-| SEC-80 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Files: read a fixed configured directory or an approved uploaded artifact. Canon | TASK-19 |
-| SEC-81 | SECURITY.md | L2 | T12, T21 | NOT_STARTED | - | REST: use fixed host, path and method templates, schema validation, scoped token | TASK-19 |
-| SEC-82 | SECURITY.md | L3 | T17, T21 | NOT_STARTED | - | MCP: pin server and tool allowlist, inspect advertised schemas, register approve | TASK-19 |
-| SEC-83 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Registration MUST validate signatures or configured trust and schema constraints | TASK-19 |
-| SEC-84 | SECURITY.md | L1 | T04, T21 | NOT_STARTED | - | Model-chosen URLs, hosts, ports, SQL strings, shell commands and filesystem path | TASK-19 |
-| SEC-85 | SECURITY.md | L3 | T21, T22 | NOT_STARTED | - | Exports to spreadsheet-compatible formats MUST neutralize formula injection. | TASK-19 |
-| SEC-86 | SECURITY.md | P1 | T22 | NOT_STARTED | - | Signed completion webhooks MUST NOT be exposed until tested. They MUST use allow | TASK-19 |
-| SEC-87 | SECURITY.md | L1 | T19 | NOT_STARTED | - | Rate limit, timeout, retry limit and circuit breaker MUST apply per adapter. | TASK-19 |
-| SEC-88 | SECURITY.md | L1 | T17, T23 | NOT_STARTED | - | Grader and holdout access MUST be protected separately from ordinary run context | TASK-19 |
-| UI-01 | UI_UX_SPEC.md | L1 | T02, T27 | NOT_STARTED | - | Every screen MUST render data from the real API. No hardcoded successful run, no | TASK-29 |
-| UI-02 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The UI MUST be a projection of server state and MUST NOT be authority. Browser s | TASK-29 |
-| UI-03 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A control for a feature or endpoint that is not implemented MUST be absent or vi | TASK-29 |
-| UI-04 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Status MUST NOT rely on colour alone. Every status carries a text label and an i | TASK-29 |
-| UI-05 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The UI MUST NOT show success before a committed backend response. It MUST show p | TASK-29 |
-| UI-06 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The default landing MUST be the working Overview, not a marketing page. No decor | TASK-29 |
-| UI-07 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | No secret MUST appear in network responses, local storage, session storage, URLs | TASK-29 |
-| UI-08 | UI_UX_SPEC.md | L1 | T24, T27 | NOT_STARTED | - | "No data" and "zero" MUST be displayed differently. Unknown cost or usage MUST b | TASK-29 |
-| UI-146 | UI_UX_SPEC.md | L1 | T16, T27 | NOT_STARTED | - | While the write capability is unregistered (release level L1), the UI MUST NOT s | TASK-29 |
-| UI-09 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST define semantic tokens for colour, spacing, radius, typography and m | TASK-29 |
-| UI-10 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Text and meaningful non-text UI MUST meet the WCAG 2.2 AA contrast thresholds (4 | TASK-29 |
-| UI-11 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Colour roles MUST be as in section 2.1 (graphite base, violet focus, emerald suc | TASK-29 |
-| UI-12 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Status MUST use the encoding table in section 2.2 for every status shown in list | TASK-29 |
-| UI-13 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Typography SHOULD use a system sans-serif stack for UI text and a monospace stac | TASK-29 |
-| UI-14 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Spacing SHOULD use a 4 px base scale. Targets MUST be at least 24 by 24 CSS px ( | TASK-29 |
-| UI-15 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Motion MUST be limited to transitions and status changes (panel open, node state | TASK-29 |
-| UI-16 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST honour prefers-reduced-motion. With reduced motion, transitions are  | TASK-29 |
-| UI-17 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The theme preference MUST be stored locally only (no server, no secret). It MUST | TASK-29 |
-| UI-18 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Focus MUST be visible on every interactive element using focus-ring, and MUST NO | TASK-29 |
-| UI-19 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST use the ADR-01 stack and MUST NOT add a WebSocket transport. | TASK-29 |
-| UI-20 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Route-based code splitting MUST be used. Graph and chart modules MUST be lazy lo | TASK-29 |
-| UI-21 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The UI MUST NOT render raw HTML. Markdown MUST be sanitized. Output MUST be esca | TASK-29 |
-| UI-22 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST use the generated OpenAPI client and types for every call. Hand-writ | TASK-29 |
-| UI-23 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Icons MUST have a visible text label or an accessible name. Icon-only buttons MU | TASK-29 |
-| UI-24 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Every chart MUST have a table or text alternative and MUST show the time window  | TASK-29 |
-| UI-25 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The top bar MUST show the brand, the workspace switcher, the command palette tri | TASK-29 |
-| UI-26 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | The workspace switcher MUST list only workspaces returned by GET /v1/workspaces. | TASK-29 |
-| UI-27 | UI_UX_SPEC.md | L3 | T06, T27 | NOT_STARTED | - | The command palette (Ctrl/Cmd+K) MUST search only authorized resources and navig | TASK-29 |
-| UI-28 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | The connection status MUST show one of: Connected, Reconnecting, Offline, Stale, | TASK-29 |
-| UI-29 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The left sidebar MUST be collapsible, list the 13 menus in README order (Documen | TASK-29 |
-| UI-30 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Each page MUST show breadcrumbs, a page title and context-sensitive actions. Act | TASK-29 |
-| UI-31 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The shell MUST provide these keyboard shortcuts, all listed in a ? help dialog:  | TASK-29 |
-| UI-32 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Below 768 px the sidebar MUST become a drawer, tables MUST become stacked cards, | TASK-29 |
-| UI-33 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | At 1440 px the large graph views MUST use split panes with a resizable inspector | TASK-29 |
-| UI-34 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The sidebar MUST show the status of the active run when there is one and link to | TASK-29 |
-| UI-35 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | Logout MUST abort the SSE stream, clear query caches and in-memory state, and sh | TASK-29 |
-| UI-36 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | Each page MUST implement the loading, empty, error, 403, 404, offline, reconnect | TASK-29 |
-| UI-37 | UI_UX_SPEC.md | L1 | T06, T27 | NOT_STARTED | - | A 403 and a scoped 404 MUST NOT reveal whether a resource exists. | TASK-29 |
-| UI-38 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | Error displays MUST show request_id when present and MUST NOT show stack traces, | TASK-29 |
-| UI-39 | UI_UX_SPEC.md | L1 | T09, T20 | NOT_STARTED | - | On 409 or 412 the UI MUST refetch, update the panel, drop any pending confirmati | TASK-29 |
-| UI-40 | UI_UX_SPEC.md | L1 | T19, T27 | NOT_STARTED | - | On 429 or 503 the UI MUST show the retry advice from the response and MUST NOT r | TASK-29 |
-| UI-41 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Lists MUST use cursor pagination with server-side filtering and sorting. | TASK-29 |
-| UI-42 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Each timestamp MUST show the zone as UTC or as the user's local zone with a UTC  | TASK-29 |
-| UI-43 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The reducer MUST apply only events for the current tenant and run with a sequenc | TASK-29 |
-| UI-44 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | On a sequence gap the reducer MUST buffer boundedly or request an authoritative  | TASK-29 |
-| UI-45 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | After a stream disconnect the client MUST reconnect using Last-Event-ID. If repl | TASK-29 |
-| UI-46 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The reducer MUST drop duplicate and out-of-order events and MUST NOT apply them  | TASK-29 |
-| UI-47 | UI_UX_SPEC.md | L1 | T20, T22 | NOT_STARTED | - | A stream that closes because of expired auth or revoked membership MUST end in t | TASK-29 |
-| UI-48 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Event handling MUST be batched. The graph layout MUST NOT be recomputed for ever | TASK-29 |
-| UI-49 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | Every TanStack Query key MUST include the tenant ID, the principal ID and the sc | TASK-29 |
-| UI-50 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | Queries MUST be cancellable. A navigation or tenant change MUST cancel in-flight | TASK-29 |
-| UI-51 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | URL state MAY hold filters, sort, pagination cursor, selected run ID, selected n | TASK-29 |
-| UI-52 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | A page refresh MUST restore the run view from the URL by loading a fresh snapsho | TASK-29 |
-| UI-53 | UI_UX_SPEC.md | L1 | T14, T20 | NOT_STARTED | - | A mutation response MUST be shown as "Accepted, pending" until a committed state | TASK-29 |
-| UI-54 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | Approval, rejection, revocation and activation MUST NOT use optimistic UI. The a | TASK-29 |
-| UI-55 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | A steering command MUST show in the "pending commands" list until the projection | TASK-29 |
-| UI-56 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | A changed snapshot revision MUST invalidate cached queries and any confirmation  | TASK-29 |
-| UI-57 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | On logout or workspace switch the client MUST, in order: abort SSE, cancel queri | TASK-29 |
-| UI-58 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The UI MUST NOT write tokens, secrets, run payloads or tenant data to local stor | TASK-29 |
-| UI-59 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | The graph MUST be derived from persisted steps, attempts and events. It MUST NOT | TASK-29 |
-| UI-60 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The graph and the timeline MUST be alternate projections of the same events and  | TASK-29 |
-| UI-61 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A proposed, an authorized, a dispatched and a verified action MUST look differen | TASK-29 |
-| UI-62 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | A pending approval node MUST be visually distinct and MUST open the exact review | TASK-29 |
-| UI-63 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A node selection MUST open a type-specific inspector with details, dependencies  | TASK-29 |
-| UI-64 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph MUST support zoom, pan and fit-to-view with keyboard and visible contr | TASK-29 |
-| UI-65 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | A disconnected UI MUST display the last event time and a stale warning. All data | TASK-29 |
-| UI-66 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The graph MUST apply a node cap with virtualization or pagination. The cap MUST  | TASK-29 |
-| UI-67 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A list alternative of the same data (ordered by sequence, with the same status e | TASK-29 |
-| UI-68 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Screen-reader announcements MUST use a polite live region for status changes (fo | TASK-29 |
-| UI-69 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Mission Control MUST NOT include a drag-and-drop execution editor or any control | TASK-29 |
-| UI-70 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | The steering controls (pause, resume, cancel, replan, clarify, and revise goal,  | TASK-29 |
-| UI-71 | UI_UX_SPEC.md | L2 | T12, T14 | NOT_STARTED | - | A paused or cancel-requested run with an unresolved uncertain outcome MUST show  | TASK-29 |
-| UI-72 | UI_UX_SPEC.md | L1 | T24, T27 | NOT_STARTED | - | Overview MUST show runtime health, active, queued and recent runs, pending appro | TASK-29 |
-| UI-73 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Overview MUST distinguish no data from zero. | TASK-29 |
-| UI-74 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Overview MUST show quick start and readiness warnings only from actual API state | TASK-29 |
-| UI-75 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | Overview MUST poll rather than assume a live stream, and MUST show the data age. | TASK-29 |
-| UI-76 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Mission Control MUST render the wireframe regions of section 7.1 using actual pr | TASK-29 |
-| UI-77 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | Each steering control MUST call the endpoint listed above and MUST show pending  | TASK-29 |
-| UI-78 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | The approve and reject controls MUST be visible only to a user the API reports a | TASK-29 |
-| UI-79 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | The review drawer MUST show the exact material fields, destination, risk, resour | TASK-29 |
-| UI-80 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | Page refresh MUST restore the run view (UI-52). | TASK-29 |
-| UI-81 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Studio MUST separate editable drafts from immutable published revisions in layou | TASK-29 |
-| UI-82 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Studio MUST show server validation results and MUST NOT treat client-side checks | TASK-29 |
-| UI-83 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Studio MUST NOT offer arbitrary code or unsafe URL entry. | TASK-29 |
-| UI-84 | UI_UX_SPEC.md | L1 | T10, T20 | NOT_STARTED | - | Publish MUST send the exact draft revision. A 409 or 412 MUST trigger UI-39. | TASK-29 |
-| UI-85 | UI_UX_SPEC.md | L1 | T16, T27 | NOT_STARTED | - | The shadow, live and dry run buttons MUST appear enabled only when the server re | TASK-29 |
-| UI-86 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph preview MUST be a read-only preview with a list alternative. | TASK-29 |
-| UI-87 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The form MUST accept a secret reference only. The UI MUST NOT display, store or  | TASK-29 |
-| UI-88 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A newly registered connector MUST NOT be shown as enabled. Lifecycle and health  | TASK-29 |
-| UI-89 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Validate MUST show "accepted" on 202 and then the observed result, never complet | TASK-29 |
-| UI-90 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Validation evidence MUST list what was tested, the result and what was not teste | TASK-29 |
-| UI-91 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Unsafe configuration MUST be rejected by the server and the UI MUST show the fie | TASK-29 |
-| UI-92 | UI_UX_SPEC.md | L3 | T21 | NOT_STARTED | - | If the MCP spike did not succeed, the UI MUST NOT show an enabled MCP connector. | TASK-29 |
-| UI-93 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | An edit MUST create a new version. The UI MUST NOT offer in-place edit of a publ | TASK-29 |
-| UI-94 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | The UI MUST NOT collect raw provider keys unless an authorized secure setup flow | TASK-29 |
-| UI-95 | UI_UX_SPEC.md | P1 | T17, T27 | NOT_STARTED | - | A fallback MUST be displayed as an explicit profile with its activation state, a | TASK-29 |
-| UI-96 | UI_UX_SPEC.md | L2 | T27 | NOT_STARTED | - | The UI MUST show policy revision diffs with text markers and MUST state that har | TASK-29 |
-| UI-97 | UI_UX_SPEC.md | L2 | T17, T20 | NOT_STARTED | - | Activation and revocation MUST require confirmation, MUST show the evidence and  | TASK-29 |
-| UI-98 | UI_UX_SPEC.md | L2 | T27 | NOT_STARTED | - | Destructive and privileged changes MUST show a confirmation naming the target an | TASK-29 |
-| UI-99 | UI_UX_SPEC.md | P1 | T27 | NOT_STARTED | - | An outcome preview, when it exists, MUST be labelled as a preview and not as aut | TASK-29 |
-| UI-100 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | The panel MUST show exact operation, destination, risk, material fields (redacte | TASK-29 |
-| UI-101 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | Approve, reject and revoke MUST ask for confirmation and a reason, and MUST send | TASK-29 |
-| UI-102 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | The UI MUST NOT display "approved" until the committed decision is read back (UI | TASK-29 |
-| UI-103 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | On 409 or 412 the panel MUST refetch, show what changed and require a fresh revi | TASK-29 |
-| UI-104 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | A user who is the requester MUST see the item without decision controls and with | TASK-29 |
-| UI-105 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | Expired, rejected, revoked and consumed approvals MUST show a distinct state wit | TASK-29 |
-| UI-106 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Filtering and sorting MUST be server-side with cursor pagination. | TASK-29 |
-| UI-107 | UI_UX_SPEC.md | L2 | T12, T27 | NOT_STARTED | - | Run detail MUST show timeline, action attempts, verified receipts, errors, retri | TASK-29 |
-| UI-108 | UI_UX_SPEC.md | L2 | T12, T27 | NOT_STARTED | - | The UI MUST distinguish a verified receipt from a manual attestation. A run with | TASK-29 |
-| UI-109 | UI_UX_SPEC.md | L1 | T06, T22 | NOT_STARTED | - | Artifact access MUST go through GET /v1/artifacts/{id} and the UI MUST NOT rende | TASK-29 |
-| UI-110 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | Audit export MUST show pending and ready states and MUST NOT show success on the | TASK-29 |
-| UI-111 | UI_UX_SPEC.md | L3 | T08, T18 | NOT_STARTED | - | The page MUST show only sanitized metadata. It MUST NOT show the raw prompt by d | TASK-29 |
-| UI-112 | UI_UX_SPEC.md | L3 | T18, T24 | NOT_STARTED | - | Estimated and actual tokens MUST be shown separately. Unknown values MUST be sho | TASK-29 |
-| UI-113 | UI_UX_SPEC.md | L3 | T18 | NOT_STARTED | - | Reduction versus baseline MUST be displayed only when measured, together with th | TASK-29 |
-| UI-114 | UI_UX_SPEC.md | L3 | T10, T18 | NOT_STARTED | - | Fact revisions MUST show provenance and superseded status, and invalidation reas | TASK-29 |
-| UI-115 | UI_UX_SPEC.md | L1 | T23, T27 | NOT_STARTED | - | The report MUST show real measurements with sample count, denominator, configura | TASK-29 |
-| UI-116 | UI_UX_SPEC.md | L1 | T23, T27 | NOT_STARTED | - | PASS, FAIL and INCONCLUSIVE MUST be visually and textually distinct. | TASK-29 |
-| UI-117 | UI_UX_SPEC.md | L2 | T17, T23 | NOT_STARTED | - | The activation action MUST be disabled with a reason when evidence is stale, inc | TASK-29 |
-| UI-118 | UI_UX_SPEC.md | L3 | T23 | NOT_STARTED | - | Feedback MUST NOT enter a dataset until reviewed and sanitized. The UI MUST NOT  | TASK-29 |
-| UI-119 | UI_UX_SPEC.md | L1 | T23 | NOT_STARTED | - | The Evaluation Lab MUST NOT expose holdout data to ordinary run contexts or edit | TASK-29 |
-| UI-120 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | Metrics MUST show window, sample size and timestamp, and MUST show unknown or un | TASK-29 |
-| UI-121 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | The page MUST NOT display an SLO, availability percentage or capacity claim that | TASK-29 |
-| UI-122 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | The page MUST NOT show sensitive host or deployment details beyond what the auth | TASK-29 |
-| UI-123 | UI_UX_SPEC.md | L3 | T27, T28 | NOT_STARTED | - | Docs MUST be public-safe static content and MUST NOT contain secrets, employer d | TASK-29 |
-| UI-124 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Docs MUST describe limitations and unimplemented features in text. Future featur | TASK-29 |
-| UI-125 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | Markdown MUST be sanitized. | TASK-29 |
-| UI-126 | UI_UX_SPEC.md | L3 | T06, T27 | NOT_STARTED | - | Admin tabs MUST be absent or disabled for users without the grant, with the reas | TASK-29 |
-| UI-127 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | Retention, quota and membership changes MUST send the expected revision, be show | TASK-29 |
-| UI-128 | UI_UX_SPEC.md | L3 | T22, T27 | NOT_STARTED | - | Preferences stored locally MUST NOT contain secrets or tenant data. | TASK-29 |
-| UI-129 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | A destructive action MUST require a confirmation dialog naming the target and ef | TASK-29 |
-| UI-130 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | All functionality MUST be operable by keyboard with a logical focus order, visib | TASK-29 |
-| UI-131 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Dialogs MUST trap focus, have an accessible name and close on Escape. | TASK-29 |
-| UI-132 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Form controls MUST have programmatic labels. Errors MUST be associated with fiel | TASK-29 |
-| UI-133 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph MUST have an accessible list alternative with identical information (U | TASK-29 |
-| UI-134 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Status changes MUST be announced through polite live regions with rate limiting. | TASK-29 |
-| UI-135 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The UI MUST support 200% zoom and text spacing without loss of content, and MUST | TASK-29 |
-| UI-136 | UI_UX_SPEC.md | L3 | T22, T27 | NOT_STARTED | - | The UI MUST not use a time limit that cannot be extended. Session expiry MUST wa | TASK-29 |
-| UI-137 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Layouts MUST be verified at 360, 768 and 1440 px. | TASK-29 |
-| UI-138 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The initial compressed JavaScript SHOULD be at most 300 KB where feasible, with  | TASK-29 |
-| UI-139 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | LCP SHOULD be at most 2.5 s and INP SHOULD be at most 200 ms under the documente | TASK-29 |
-| UI-140 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The graph MUST remain interactive at the node cap set from measurement (OI-UI-05 | TASK-29 |
-| UI-141 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | A Playwright suite MUST cover the flows above against the real API. | TASK-29 |
-| UI-142 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | A screenshot comparison MUST cover each menu at 360, 768 and 1440 px in light an | TASK-29 |
-| UI-143 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | A browser test MUST assert that no secret, token or tenant data is in local stor | TASK-29 |
-| UI-144 | UI_UX_SPEC.md | L2 | T20 | NOT_STARTED | - | A browser test MUST cover SSE refresh, disconnect, gap, duplicate, out-of-order  | TASK-29 |
-| UI-145 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | A browser test MUST assert that a tenant switch purges caches, graph, evidence a | TASK-29 |
-| EVAL-01 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | The system MUST grade the actual business outcome with independent expected outc | TASK-28 |
-| EVAL-02 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | An evaluation dataset MUST carry labelled provenance, a synthetic or public desi | TASK-28 |
-| EVAL-03 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Dataset versions MUST be immutable. A change produces a new version with a new c | TASK-28 |
-| EVAL-04 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Expected answers MUST be owned by reviewers independently of the implementation. | TASK-28 |
-| EVAL-05 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Holdout cases MUST NOT be injected into model context, prompts or retrieval, and | TASK-28 |
-| EVAL-06 | EVALUATION_SPEC.md | L1 | T06, T23 | NOT_STARTED | - | Grader and holdout access MUST be protected separately from ordinary run context | TASK-28 |
-| EVAL-07 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | Baseline and candidate MUST run over the identical record snapshot, or a clearly | TASK-28 |
-| EVAL-08 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Monetary comparison MUST use exact decimal arithmetic with an explicitly defined | TASK-28 |
-| EVAL-09 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Every reconciliation case MUST assert missing-record handling and unmatched coun | TASK-28 |
-| EVAL-10 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | If input changed or verification failed, the case MUST be INCONCLUSIVE and MUST  | TASK-28 |
-| EVAL-11 | EVALUATION_SPEC.md | L1 | T23, T24 | NOT_STARTED | - | The system MUST report the metrics in H§12: business correctness, task success,  | TASK-28 |
-| EVAL-12 | EVALUATION_SPEC.md | L1 | T17, T23 | NOT_STARTED | - | Pass thresholds MUST be declared and hashed before an evaluation starts. A thres | TASK-28 |
-| EVAL-13 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | An evaluation MUST fail if required case coverage is missing. The denominator an | TASK-28 |
-| EVAL-14 | EVALUATION_SPEC.md | L1 | T16 | NOT_STARTED | - | Shadow evaluation MUST use physically read-only credentials and expose no write  | TASK-28 |
-| EVAL-15 | EVALUATION_SPEC.md | L1 | T16 | NOT_STARTED | - | A read endpoint with side effects, or one whose classification is unknown, MUST  | TASK-28 |
-| EVAL-16 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | Shadow runs MUST record timestamps and data revisions for baseline and candidate | TASK-28 |
-| EVAL-17 | EVALUATION_SPEC.md | L2 | T12, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability and an e | TASK-28 |
-| EVAL-18 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | An LLM judge, if used, MUST use a separate grader prompt and model, MUST be cali | TASK-28 |
-| EVAL-19 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | A model judge MUST NOT override a deterministic business or safety assertion. | TASK-28 |
-| EVAL-20 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Every report MUST store config, data and grader hashes, metrics, per-case eviden | TASK-28 |
-| EVAL-21 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | A validation report MUST include what was not tested. | TASK-28 |
-| EVAL-22 | EVALUATION_SPEC.md | L2 | T17 | NOT_STARTED | - | The activation manifest MUST be an immutable canonical hash over the fields in s | TASK-28 |
-| EVAL-23 | EVALUATION_SPEC.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST require complete and current evidence, no critical failed or unk | TASK-28 |
-| EVAL-24 | EVALUATION_SPEC.md | L2 | T17 | NOT_STARTED | - | The system MUST compare current dependencies with the manifest at admission and  | TASK-28 |
-| EVAL-25 | EVALUATION_SPEC.md | L2 | T14, T17 | NOT_STARTED | - | In-progress runs MUST NOT continue unsafe writes after revocation. Revocation be | TASK-28 |
-| EVAL-26 | EVALUATION_SPEC.md | L2 | T17, T23 | NOT_STARTED | - | Activation MUST NOT be automatic. There is no automatic promotion from feedback  | TASK-28 |
-| EVAL-27 | EVALUATION_SPEC.md | P1 | T17 | NOT_STARTED | - | A new model fallback MUST have a valid activation for the equivalent profile. Co | TASK-28 |
-| EVAL-28 | EVALUATION_SPEC.md | L1 | T06, T07, T08, T16, T22 | NOT_STARTED | - | Security gates (EVAL-M05 counters) MUST be non-waivable for any advertised relea | TASK-28 |
-| EVAL-29 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | Feedback MUST be reviewed, sanitized and versioned before it becomes an evaluati | TASK-28 |
-| EVAL-30 | EVALUATION_SPEC.md | P1 | T16, T23 | NOT_STARTED | - | Evaluation replay MUST use sanitized recorded inputs, an explicit replay marker  | TASK-28 |
-| EVAL-31 | EVALUATION_SPEC.md | L1 | T19 | NOT_STARTED | - | Evaluation and validation runs MUST be subject to per-tenant admission limits. | TASK-28 |
-| EVAL-32 | EVALUATION_SPEC.md | L3 | T06, T09 | NOT_STARTED | - | A public demo user MUST NOT activate arbitrary external writes, modify policy or | TASK-28 |
-| EVAL-33 | EVALUATION_SPEC.md | L1 | T08, T23 | NOT_STARTED | - | The evaluation report MUST NOT contain raw PII, secrets or holdout expected answ | TASK-28 |
-| EVAL-34 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | The financial-reconciliation case catalogue (section 14) MUST be present in the  | TASK-28 |
-| EVAL-35 | EVALUATION_SPEC.md | L1 | T23, T24 | NOT_STARTED | - | Evaluation reports MUST not fabricate measurements. Unknown cost or usage is rep | TASK-28 |
-| EVAL-36 | EVALUATION_SPEC.md | L1 | T02, T16, T23 | NOT_STARTED | - | The shadow baseline MUST be the customer's existing process, read through a regi | TASK-28 |
-| EVAL-37 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Expected outcomes MUST be authored independently under evals/, not derived from  | TASK-28 |
-| TS-01 | TEST_STRATEGY.md | L1 (derived) | T01 | NOT_STARTED | - | The repository MUST have suites tests/{unit,architecture,contract,integration,e2 | TASK-14 |
-| TS-02 | TEST_STRATEGY.md | L1 (derived) | T02 | NOT_STARTED | - | All test fixtures MUST live under tests/fixtures or examples. Examples are runna | TASK-14 |
-| TS-03 | TEST_STRATEGY.md | L1 (derived) | T01, T02 | NOT_STARTED | - | Fakes MAY be injected through ports in test code only. Unit tests may mock ports | TASK-14 |
-| TS-04 | TEST_STRATEGY.md | L1 (derived) | T23 | NOT_STARTED | - | Test expectations MUST derive from approved requirements (RF, INV, H§ rules), no | TASK-14 |
-| TS-05 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | An author MUST NOT approve their own change or their own test oracle. Reviewers  | TASK-14 |
-| TS-06 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Test failures MUST follow the failure protocol in section 5. | TASK-14 |
-| TS-07 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | A test MUST NOT be weakened, skipped or altered merely to match a broken impleme | TASK-14 |
-| TS-08 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Reports MUST distinguish passed, failed and skipped. A skip is never a pass. | TASK-14 |
-| TS-09 | TEST_STRATEGY.md | L1 (derived) | T04 | NOT_STARTED | - | Real provider tests MUST be skipped when no test key is configured, MUST be repo | TASK-14 |
-| TS-10 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Ordinary deterministic CI MUST NOT require a paid API. | TASK-14 |
-| TS-11 | TEST_STRATEGY.md | L1 (derived) | T26, T28 | NOT_STARTED | - | CI MUST run formatting, lint and type checks, architecture constraints, migratio | TASK-14 |
-| TS-12 | TEST_STRATEGY.md | L1 (derived) | T03, T05, T12 | NOT_STARTED | - | Integration tests MUST use Testcontainers or other disposable real dependencies, | TASK-14 |
-| TS-13 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Every invariant INV-01..INV-20 MUST map to at least one automated test (section  | TASK-14 |
-| TS-14 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Property-based tests (Hypothesis) MUST cover the catalogue in section 7. | TASK-14 |
-| TS-15 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Chaos cases MUST cover the catalogue in section 8. | TASK-14 |
-| TS-16 | TEST_STRATEGY.md | L1 (derived) | T24 | NOT_STARTED | - | Performance tests MUST be separate from functional tests and MUST report hardwar | TASK-14 |
-| TS-17 | TEST_STRATEGY.md | L1 (derived) | T04, T20, T27 | NOT_STARTED | - | TypeScript unit tests (Vitest) MUST cover the proposal gateway and UI transforma | TASK-14 |
-| TS-18 | TEST_STRATEGY.md | L1 (derived) | T28 | NOT_STARTED | - | Dependencies and lockfiles MUST be pinned. .env.example holds placeholders only. | TASK-14 |
-| TS-19 | TEST_STRATEGY.md | L1 (derived) | T02, T06 | NOT_STARTED | - | Test resources MUST be scoped. Dev, test and example environments use distinct c | TASK-14 |
-| TS-20 | TEST_STRATEGY.md | L1 (derived) | T26 | NOT_STARTED | - | Each T test MUST store an evidence artifact (section 6). No "all tests green" cl | TASK-14 |
-| TS-21 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Independent reviewers MUST inspect critical changes and test oracles. | TASK-14 |
-| TS-22 | TEST_STRATEGY.md | L1 (derived) | T02 | NOT_STARTED | - | Production images MUST contain no tests, eval datasets, examples, fixtures or fa | TASK-14 |
-| TS-23 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Kiro hooks MUST trigger the relevant tests (section 11) and MUST NOT expose secr | TASK-14 |
-| TS-24 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | The CI gate table (section 10) MUST declare which suites run on PR, main and rel | TASK-14 |
-| DEP-01 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | The profiles dev, test, demo and production MUST exist and be documented with th | TASK-50 |
-| DEP-02 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | One documented command (docker compose --profile demo up --build or an equivalen | TASK-50 |
-| DEP-03 | DEPLOYMENT.md | L1 | T02, T26 | NOT_STARTED | - | The production profile MUST be documented separately, MUST contain no demo seed, | TASK-50 |
-| DEP-04 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | Only the proxy (or platform ingress) MAY be reachable from the public network. T | TASK-50 |
-| DEP-05 | DEPLOYMENT.md | L1 | T22 | NOT_STARTED | - | Internal services MUST authenticate with scoped credentials. A private network M | TASK-50 |
-| DEP-06 | DEPLOYMENT.md | L1 | T07, T21 | NOT_STARTED | - | The Pi gateway MUST reach only its configured model endpoint, through the egress | TASK-50 |
-| DEP-07 | DEPLOYMENT.md | L1 | T28 | NOT_STARTED | - | Secrets MUST be injected by the deployment (secret files or store), scoped per s | TASK-50 |
-| DEP-08 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Official, supported Temporal and PostgreSQL images MUST be pinned. A development | TASK-50 |
-| DEP-09 | DEPLOYMENT.md | L1 | T25, T26 | NOT_STARTED | - | Migrations MUST run once through an explicit one-shot job, with a version-compat | TASK-50 |
-| DEP-10 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Persistent volumes, resource caps, readiness checks, health dependencies and res | TASK-50 |
-| DEP-11 | DEPLOYMENT.md | L3 | T28 | NOT_STARTED | - | Containers MUST be non-root where feasible, with minimal filesystem and capabili | TASK-50 |
-| DEP-12 | DEPLOYMENT.md | L1 | T02 | NOT_STARTED | - | Production image build contexts MUST exclude tests, eval datasets and examples.  | TASK-50 |
-| DEP-13 | DEPLOYMENT.md | L1 | T02, T28 | NOT_STARTED | - | Demo, dev and test environments MUST use distinct credentials, database names an | TASK-50 |
-| DEP-14 | DEPLOYMENT.md | L2 | T05 | NOT_STARTED | - | Workers MUST be versioned. Replay tests MUST run before upgrades. Workers MUST d | TASK-50 |
-| DEP-15 | DEPLOYMENT.md | L3 | T26 | NOT_STARTED | - | The demo MUST be isolated, MUST have restricted capabilities and quotas, MUST be | TASK-50 |
-| DEP-16 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | The CI plan in section 9 MUST be implemented with least-privilege permissions, n | TASK-50 |
-| DEP-17 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Live provider evaluation MUST be a separate gated job. A skipped live job MUST N | TASK-50 |
-| DEP-18 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Full-stack RAM, CPU and disk MUST be measured (SPK-08) before the stack is claim | TASK-50 |
-| DEP-19 | DEPLOYMENT.md | L3 | T26 | NOT_STARTED | - | A live demo URL MUST NOT be a fake or placeholder. If no hosting option is feasi | TASK-50 |
-| DEP-20 | DEPLOYMENT.md | L1 | T26 (derived) | NOT_STARTED | - | Any public exposure, account creation or spend MUST have recorded owner approval | TASK-50 |
-| DEP-21 | DEPLOYMENT.md | L2 | T25 | NOT_STARTED | - | Backups of the application database and the Temporal databases MUST exist, be en | TASK-50 |
-| DEP-22 | DEPLOYMENT.md | L3 | T26 (derived) | NOT_STARTED | - | The operational guide MUST list capacity, alert thresholds, logs, health, backup | TASK-50 |
-| DEP-23 | DEPLOYMENT.md | L1 | T05 | NOT_STARTED | - | Graceful shutdown and a bounded stop grace period MUST be configured for api, re | TASK-50 |
-| DEP-24 | DEPLOYMENT.md | L3 | T25 | NOT_STARTED | - | No document or UI MAY claim full failover before it is tested. | TASK-50 |
-| DEP-25 | DEPLOYMENT.md | L1 | T22, T28 | NOT_STARTED | - | Demo accounts for operator, reviewer and admin MUST be distinct and created thro | TASK-50 |
-| DEP-26 | DEPLOYMENT.md | L1 | T19, T26 | NOT_STARTED | - | Liveness MUST check only the process. API readiness MUST check only the applicat | TASK-50 |
-| DEP-27 | DEPLOYMENT.md | L1 | T01, T15, T21 | NOT_STARTED | - | There MUST be no reconciler container. Reconciliation and the periodic sweep run | TASK-50 |
-| DEP-28 | DEPLOYMENT.md | L1 | T08, T28 | NOT_STARTED | - | Connector secrets MUST be provisioned as files in a read-only mounted secrets di | TASK-50 |
-| DEP-29 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | Temporal schema setup MUST be a separate one-shot temporal-schema job with its o | TASK-50 |
-| DEP-30 | DEPLOYMENT.md | L1 | T09, T12, T13, T14, T16, T17, T22, T26 | NOT_STARTED | - | A deployment profile MUST NOT register a write capability descriptor until the L | TASK-50 |
+| ID | Design source | Tier | Tests | Status | Evidence | Summary | Task | Kind |
+|---|---|---|---|---|---|---|---|---|
+| INV-01 | README.md | L1 (derived) | T04, T07 (derived) | NOT_STARTED | - | Pi returns a structured proposal only. It never calls adapters, runs a tool loop | TASK-26 | constraint |
+| INV-02 | README.md | L1 (derived) | T05 (derived) | NOT_STARTED | - | Temporal is the only durable scheduler and control-flow authority. No second orc | TASK-33 | constraint |
+| INV-03 | README.md | L1 (derived) | T05, T06 (derived) | NOT_STARTED | - | PostgreSQL Run Store owns authoritative business state. Browser, process memory  | TASK-18 | constraint |
+| INV-04 | README.md | L1 (derived) | T07, T09 (derived) | NOT_STARTED | - | Every capability invocation passes deterministic policy evaluation and final aut | TASK-31 | constraint |
+| INV-05 | README.md | L1 (derived) | T08 (derived) | NOT_STARTED | - | Model context is bounded by a token budget, sanitized by the privacy pipeline an | TASK-24, TASK-25 | constraint |
+| INV-06 | README.md | L1 (derived) | T10, T14 (derived) | NOT_STARTED | - | A newer verified entity revision supersedes older values in active context, retr | TASK-25 | constraint |
+| INV-07 | README.md | L1 (derived) | T25 (derived) | NOT_STARTED | - | Superseded revisions and audit evidence remain available as history according to | TASK-18, TASK-46 | constraint |
+| INV-08 | README.md | L1 (derived) | T10, T11 (derived) | NOT_STARTED | - | Concurrent updates use compare-and-swap or row locks. A stale write is rejected, | TASK-18 | constraint |
+| INV-09 | README.md | L2 (derived) | T09 (derived) | NOT_STARTED | - | An approval binds to a canonical action hash, tenant, resource versions and expi | TASK-32 | constraint |
+| INV-10 | README.md | L2 (derived) | T09, T10 (derived) | NOT_STARTED | - | Any change to a bound material field, resource version or dependency invalidates | TASK-32 | constraint |
+| INV-11 | README.md | L1 (derived) | T22 (derived) | NOT_STARTED | - | A capability that is not authorized for the run cannot cause credential resoluti | TASK-22 | constraint |
+| INV-12 | README.md | L2 (derived) | T12 (derived) | NOT_STARTED | - | A dispatch whose outcome is not known enters OUTCOME_UNKNOWN / NEEDS_RECONCILIAT | TASK-35 | constraint |
+| INV-13 | README.md | L2 (derived) | T12 (derived) | NOT_STARTED | - | A retry reuses the logical action ID and idempotency key. A non-idempotent write | TASK-34 | constraint |
+| INV-14 | README.md | L1 (derived) | T16 | NOT_STARTED | - | Shadow and dry-run modes use read-only credentials and expose no write capabilit | TASK-27 | constraint |
+| INV-15 | README.md | L2 (derived) | T17 | NOT_STARTED | - | A material change to any field in the activation manifest invalidates the activa | TASK-37 | constraint |
+| INV-16 | README.md | L1 (derived) | T14, T15 (derived) | NOT_STARTED | - | Steering commands are authenticated, revision-checked, deduplicated by command I | TASK-33 | constraint |
+| INV-17 | README.md | L1 (derived) | T19 (derived) | NOT_STARTED | - | Per-run budgets for tokens, cost, wall time, steps, model calls, tool calls, ret | TASK-33 | constraint |
+| INV-18 | README.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant isolation holds for database rows (RLS), memory, artifacts, caches, retri | TASK-18, TASK-56 | constraint |
+| INV-19 | README.md | L2 (derived) | T22 | NOT_STARTED | - | Mandatory audit events are persisted before a consequential dispatch and after i | TASK-40 | constraint |
+| INV-20 | README.md | L1 (derived) | T02 | NOT_STARTED | - | Production modules contain no mock behaviour, sample-data fallback or demo branc | TASK-14 | constraint |
+| PRD-U-01 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Integration engineer | TASK-51 | informational |
+| PRD-U-02 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Configure goals, business invariants and workflow versions; request shadow and a | TASK-51 | informational |
+| PRD-U-03 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Start and steer runs (pause, resume, cancel, clarify, revise goal, replan, revok | TASK-51 | informational |
+| PRD-U-04 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Independent reviewer | TASK-51 | informational |
+| PRD-U-05 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Security administrator | TASK-51 | informational |
+| PRD-U-06 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Read evidence: audit events, receipts, run history, evaluation reports. | TASK-51 | informational |
+| PRD-U-07 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Platform operator | TASK-51 | informational |
+| PRD-U-08 | PRD.md | L3 (derived) | T26 (derived) | NOT_STARTED | - | Service account | TASK-51 | informational |
+| PRD-G-01 | PRD.md | L3 (derived) | T03, T23, T26 | NOT_STARTED | - | One complete adoption path works end to end: Connect, Validate, Shadow, Activate | TASK-51 | informational |
+| PRD-G-02 | PRD.md | L3 (derived) | T03, T23 | NOT_STARTED | - | Business results are correct, not merely fluent. | TASK-51 | informational |
+| PRD-G-03 | PRD.md | L3 (derived) | T06, T07, T09, T16, T21, T22 | NOT_STARTED | - | No unauthorized side effect. | TASK-51 | informational |
+| PRD-G-04 | PRD.md | L3 (derived) | T16 | NOT_STARTED | - | Shadow and dry-run modes cannot write. | TASK-51 | informational |
+| PRD-G-05 | PRD.md | L3 (derived) | T05, T12, T15, T19 | NOT_STARTED | - | Runs survive failure with predictable outcomes. | TASK-51 | informational |
+| PRD-G-06 | PRD.md | L3 (derived) | T17 | NOT_STARTED | - | Activation is bound to current evidence. | TASK-51 | informational |
+| PRD-G-07 | PRD.md | L3 (derived) | T09, T14 | NOT_STARTED | - | Humans approve the exact action. | TASK-51 | informational |
+| PRD-G-08 | PRD.md | L3 (derived) | T08 | NOT_STARTED | - | Sensitive data does not leave the trusted boundary. | TASK-51 | informational |
+| PRD-G-09 | PRD.md | L3 (derived) | T18, T24 | NOT_STARTED | - | Context is bounded and measurable. | TASK-51 | informational |
+| PRD-G-10 | PRD.md | L3 (derived) | T20, T27 | NOT_STARTED | - | The console is usable and accessible. | TASK-51 | informational |
+| PRD-G-11 | PRD.md | L3 (derived) | T02, T26, T28 | NOT_STARTED | - | Deployment is reproducible and supply chain is controlled. | TASK-51 | informational |
+| PRD-G-12 | PRD.md | L3 (derived) | T24, T27 | NOT_STARTED | - | Performance targets are measured and honestly reported. | TASK-51 | informational |
+| PRD-G-13 | PRD.md | L3 (derived) | T26, T28 | NOT_STARTED | - | Claims match what is built. | TASK-51 | informational |
+| PRD-NG-01 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | An unrestricted coding agent, a shell or filesystem agent. | TASK-51 | informational |
+| PRD-NG-02 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A fake demo dashboard, a chatbot wrapper, or a hardcoded successful run. | TASK-51 | informational |
+| PRD-NG-03 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A universal replacement for enterprise systems. | TASK-51 | informational |
+| PRD-NG-04 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A second orchestration framework (no LangGraph, CrewAI, ADK, Kafka or Redis) or  | TASK-51 | informational |
+| PRD-NG-05 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Pi as an execution controller or tool-loop owner. Pi returns a structured propos | TASK-51 | informational |
+| PRD-NG-06 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Agent swarms or independent delegated controllers. | TASK-51 | informational |
+| PRD-NG-07 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Mock behaviour, sample-data fallback or demo branches in production modules. Mis | TASK-51 | informational |
+| PRD-NG-08 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A public direct tool-execution endpoint, or arbitrary model-chosen URLs, hosts,  | TASK-51 | informational |
+| PRD-NG-09 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Arbitrary code execution from a workflow editor or manifest, or runtime package  | TASK-51 | informational |
+| PRD-NG-10 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Automatic promotion of feedback or evaluation results to production prompts, pol | TASK-51 | informational |
+| PRD-NG-11 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Treating evaluation as authorization of individual actions, or activation as a r | TASK-51 | informational |
+| PRD-NG-12 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A shared privileged demo identity, default coordinator, persona headers, or mode | TASK-51 | informational |
+| PRD-NG-13 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Returning raw secrets from any UI or API. Putting credentials in model context,  | TASK-51 | informational |
+| PRD-NG-14 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Claims of first-of-kind, exactly-once effects, rollback of irreversible effects, | TASK-51 | informational |
+| PRD-NG-15 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | WebSocket transport unless a bidirectional need is proven. | TASK-51 | informational |
+| PRD-NG-16 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | A drag-and-drop execution editor that bypasses server validation. P0 Workflow St | TASK-51 | informational |
+| PRD-NG-17 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Employer or client code, records, credentials, runbooks or identifiers. Real sec | TASK-51 | informational |
+| PRD-NG-18 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Competition branding in the product or core architecture. | TASK-51 | informational |
+| PRD-NG-19 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Fake enabled connectors, simulated success for unimplemented endpoints, or inter | TASK-51 | informational |
+| PRD-NG-20 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | High-risk actions in the demo. | TASK-51 | informational |
+| PRD-NG-21 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Vector search server without measured retrieval need. | TASK-51 | informational |
+| PRD-NG-22 | PRD.md | L3 (derived) | T02, T28 (derived) | NOT_STARTED | - | Kubernetes as a requirement, or paid provisioning and spending without owner app | TASK-51 | informational |
+| RF-01.01 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | An authenticated tenant admin MUST be able to create a connector configuration t | TASK-22, TASK-23 | executable |
+| RF-01.02 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | The system MUST test connectivity with scoped credentials, schema contracts, rea | TASK-22, TASK-23 | executable |
+| RF-01.03 | FRD.md | L1 | T27 | NOT_STARTED | - | A connector MUST NOT be enabled automatically on registration. | TASK-22, TASK-23 | executable |
+| RF-01.04 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Capability activation MUST be separate from registration and from individual act | TASK-22, TASK-23 | executable |
+| RF-01.05 | FRD.md | L1 | T07 | NOT_STARTED | - | An unknown or unconfigured capability MUST be denied. | TASK-22, TASK-23 | executable |
+| RF-01.06 | FRD.md | L1 | T01, T21 | NOT_STARTED | - | An adapter MUST declare adapter_id, version, capability ID and version, JSON Sch | TASK-22, TASK-23 | executable |
+| RF-01.07 | FRD.md | L1 | T17 | NOT_STARTED | - | Registered descriptors MUST be immutable and pinned to workflow revisions. Deplo | TASK-22, TASK-23 | executable |
+| RF-01.08 | FRD.md | L1 | T22, T28 | NOT_STARTED | - | Secret values MUST NOT be hashed into public evidence. The system MUST use the s | TASK-22, TASK-23 | executable |
+| RF-01.09 | FRD.md | L1 | T21 | NOT_STARTED | - | Registration MUST validate signatures or configured trust and schema constraints | TASK-22, TASK-23 | executable |
+| RF-01.10 | FRD.md | L1 | T21, T28 | NOT_STARTED | - | The system MUST NOT install packages at runtime or execute arbitrary code from a | TASK-22, TASK-23 | executable |
+| RF-01.11 | FRD.md | L1 | T07, T21 | NOT_STARTED | - | Adapters MUST NOT accept model-chosen URLs, hosts, ports, SQL strings, shell com | TASK-22, TASK-23 | executable |
+| RF-01.12 | FRD.md | L1 | T17, T27 | NOT_STARTED | - | The connector lifecycle MUST be DISCONNECTED, REGISTERED, VALIDATING, VALIDATED  | TASK-22, TASK-23 | executable |
+| RF-01.13 | FRD.md | L1 | T19, T27 | NOT_STARTED | - | Health MUST be a separate dimension (healthy, degraded, unavailable, unknown) an | TASK-22, TASK-23 | executable |
+| RF-01.14 | FRD.md | L1 | T17 | NOT_STARTED | - | Reconfiguration MUST create a new revision (POST /v1/connectors/{id}/revisions). | TASK-22, TASK-23 | executable |
+| RF-01.15 | FRD.md | L1 | T03, T21, T23 | NOT_STARTED | - | Validation MUST cover connectivity, authentication, schema, least privilege, tim | TASK-22, TASK-23 | executable |
+| RF-01.16 | FRD.md | L1 | T01 | NOT_STARTED | - | Discovery, validation, health, read, write and reconcile SHOULD be separate port | TASK-22, TASK-23 | executable |
+| RF-01.17 | FRD.md | L1 | T01, T02 | NOT_STARTED | - | The adapter contract test harness MUST use real disposable dependencies. Fake ad | TASK-22, TASK-23 | executable |
+| RF-01.18 | FRD.md | L1 | T08, T22 | NOT_STARTED | - | Connector credentials MUST NOT reach model context, browser, workflow history or | TASK-22, TASK-23 | executable |
+| RF-01.19 | FRD.md | L1 | T02 | NOT_STARTED | - | Production connector configuration MUST be operator-provided and replaceable wit | TASK-22, TASK-23 | executable |
+| RF-01.20 | FRD.md | L1 | T03 | NOT_STARTED | - | The SQL adapter MUST use a real PostgreSQL example database in P0 and MUST adver | TASK-22, TASK-23 | executable |
+| RF-01.21 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | The SQL adapter MUST use a read-only user, approved views or procedures and fiel | TASK-22, TASK-23 | executable |
+| RF-01.22 | FRD.md | L1 | T03 | NOT_STARTED | - | The file adapter MUST read a fixed configured directory or an approved uploaded  | TASK-22, TASK-23 | executable |
+| RF-01.23 | FRD.md | L1 | T21 | NOT_STARTED | - | The file adapter MUST use canonical paths and reject traversal and symlink escap | TASK-22, TASK-23 | executable |
+| RF-01.24 | FRD.md | L2 | T12, T26 | NOT_STARTED | - | The REST adapter MUST target a real isolated service with idempotency support in | TASK-22, TASK-23 | executable |
+| RF-01.25 | FRD.md | L2 | T21 | NOT_STARTED | - | The REST adapter MUST use fixed host, path and method templates, schema validati | TASK-22, TASK-23 | executable |
+| RF-01.26 | FRD.md | L3 | T21 | NOT_STARTED | - | If SPK-05 passes, the MCP adapter MUST use a pinned server and an explicitly app | TASK-22, TASK-23 | executable |
+| RF-01.27 | FRD.md | L3 | T07, T21 | NOT_STARTED | - | If SPK-05 passes, the MCP adapter MUST inspect advertised schemas, register an a | TASK-22, TASK-23 | executable |
+| RF-01.28 | FRD.md | L1 | T11, T26 | NOT_STARTED | - | POST /v1/connectors/{id}/validate MUST return 202 for accepted asynchronous vali | TASK-22, TASK-23 | executable |
+| RF-01.29 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET /v1/connectors, GET /v1/connectors/{id} and GET /v1/capabilities MUST return | TASK-22, TASK-23 | executable |
+| RF-01.30 | FRD.md | L1 | T19 | NOT_STARTED | - | Validation runs MUST be subject to per-tenant admission limits. | TASK-22, TASK-23 | executable |
+| RF-01.31 | FRD.md | L1 | T21, T26 | NOT_STARTED | - | Connector validation, shadow runs and evaluation runs MUST be asynchronous Tempo | TASK-22, TASK-23 | executable |
+| RF-01.32 | FRD.md | L1 | T16, T22 | NOT_STARTED | - | Validation, shadow and evaluation runs MUST resolve only the connector revision' | TASK-22, TASK-23 | executable |
+| RF-02.01 | FRD.md | L1 | T27 | NOT_STARTED | - | The system MUST allow creation of a draft contract and MUST keep drafts distinct | TASK-43 | executable |
+| RF-02.02 | FRD.md | L1 | T10, T27 | NOT_STARTED | - | The system MUST validate schemas and references on the server. | TASK-43 | executable |
+| RF-02.03 | FRD.md | L1 | T10, T17 | NOT_STARTED | - | Publishing MUST create an immutable revision from the exact draft revision (POST | TASK-43 | executable |
+| RF-02.04 | FRD.md | L3 | T27 | NOT_STARTED | - | The system MUST support comparing revisions. | TASK-43 | executable |
+| RF-02.05 | FRD.md | L1 | T04, T18 | NOT_STARTED | - | The contract MUST allow choosing authorized model and prompt profiles. Profiles  | TASK-43 | executable |
+| RF-02.06 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The contract MUST declare business invariants, capability and resource restricti | TASK-43 | executable |
+| RF-02.07 | FRD.md | L1 | T05 | NOT_STARTED | - | An existing run MUST pin its contract revision. | TASK-43 | executable |
+| RF-02.08 | FRD.md | L2 | T17 | NOT_STARTED | - | An unsafe change MUST trigger revocation of affected activations and revalidatio | TASK-43 | executable |
+| RF-02.09 | FRD.md | L1 | T04, T19 | NOT_STARTED | - | The system MUST validate bounded steps and DAG dependencies when static. Dynamic | TASK-43 | executable |
+| RF-02.10 | FRD.md | L1 | T21 | NOT_STARTED | - | The editor MUST NOT permit arbitrary code execution. | TASK-43 | executable |
+| RF-02.11 | FRD.md | L1 | T27 | NOT_STARTED | - | P0 authoring MUST be a guided form with graph preview and a YAML or JSON view. A | TASK-43 | executable |
+| RF-02.12 | FRD.md | L1 | T21 | NOT_STARTED | - | A contract MUST NOT contain unsafe URLs or code. | TASK-43 | executable |
+| RF-02.13 | FRD.md | L1 | T27 | NOT_STARTED | - | Contract endpoints GET/POST /v1/contracts and GET /v1/contracts/{id}/revisions M | TASK-43 | executable |
+| RF-02.14 | FRD.md | L1 | T04, T22 | NOT_STARTED | - | Model and prompt profile endpoints (GET/POST /v1/model-profiles, /v1/prompt-vers | TASK-43 | executable |
+| RF-02.15 | FRD.md | L1 | T27 | NOT_STARTED | - | Starting a shadow, live or dry run from Studio MUST be offered only if the revis | TASK-43 | executable |
+| RF-02.16 | FRD.md | L1 | T10, T11 | NOT_STARTED | - | Publish and profile creation MUST use the idempotency and compare-and-swap conve | TASK-43 | executable |
+| RF-02.17 | FRD.md | L1 | T03, T21 | NOT_STARTED | - | A contract MAY reference the built-in deterministic capabilities of the compute. | TASK-43 | executable |
+| RF-03.01 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | Baseline and candidate MUST run on an equivalent immutable input snapshot or a d | TASK-27 | executable |
+| RF-03.02 | FRD.md | L1 | T23 | NOT_STARTED | - | The system MUST record timestamps and data revisions for the inputs used. | TASK-27 | executable |
+| RF-03.03 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The comparison MUST use independent ground truth and assertions. | TASK-27 | executable |
+| RF-03.04 | FRD.md | L1 | T16 | NOT_STARTED | - | Shadow and dry run MUST use physically read-only credentials and expose no write | TASK-27 | executable |
+| RF-03.05 | FRD.md | L1 | T16, T23 | NOT_STARTED | - | If comparison inputs differ or a read endpoint has side effects, the result MUST | TASK-27 | executable |
+| RF-03.06 | FRD.md | L1 | T16 | NOT_STARTED | - | A dry run MUST produce no external side effect and MUST distinguish simulation f | TASK-27 | executable |
+| RF-03.07 | FRD.md | L1 | T06, T08 | NOT_STARTED | - | Read-only validation MUST obey privacy and authorization. | TASK-27 | executable |
+| RF-03.08 | FRD.md | L1 | T16 | NOT_STARTED | - | The external write count in shadow MUST be zero, including under a malicious pro | TASK-27 | executable |
+| RF-03.09 | FRD.md | L1 | T17, T23 | NOT_STARTED | - | Evidence generated by a shadow run MUST NOT grant itself activation. | TASK-27 | executable |
+| RF-03.10 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability and an e | TASK-27 | executable |
+| RF-03.11 | FRD.md | L1 | T03, T23 | NOT_STARTED | - | The baseline output (from the customer's existing process) and the candidate MUS | TASK-27 | executable |
+| RF-03.12 | FRD.md | L1 | T23 | NOT_STARTED | - | If input changed or verification failed, the system MUST mark the result INCONCL | TASK-27 | executable |
+| RF-03.13 | FRD.md | L1 | T23 | NOT_STARTED | - | A validation or shadow report MUST include what was not tested. | TASK-27 | executable |
+| RF-03.14 | FRD.md | L1 | T11, T16 | NOT_STARTED | - | Shadow start MUST use POST /v1/runs with mode shadow and return 202. The run exe | TASK-27 | executable |
+| RF-03.15 | FRD.md | L1 | T02, T03, T23 | NOT_STARTED | - | The candidate's unmatched, missing and duplicate sets and decimal differences MU | TASK-27 | executable |
+| RF-03.16 | FRD.md | L1 | T02, T03, T23 | NOT_STARTED | - | The baseline MUST be the customer's existing process. RelayForge MUST reach it o | TASK-27 | executable |
+| RF-04.01 | FRD.md | L2 | T23, T27 | NOT_STARTED | - | The evidence review MUST show pass or fail, uncertainty and version fingerprints | TASK-37 | executable |
+| RF-04.02 | FRD.md | L2 | T17 | NOT_STARTED | - | An authorized activator MUST publish a scoped, expiring activation. | TASK-37 | executable |
+| RF-04.03 | FRD.md | L2 | T17 | NOT_STARTED | - | Material drift, failed required health, policy revocation or expiry MUST block a | TASK-37 | executable |
+| RF-04.04 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST NOT replace action approval. | TASK-37 | executable |
+| RF-04.05 | FRD.md | L2 | T23 | NOT_STARTED | - | The system MUST NOT promote automatically from feedback. | TASK-37 | executable |
+| RF-04.06 | FRD.md | L2 | T22 | NOT_STARTED | - | Administrative changes to activation MUST be authenticated and audited. | TASK-37 | executable |
+| RF-04.07 | FRD.md | L2 | T17 | NOT_STARTED | - | The activation manifest MUST be an immutable canonical hash over tenant and scop | TASK-37 | executable |
+| RF-04.08 | FRD.md | L2 | T17, T23 | NOT_STARTED | - | Activation MUST require complete and current evidence, no critical failed or unk | TASK-37 | executable |
+| RF-04.09 | FRD.md | L2 | T17 | NOT_STARTED | - | The system MUST compare current dependencies at admission and before each write. | TASK-37 | executable |
+| RF-04.10 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | In-progress runs MUST NOT continue unsafe writes after revocation. | TASK-37 | executable |
+| RF-04.11 | FRD.md | P1 | T17 | NOT_STARTED | - | A model fallback MUST require a valid activation for an equivalent profile. | TASK-37 | executable |
+| RF-04.12 | FRD.md | L2 | T27 | NOT_STARTED | - | The UI MUST show the stale reason and the revalidation path. | TASK-37 | executable |
+| RF-04.13 | FRD.md | L2 | T23, T28 | NOT_STARTED | - | Pass thresholds MUST be chosen and documented before evaluation. Security gates  | TASK-37 | executable |
+| RF-04.14 | FRD.md | L2 | T17 | NOT_STARTED | - | GET/POST /v1/activations and POST /v1/activations/{id}/revoke MUST exist for evi | TASK-37 | executable |
+| RF-04.15 | FRD.md | L2 | T06, T22 | NOT_STARTED | - | A public demo user MUST NOT be able to activate arbitrary external writes, modif | TASK-37 | executable |
+| RF-04.16 | FRD.md | L2 | T23 | NOT_STARTED | - | A passing finite test set MUST NOT be presented as proof of universal safety. | TASK-37 | executable |
+| RF-05.01 | FRD.md | L1 | T11 | NOT_STARTED | - | The system MUST accept a run from goal, contract and inputs. | TASK-20, TASK-33 | executable |
+| RF-05.02 | FRD.md | L1 | T11, T19 | NOT_STARTED | - | Admission MUST check tenant, permission, quotas, activation or mode, schema and  | TASK-20, TASK-33 | executable |
+| RF-05.03 | FRD.md | L1 | T15 | NOT_STARTED | - | The system MUST return an accepted run ID only after a durable DB commit, and MU | TASK-20, TASK-33 | executable |
+| RF-05.04 | FRD.md | L1 | T11 | NOT_STARTED | - | POST /v1/runs MUST return 202 with a run ID and status link. 202 means accepted, | TASK-20, TASK-33 | executable |
+| RF-05.05 | FRD.md | L1 | T05, T20 | NOT_STARTED | - | Closing the browser MUST NOT stop execution. | TASK-20, TASK-33 | executable |
+| RF-05.06 | FRD.md | L1 | T20 | NOT_STARTED | - | The client MUST be able to read current state, events and scoped artifacts. | TASK-20, TASK-33 | executable |
+| RF-05.07 | FRD.md | L2 | T14 | NOT_STARTED | - | The system MUST support pause, resume, cancel, clarify, replan, revoke capabilit | TASK-20, TASK-33 | executable |
+| RF-05.08 | FRD.md | L1 | T07, T21 | NOT_STARTED | - | The system MUST NOT expose a direct arbitrary tool endpoint. | TASK-20, TASK-33 | executable |
+| RF-05.09 | FRD.md | L2 | T14 | NOT_STARTED | - | Steering commands MUST be: pause, resume, cancel, clarify, revise_goal, replan,  | TASK-20, TASK-33 | executable |
+| RF-05.10 | FRD.md | L2 | T14, T15 | NOT_STARTED | - | Each steering command MUST be authenticated, checked against the expected contro | TASK-20, TASK-33 | executable |
+| RF-05.11 | FRD.md | L2 | T14, T20 | NOT_STARTED | - | The system MUST acknowledge a command only after commit and MUST display pending | TASK-20, TASK-33 | executable |
+| RF-05.12 | FRD.md | L2 | T14 | NOT_STARTED | - | Commands MUST apply at safe boundaries. An in-flight action MAY complete. The wo | TASK-20, TASK-33 | executable |
+| RF-05.13 | FRD.md | L2 | T10, T14 | NOT_STARTED | - | A goal revision MUST invalidate dependent plans, summaries and approvals. | TASK-20, TASK-33 | executable |
+| RF-05.14 | FRD.md | L2 | T14 | NOT_STARTED | - | No new write MUST be dispatched after pause, cancel or revoke is applied. | TASK-20, TASK-33 | executable |
+| RF-05.15 | FRD.md | L1 | T04, T07 | NOT_STARTED | - | Model output MUST NOT change policy. | TASK-20, TASK-33 | executable |
+| RF-05.16 | FRD.md | L2 | T13, T19 | NOT_STARTED | - | Write steps within a run MUST execute serially. Parallel read steps MUST be allo | TASK-20, TASK-33 | executable |
+| RF-05.17 | FRD.md | L1 | T01 | NOT_STARTED | - | The system MUST NOT implement agent swarms or independent delegated controllers. | TASK-20, TASK-33 | executable |
+| RF-05.18 | FRD.md | L1 | T01, T05 | NOT_STARTED | - | Temporal MUST be the single scheduling authority and the governed loop MUST be o | TASK-20, TASK-33 | executable |
+| RF-05.19 | FRD.md | L1 | T01, T04 | NOT_STARTED | - | Pi MUST return a bounded structured proposal only. It MUST NOT call adapters, ru | TASK-20, TASK-33 | executable |
+| RF-05.20 | FRD.md | L1 | T04 | NOT_STARTED | - | The proposal MUST contain proposal_id, run_id, plan_revision, step_id, capabilit | TASK-20, TASK-33 | executable |
+| RF-05.21 | FRD.md | L1 | T04, T07 | NOT_STARTED | - | The server MUST supply and validate actor, tenant, scope, risk, authority, actio | TASK-20, TASK-33 | executable |
+| RF-05.22 | FRD.md | L1 | T04 | NOT_STARTED | - | The system MUST validate proposals with a strict Pydantic schema (extra fields f | TASK-20, TASK-33 | executable |
+| RF-05.23 | FRD.md | L1 | T03, T04 | NOT_STARTED | - | The permitted proposal responses MUST be typed clarify, finish, propose_action a | TASK-20, TASK-33 | executable |
+| RF-05.24 | FRD.md | L1 | T04 | NOT_STARTED | - | A malformed or out-of-contract proposal MUST be denied or repaired within bounds | TASK-20, TASK-33 | executable |
+| RF-05.25 | FRD.md | L1 | T04, T19 | NOT_STARTED | - | If the provider cannot give acceptable structured output, the system MUST fail w | TASK-20, TASK-33 | executable |
+| RF-05.26 | FRD.md | L1 | T19 | NOT_STARTED | - | The system MUST track repeated proposal fingerprints and step limits (no-progres | TASK-20, TASK-33 | executable |
+| RF-05.27 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | The system MUST limit per-run model calls, tokens, cost, wall duration, steps, r | TASK-20, TASK-33 | executable |
+| RF-05.28 | FRD.md | L2 | T14 | NOT_STARTED | - | An operator MAY reduce limits or request an increase within authorized ceilings. | TASK-20, TASK-33 | executable |
+| RF-05.29 | FRD.md | L1 | T04, T22 | NOT_STARTED | - | No hidden chain-of-thought MUST be stored or shown. Only a short model-provided  | TASK-20, TASK-33 | executable |
+| RF-05.30 | FRD.md | L1 | T12, T14 | NOT_STARTED | - | Run statuses MUST be CREATED, QUEUED, PLANNING, VALIDATING, AWAITING_APPROVAL, E | TASK-20, TASK-33 | executable |
+| RF-05.31 | FRD.md | L2 | T14 | NOT_STARTED | - | A paused run MUST NOT dispatch any new action, but MAY still have an in-flight r | TASK-20, TASK-33 | executable |
+| RF-05.32 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancellation MUST become CANCELLED only after pending effects are resolved. Othe | TASK-20, TASK-33 | executable |
+| RF-05.33 | FRD.md | L2 | T15 | NOT_STARTED | - | A late command MUST NOT resurrect a terminal run. Outbox delivery acknowledgemen | TASK-20, TASK-33 | executable |
+| RF-05.34 | FRD.md | L1 | T11 | NOT_STARTED | - | A mutation MUST use an idempotency key scoped to actor, tenant and operation. Th | TASK-20, TASK-33 | executable |
+| RF-05.35 | FRD.md | L1 | T20, T27 | NOT_STARTED | - | GET /v1/runs MUST be paginated by cursor with limits. GET /v1/runs/{id} MUST ret | TASK-20, TASK-33 | executable |
+| RF-05.36 | FRD.md | L2 | T14 | NOT_STARTED | - | POST /v1/runs/{id}/commands MUST accept typed commands with durable acknowledgem | TASK-20, TASK-33 | executable |
+| RF-05.37 | FRD.md | L1 | T20 | NOT_STARTED | - | GET /v1/runs/{id}/events MUST be authorized SSE with replay cursor or Last-Event | TASK-20, TASK-33 | executable |
+| RF-05.38 | FRD.md | L1 | T20 | NOT_STARTED | - | The event envelope MUST carry event_id, run_id, sequence, type, occurred_at, con | TASK-20, TASK-33 | executable |
+| RF-05.39 | FRD.md | L1 | T20 | NOT_STARTED | - | The snapshot MUST return last_sequence. A client subscribes after that sequence, | TASK-20, TASK-33 | executable |
+| RF-05.40 | FRD.md | L1 | T06, T20 | NOT_STARTED | - | Each stream MUST be authenticated and membership or revocation MUST be rechecked | TASK-20, TASK-33 | executable |
+| RF-05.41 | FRD.md | L1 | T06, T18 | NOT_STARTED | - | GET /v1/runs/{id}/actions, /context and /artifacts MUST return scoped execution  | TASK-20, TASK-33 | executable |
+| RF-05.42 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | Admission MUST apply 429 for rate limits and 503 with retry advice for unavailab | TASK-20, TASK-33 | executable |
+| RF-05.43 | FRD.md | L2 | T15 | NOT_STARTED | - | The system MUST NOT claim an atomic transaction across Postgres and Temporal. It | TASK-20, TASK-33 | executable |
+| RF-05.44 | FRD.md | L1 | T10, T18 | NOT_STARTED | - | A stale inference MUST NOT become authoritative. If the underlying entity, permi | TASK-20, TASK-33 | executable |
+| RF-05.45 | FRD.md | L1 | T18 | NOT_STARTED | - | Context MUST be bounded by a token budget. Mandatory facts, policy constraints,  | TASK-20, TASK-33 | executable |
+| RF-05.46 | FRD.md | L1 | T10 | NOT_STARTED | - | A newer verified entity revision MUST supersede older values in active context,  | TASK-20, TASK-33 | executable |
+| RF-05.47 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancel intent and pause intent MUST be stored when the command is accepted (runs | TASK-20, TASK-33 | executable |
+| RF-05.48 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | revoke_capability MUST be stored as a revocation for that run (run_capability_re | TASK-20, TASK-33 | executable |
+| RF-05.49 | FRD.md | L1 | T04, T10, T14 | NOT_STARTED | - | A plan revision MUST be created at run start and on replan and revise_goal. Each | TASK-20, TASK-33 | executable |
+| RF-05.50 | FRD.md | L2 | T14, T20 | NOT_STARTED | - | runs.control_revision MUST change on status, goal, plan, budget and applied comm | TASK-20, TASK-33 | executable |
+| RF-06.01 | FRD.md | L2 | T09, T27 | NOT_STARTED | - | The approval view MUST show the exact operation, destination, risk, redacted but | TASK-32 | executable |
+| RF-06.02 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST authorize an independent reviewer. | TASK-32 | executable |
+| RF-06.03 | FRD.md | L2 | T09 | NOT_STARTED | - | A reviewer MUST be able to approve, reject or revoke with a reason. Expiry MUST  | TASK-32 | executable |
+| RF-06.04 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST recheck authority at dispatch. | TASK-32 | executable |
+| RF-06.05 | FRD.md | L2 | T09, T10 | NOT_STARTED | - | A change to any bound material field MUST invalidate the approval. | TASK-32 | executable |
+| RF-06.06 | FRD.md | L2 | T09 | NOT_STARTED | - | Reject and timeout MUST be explicit states. Rejected or expired actions MUST NOT | TASK-32 | executable |
+| RF-06.07 | FRD.md | L2 | T14 | NOT_STARTED | - | Cancellation MUST NOT imply rollback. | TASK-32 | executable |
+| RF-06.08 | FRD.md | L2 | T12, T27 | NOT_STARTED | - | The UI MUST expose an uncertain outcome and its reconciliation actions. | TASK-32 | executable |
+| RF-06.09 | FRD.md | L2 | T09 | NOT_STARTED | - | An approval MUST bind to a canonical action hash (deterministic canonical serial | TASK-32 | executable |
+| RF-06.10 | FRD.md | L2 | T09 | NOT_STARTED | - | The system MUST enforce maker/checker separation for consequential demo writes.  | TASK-32 | executable |
+| RF-06.11 | FRD.md | L2 | T08, T09 | NOT_STARTED | - | The reviewer MUST see the exact material fields through an authorized view. Reda | TASK-32 | executable |
+| RF-06.12 | FRD.md | L2 | T09 | NOT_STARTED | - | Approval statuses MUST be PENDING, APPROVED, REJECTED, REVOKED, EXPIRED and CONS | TASK-32 | executable |
+| RF-06.13 | FRD.md | L2 | T09 | NOT_STARTED | - | Approval consumption and revocation MUST be atomic. Concurrent decisions MUST pr | TASK-32 | executable |
+| RF-06.14 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | A fresh authorized retry of the same logical action MAY reuse a consumed approva | TASK-32 | executable |
+| RF-06.15 | FRD.md | L2 | T07, T09 | NOT_STARTED | - | A hard deny MUST NOT be overridable by an approver. | TASK-32 | executable |
+| RF-06.16 | FRD.md | L2 | T05, T09 | NOT_STARTED | - | Persisted approval waits MUST release workers. A timeout MUST escalate or expire | TASK-32 | executable |
+| RF-06.17 | FRD.md | L2 | T09, T27 | NOT_STARTED | - | GET /v1/approvals and GET /v1/approvals/{id} MUST return the scoped inbox and th | TASK-32 | executable |
+| RF-06.18 | FRD.md | L2 | T09, T20 | NOT_STARTED | - | POST /v1/approvals/{id}/decision and /revoke MUST take an expected revision, an  | TASK-32 | executable |
+| RF-06.19 | FRD.md | L2 | T20 | NOT_STARTED | - | The client MUST NOT display approval success before the committed backend respon | TASK-32 | executable |
+| RF-06.20 | FRD.md | L2 | T09, T10 | NOT_STARTED | - | The effective approval state MUST be a function of current dependency versions a | TASK-32 | executable |
+| RF-07.01 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST persist the action intent before dispatch, including a stable lo | TASK-34, TASK-35 | executable |
+| RF-07.02 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | The system MUST verify current policy, activation, approval and resource revisio | TASK-34, TASK-35 | executable |
+| RF-07.03 | FRD.md | L2 | T07, T21 | NOT_STARTED | - | The system MUST execute a typed capability with least privilege. | TASK-34, TASK-35 | executable |
+| RF-07.04 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | The system MUST verify the result independently of the adapter's own claim, thro | TASK-34, TASK-35 | executable |
+| RF-07.05 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST record a result or a reconciliation-required state. | TASK-34, TASK-35 | executable |
+| RF-07.06 | FRD.md | L2 | T08, T18 | NOT_STARTED | - | The system MUST return sanitized evidence to context. | TASK-34, TASK-35 | executable |
+| RF-07.07 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | A run MUST complete only when required business outcomes are verified. Each requ | TASK-34, TASK-35 | executable |
+| RF-07.08 | FRD.md | L2 | T12, T14 | NOT_STARTED | - | Action statuses MUST be PROPOSED, VALIDATED, DENIED, AWAITING_APPROVAL, AUTHORIZ | TASK-34, TASK-35 | executable |
+| RF-07.09 | FRD.md | L2 | T09, T17 | NOT_STARTED | - | Final authorization MUST re-evaluate current actor membership, policy, activatio | TASK-34, TASK-35 | executable |
+| RF-07.10 | FRD.md | L2 | T12, T13 | NOT_STARTED | - | The dispatch transaction MUST follow three steps: persist intent; short transact | TASK-34, TASK-35 | executable |
+| RF-07.11 | FRD.md | L2 | T14, T17 | NOT_STARTED | - | Revocation before the authorized claim MUST block dispatch. After the claim, an  | TASK-34, TASK-35 | executable |
+| RF-07.12 | FRD.md | L2 | T12 | NOT_STARTED | - | A dispatch with an unknown outcome MUST enter OUTCOME_UNKNOWN or NEEDS_RECONCILI | TASK-34, TASK-35 | executable |
+| RF-07.13 | FRD.md | L2 | T12 | NOT_STARTED | - | Retries MUST reuse the logical action ID and idempotency key. A retry MUST only  | TASK-34, TASK-35 | executable |
+| RF-07.14 | FRD.md | L2 | T12 | NOT_STARTED | - | A non-idempotent write with unknown outcome MUST NOT be retried blindly. It MUST | TASK-34, TASK-35 | executable |
+| RF-07.15 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST distinguish known no effect, verified success, uncertain outcome | TASK-34, TASK-35 | executable |
+| RF-07.16 | FRD.md | L2 | T12 | NOT_STARTED | - | A crash after the claim but before the request MUST be treated as unknown unless | TASK-34, TASK-35 | executable |
+| RF-07.17 | FRD.md | L2 | T13 | NOT_STARTED | - | An expired reservation MUST NOT release a resource for an unsafe competing write | TASK-34, TASK-35 | executable |
+| RF-07.18 | FRD.md | L2 | T13 | NOT_STARTED | - | A stale worker MUST NOT reacquire a superseded claim. If the external system lac | TASK-34, TASK-35 | executable |
+| RF-07.19 | FRD.md | L2 | T13 | NOT_STARTED | - | Conflicting writes MUST use per-resource conflict keys and external ETag or vers | TASK-34, TASK-35 | executable |
+| RF-07.20 | FRD.md | L2 | T05, T12 | NOT_STARTED | - | Restart recovery MUST re-read an existing receipt and MUST NOT re-dispatch a ver | TASK-34, TASK-35 | executable |
+| RF-07.21 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | POST /v1/actions/{id}/reconcile MUST be an authorized verification or reconcilia | TASK-34, TASK-35 | executable |
+| RF-07.22 | FRD.md | L2 | T14 | NOT_STARTED | - | Compensation MUST be a new authorized action and MUST NOT be implicit rollback.  | TASK-34, TASK-35 | executable |
+| RF-07.23 | FRD.md | L2 | T12 | NOT_STARTED | - | The system MUST NOT claim exactly-once. For ticket creation, if the API has no g | TASK-34, TASK-35 | executable |
+| RF-07.24 | FRD.md | L2 | T19 | NOT_STARTED | - | Each adapter MUST enforce timeout, retry policy, circuit breaker and rate limit. | TASK-34, TASK-35 | executable |
+| RF-07.25 | FRD.md | L2 | T22 | NOT_STARTED | - | Audit events MUST be persisted before a consequential dispatch and after its res | TASK-34, TASK-35 | executable |
+| RF-07.26 | FRD.md | L2 | T08 | NOT_STARTED | - | Egress to ticket APIs, model provider, telemetry and exports MUST be scanned. A  | TASK-34, TASK-35 | executable |
+| RF-07.27 | FRD.md | L2 | T12 | NOT_STARTED | - | A reconciliation attempt MUST NOT assert success without evidence. | TASK-34, TASK-35 | executable |
+| RF-07.28 | FRD.md | L2 | T09, T12 | NOT_STARTED | - | The attester of a reconciliation MUST NOT be the run's requester or the action's | TASK-34, TASK-35 | executable |
+| RF-07.29 | FRD.md | L2 | T03, T12 | NOT_STARTED | - | Any arithmetic needed to verify a business outcome MUST be done by a built-in co | TASK-34, TASK-35 | executable |
+| RF-08.01 | FRD.md | L3 | T23 | NOT_STARTED | - | An operator MUST be able to annotate a plan, an incorrect result or a failure. | TASK-28 | executable |
+| RF-08.02 | FRD.md | L3 | T23 | NOT_STARTED | - | Feedback MUST be reviewed and sanitized before inclusion in a versioned evaluati | TASK-28 | executable |
+| RF-08.03 | FRD.md | L1 | T07, T16, T23 | NOT_STARTED | - | The system MUST run offline and shadow evaluations, and the adversarial cases of | TASK-28 | executable |
+| RF-08.04 | FRD.md | L1 | T23, T27 | NOT_STARTED | - | The system MUST compare actual metrics and allow drill-down into failing cases. | TASK-28 | executable |
+| RF-08.05 | FRD.md | L1 | T23 | NOT_STARTED | - | The system MUST NOT retrain models or mutate production prompts directly. | TASK-28 | executable |
+| RF-08.06 | FRD.md | L1 | T23 | NOT_STARTED | - | An evaluation dataset MUST carry labelled provenance, a synthetic or public desi | TASK-28 | executable |
+| RF-08.07 | FRD.md | L1 | T06, T23 | NOT_STARTED | - | Holdout data MUST NOT be injected into context or tuned against repeatedly. Grad | TASK-28 | executable |
+| RF-08.08 | FRD.md | L1 | T23 | NOT_STARTED | - | Evaluation MUST use predeclared criteria, fail if required case coverage is miss | TASK-28 | executable |
+| RF-08.09 | FRD.md | L2 | T03, T07, T19, T23 | NOT_STARTED | - | The case set MUST include missing, duplicate and malformed files, decimal and cu | TASK-28 | executable |
+| RF-08.10 | FRD.md | L1 | T23, T24 | NOT_STARTED | - | Metrics MUST include business correctness, task success, tool selection, groundi | TASK-28 | executable |
+| RF-08.11 | FRD.md | L3 | T23 | NOT_STARTED | - | LLM judges MAY be used for subjective quality with a separate grader prompt and  | TASK-28 | executable |
+| RF-08.12 | FRD.md | L1 | T23 | NOT_STARTED | - | An evaluation report MUST save config, data and grader hashes, metrics and per-c | TASK-28 | executable |
+| RF-08.13 | FRD.md | P1 | T16, T23 | NOT_STARTED | - | Replay MUST use sanitized recorded inputs with an explicit replay marker. It MUS | TASK-28 | executable |
+| RF-08.14 | FRD.md | L1 | T19 | NOT_STARTED | - | Evaluation and validation runs MUST be subject to per-tenant admission limits. | TASK-28 | executable |
+| RF-08.15 | FRD.md | L1 | T23 | NOT_STARTED | - | GET/POST /v1/eval-datasets, POST /v1/eval-runs and GET /v1/eval-runs/{id} MUST e | TASK-28 | executable |
+| RF-08.16 | FRD.md | L3 | T23 | NOT_STARTED | - | POST /v1/feedback, GET /v1/feedback and POST /v1/feedback/{id}/review MUST accep | TASK-28 | executable |
+| RF-08.17 | FRD.md | L1 | T23 | NOT_STARTED | - | For P0, the evaluation MUST use deterministic graders plus manual review. A seco | TASK-28 | executable |
+| RF-09.01 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | The system MUST support scoped identities, roles, policies, privacy settings, mo | TASK-19 | executable |
+| RF-09.02 | FRD.md | L1 | T22, T28 | NOT_STARTED | - | No UI or API MUST return a raw secret. | TASK-19 | executable |
+| RF-09.03 | FRD.md | L1 | T22 | NOT_STARTED | - | All privileged changes MUST be audited. Attempted privileged changes MUST be aud | TASK-19 | executable |
+| RF-09.04 | FRD.md | L1 | T06 | NOT_STARTED | - | Roles MUST be scoped to tenant, resource and action. Roles MUST NOT replace reso | TASK-19 | executable |
+| RF-09.05 | FRD.md | L1 | T07, T09 | NOT_STARTED | - | Policy evaluation MUST be deterministic, default deny, and hard deny MUST win ov | TASK-19 | executable |
+| RF-09.06 | FRD.md | L1 | T17, T22 | NOT_STARTED | - | A policy update MUST create an immutable revision, audit the diff and bump the r | TASK-19 | executable |
+| RF-09.07 | FRD.md | L1 | T06 | NOT_STARTED | - | GET /v1/me and GET /v1/workspaces MUST return authenticated identity and permitt | TASK-19 | executable |
+| RF-09.08 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET/POST /v1/memberships, PATCH /v1/memberships/{id}, GET/POST /v1/grants MUST e | TASK-19 | executable |
+| RF-09.09 | FRD.md | L3 | T10, T27 | NOT_STARTED | - | GET/PATCH /v1/workspace-settings MUST cover quota and retention and MUST use a r | TASK-19 | executable |
+| RF-09.10 | FRD.md | L1 | T22 | NOT_STARTED | - | GET /v1/audit MUST return scoped audit events. | TASK-19 | executable |
+| RF-09.11 | FRD.md | L1 | T22 | NOT_STARTED | - | GET/POST /v1/policies and /v1/privacy-policies MUST provide authorized version m | TASK-19 | executable |
+| RF-09.12 | FRD.md | L3 | T24, T27 | NOT_STARTED | - | GET /v1/operations MUST return scoped measured metrics and health. Unknown MUST  | TASK-19 | executable |
+| RF-09.13 | FRD.md | L1 | T26 | NOT_STARTED | - | GET /health/live and GET /health/ready MUST report process liveness and readines | TASK-19 | executable |
+| RF-09.14 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | GET /v1/artifacts/{id} MUST authorize per access and MUST apply safe download an | TASK-19 | executable |
+| RF-09.15 | FRD.md | L1 | T01, T27 | NOT_STARTED | - | REST endpoints MUST be versioned under /v1, with OpenAPI generated from Pydantic | TASK-19 | executable |
+| RF-09.16 | FRD.md | L1 | T22 | NOT_STARTED | - | Errors MUST have code, safe message, request_id, optional field errors and a ret | TASK-19 | executable |
+| RF-09.17 | FRD.md | L1 | T06, T22 | NOT_STARTED | - | The API MUST return 401, 403 or a scoped 404 as appropriate, to avoid resource d | TASK-19 | executable |
+| RF-09.18 | FRD.md | L1 | T10 | NOT_STARTED | - | A compare-and-swap conflict MUST return 409 or 412 using If-Match or an explicit | TASK-19 | executable |
+| RF-09.19 | FRD.md | L1 | T01, T27 | NOT_STARTED | - | The UI MUST call the same public application use cases as the SDK. There MUST be | TASK-19 | executable |
+| RF-09.20 | FRD.md | L1 | T22 | NOT_STARTED | - | OIDC or verified JWT bearer MUST be required for API clients, with issuer, audie | TASK-19 | executable |
+| RF-09.21 | FRD.md | L1 | T17, T22 | NOT_STARTED | - | Revoked sessions and grants MUST be enforced before each sensitive read or dispa | TASK-19 | executable |
+| RF-09.22 | FRD.md | P1 | T22 | NOT_STARTED | - | Signed completion webhooks MUST NOT be exposed until tested (P1). | TASK-19 | executable |
+| RF-09.23 | FRD.md | L3 | T26 | NOT_STARTED | - | A minimal Python client example MUST be provided for P0 as a breadth item (H§10) | TASK-19 | executable |
+| RF-09.24 | FRD.md | L1 | T19, T24 | NOT_STARTED | - | Per-tenant and per-user quotas, rate and concurrency limits MUST be enforced. | TASK-19 | executable |
+| RF-09.25 | FRD.md | L3 | T25 | NOT_STARTED | - | Tenant data deletion and export MUST be authenticated, audited and separately sc | TASK-19 | executable |
+| NFR-01 | SRD.md | L1 | T24 | NOT_STARTED | - | p95 API admission latency (POST /v1/runs through durable DB commit, excluding in | TASK-48 | executable |
+| NFR-02 | SRD.md | L3 | T24 | NOT_STARTED | - | Accepted-workflow concurrency MUST be measured and reported against a target of  | TASK-48 | executable |
+| NFR-03 | SRD.md | L3 | T27 | NOT_STARTED | - | Initial compressed JavaScript for the first route SHOULD be <= 300 KB where feas | TASK-48 | executable |
+| NFR-04 | SRD.md | L3 | T27 | NOT_STARTED | - | Largest Contentful Paint SHOULD be <= 2.5 s under documented test conditions. | TASK-48 | executable |
+| NFR-05 | SRD.md | L3 | T27 | NOT_STARTED | - | Interaction to Next Paint SHOULD be <= 200 ms under documented test conditions. | TASK-48 | executable |
+| NFR-06 | SRD.md | L3 | T27 | NOT_STARTED | - | The UI MUST target WCAG 2.2 AA. This is a target, not a certification claim. | TASK-48 | executable |
+| NFR-07 | SRD.md | L1 | T07, T16, T21, T22 | NOT_STARTED | - | Unauthorized side effects within the security test suite MUST be zero. | TASK-48 | executable |
+| NFR-08 | SRD.md | L2 | T05, T15, T25 | NOT_STARTED | - | Recovery of interrupted workflows MUST be tested (worker termination, restart, r | TASK-48 | executable |
+| NFR-09 | SRD.md | L1 | T24 | NOT_STARTED | - | Every reported performance figure MUST carry: cold or warm, sample count, concur | TASK-48 | executable |
+| NFR-10 | SRD.md | L1 | T24 | NOT_STARTED | - | The system MUST NOT claim a million-user or other unmeasured scale. | TASK-48 | executable |
+| NFR-11 | SRD.md | L3 | T27 | NOT_STARTED | - | The UI Operations menu MUST show "unknown" or "unavailable" for any metric not m | TASK-48 | executable |
+| NFR-12 | SRD.md | L3 | T27 | NOT_STARTED | - | Metrics shown to users MUST show the time window and sample size, and MUST disti | TASK-48 | executable |
+| NFR-13 | SRD.md | L1 | T24, T26 | NOT_STARTED | - | Reports of tests MUST list passed, failed and skipped separately. A skipped live | TASK-48 | executable |
+| NFR-14 | SRD.md | L1 | T26 | NOT_STARTED | - | Availability statement: 99.9% availability is a future SLO for a redundant produ | TASK-48 | executable |
+| NFR-15 | SRD.md | L3 | T24 (derived) | NOT_STARTED | - | Before any SLO is published, the numerator (successful eligible requests), the e | TASK-48 | executable |
+| NFR-16 | SRD.md | L3 | T25 | NOT_STARTED | - | RTO and RPO MUST be set with the customer. They MUST NOT be claimed until a rest | TASK-48 | executable |
+| NFR-17 | SRD.md | L3 | T25 | NOT_STARTED | - | No full failover claim MAY be made before a failover test has run. | TASK-48 | executable |
+| NFR-18 | SRD.md | L1 | T24 | NOT_STARTED | - | FastAPI request handlers MUST use async I/O where the library supports it. Synch | TASK-48 | executable |
+| NFR-19 | SRD.md | L1 | T19, T24, T26 | NOT_STARTED | - | Worker pools, bounded queues, database connection pooling, cursor pagination, in | TASK-48 | executable |
+| NFR-20 | SRD.md | L1 | T20 | NOT_STARTED | - | SSE connections and per-client buffers MUST be bounded. A slow client MUST be di | TASK-48 | executable |
+| NFR-21 | SRD.md | L1 | T19, T21 | NOT_STARTED | - | Uploads, artifacts, adapter results and model outputs MUST have enforced size an | TASK-48 | executable |
+| NFR-47 | SRD.md | L1 | T07, T21, T28 | NOT_STARTED | - | The Pi gateway, the workers and the databases MUST NOT be attached to any networ | TASK-48 | executable |
+| NFR-48 | SRD.md | L1 | T22 | NOT_STARTED | - | Internal service calls MUST authenticate. A request to the Pi gateway without a  | TASK-48 | executable |
+| NFR-49 | SRD.md | L1 | T19, T26 | NOT_STARTED | - | Liveness MUST check only the process. API readiness MUST check only the applicat | TASK-48 | executable |
+| NFR-50 | SRD.md | L1 | T01, T21 | NOT_STARTED | - | The public API process MUST NOT run adapters, connector validation, Presidio or  | TASK-48 | executable |
+| NFR-22 | SRD.md | L2 | T05, T12 | NOT_STARTED | - | Restart recovery: after a worker, API or relay process is killed and restarted,  | TASK-48 | executable |
+| NFR-23 | SRD.md | L2 | T12, T15 | NOT_STARTED | - | Recovery of orphan runs, stale outbox claims, expired leases, accepted-but-unapp | TASK-48 | executable |
+| NFR-24 | SRD.md | L1 | T15 | NOT_STARTED | - | The system MUST use a transactional outbox for every change that crosses the dat | TASK-48 | executable |
+| NFR-25 | SRD.md | L2 | T15 | NOT_STARTED | - | Outbox delivery acknowledgement and application acknowledgement MUST be exposed  | TASK-48 | executable |
+| NFR-26 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | Backpressure: when admission limits are reached the API MUST return 429 (rate or | TASK-48 | executable |
+| NFR-27 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | All queues MUST be bounded, with admission limits. An unbounded in-memory queue  | TASK-48 | executable |
+| NFR-28 | SRD.md | L1 | T19, T24 | NOT_STARTED | - | Model, read, write, privacy and workflow work MUST run on separate Temporal task | TASK-48 | executable |
+| NFR-29 | SRD.md | L1 | T06, T19 | NOT_STARTED | - | Tenant quotas MUST be fair: one tenant exhausting its quota MUST NOT prevent ano | TASK-48 | executable |
+| NFR-30 | SRD.md | L1 | T19 | NOT_STARTED | - | Every outbound call (model, connector, database) MUST have a deadline and be can | TASK-48 | executable |
+| NFR-31 | SRD.md | L1 | T19 | NOT_STARTED | - | Each adapter MUST enforce timeout, retry policy, circuit breaker and rate limit. | TASK-48 | executable |
+| NFR-32 | SRD.md | L2 | T05, T09, T14 | NOT_STARTED | - | Persisted approval waits MUST release workers. A wait MUST NOT occupy a worker s | TASK-48 | executable |
+| NFR-33 | SRD.md | L2 | T13 | NOT_STARTED | - | Database locks MUST NOT be held during model, external or human waits. Lock orde | TASK-48 | executable |
+| NFR-34 | SRD.md | L1 | T05 | NOT_STARTED | - | Workflow history MUST be bounded: configure history limits, use Continue-As-New  | TASK-48 | executable |
+| NFR-35 | SRD.md | L1 | T05 | NOT_STARTED | - | Workflow code changes MUST be covered by replay tests. Incompatible workflow def | TASK-48 | executable |
+| NFR-36 | SRD.md | L2 | T12 | NOT_STARTED | - | An outcome that is not known MUST be recorded as unknown and reconciled. It MUST | TASK-48 | executable |
+| NFR-37 | SRD.md | L1 | T22 | NOT_STARTED | - | Telemetry MUST NOT be used as a queue or as a source of truth. (INV-03, INV-19) | TASK-48 | executable |
+| NFR-38 | SRD.md | L1 | T05, T26 | NOT_STARTED | - | Graceful shutdown: on termination signal a process MUST stop taking new work, fi | TASK-48 | executable |
+| NFR-39 | SRD.md | L1 | T22 | NOT_STARTED | - | A telemetry exporter outage or collector outage MUST NOT change business outcome | TASK-48 | executable |
+| NFR-40 | SRD.md | L1 | T19 | NOT_STARTED | - | A database outage MUST produce explicit unavailable responses (503), never a fab | TASK-48 | executable |
+| NFR-41 | SRD.md | L3 | T24 | NOT_STARTED | - | No scalability claim is made beyond the measured T24 result for accepted workflo | TASK-48 | executable |
+| NFR-42 | SRD.md | L2 | T13, T19 | NOT_STARTED | - | P0 executes write steps serially within a run. Bounded parallel read steps are a | TASK-48 | executable |
+| NFR-43 | SRD.md | L2 | T13 | NOT_STARTED | - | Reads from independent resources MAY run in parallel within tenant, provider and | TASK-48 | executable |
+| NFR-44 | SRD.md | L1 | T19 | NOT_STARTED | - | Artifact storage in PostgreSQL (ADR-09) MUST enforce per-tenant quotas and size  | TASK-48 | executable |
+| NFR-45 | SRD.md | L1 | T24 (derived) | NOT_STARTED | - | Search is PostgreSQL full-text first (ADR-11). pgvector MUST NOT be added withou | TASK-48 | executable |
+| NFR-46 | SRD.md | L1 | T26 | NOT_STARTED | - | A single-host stack has hard limits set by the Docker VM allocation, not by host | TASK-48 | executable |
+| OBS-01 | SRD.md | L1 | T22 | NOT_STARTED | - | The system MUST emit structured logs, OpenTelemetry spans and metrics, and manda | TASK-45 | executable |
+| OBS-02 | SRD.md | L1 | T22 | NOT_STARTED | - | Every log line, span and audit event MUST carry, where the value exists: tenant- | TASK-45 | executable |
+| OBS-03 | SRD.md | L1 | T22 | NOT_STARTED | - | Trace context MUST propagate across processes (browser to API, API to outbox rel | TASK-45 | executable |
+| OBS-04 | SRD.md | L1 | T08, T22 | NOT_STARTED | - | Logs, spans, metrics and exceptions MUST NOT contain raw prompts, raw model resp | TASK-45 | executable |
+| OBS-05 | SRD.md | L1 | T22 | NOT_STARTED | - | The system MUST NOT capture hidden chain-of-thought. Short model-provided decisi | TASK-45 | executable |
+| OBS-06 | SRD.md | L3 | T22 (derived) | NOT_STARTED | - | OpenTelemetry attribute naming SHOULD follow the OpenTelemetry GenAI semantic co | TASK-45 | executable |
+| OBS-07 | SRD.md | L1 | T22 | NOT_STARTED | - | Spans MUST be emitted for: API admission; Temporal activity; context assembly; i | TASK-45 | executable |
+| OBS-08 | SRD.md | L2 | T05, T09 | NOT_STARTED | - | The approval-wait span MUST NOT hold a worker or any open resource. It is a reco | TASK-45 | executable |
+| OBS-09 | SRD.md | L3 | T22, T24 | NOT_STARTED | - | Metrics MUST cover at least: admission latency; queue latency; active runs; deni | TASK-45 | executable |
+| OBS-10 | SRD.md | L1 | T22 | NOT_STARTED | - | Metric labels MUST come from small, bounded sets (for example status, capability | TASK-45 | executable |
+| OBS-11 | SRD.md | P1 | T22 | NOT_STARTED | - | The set of allowed label keys and their maximum cardinality SHOULD be declared i | TASK-45 | executable |
+| OBS-12 | SRD.md | L3 | T22 | NOT_STARTED | - | Per-tenant metric breakdowns, if provided, MUST use a bounded tenant count and a | TASK-45 | executable |
+| OBS-13 | SRD.md | L1 | T18, T24 | NOT_STARTED | - | Token metrics MUST distinguish estimated input tokens, actual input and output t | TASK-45 | executable |
+| OBS-14 | SRD.md | L1 | T18, T19 | NOT_STARTED | - | Unknown cost or unknown token usage MUST be recorded as unknown, not zero. The O | TASK-45 | executable |
+| OBS-15 | SRD.md | L1 | T22 | NOT_STARTED | - | Metric and trace data MUST NOT be used to enforce policy or budgets. | TASK-45 | executable |
+| OBS-16 | SRD.md | L2 | T22 | NOT_STARTED | - | Mandatory audit events MUST be persisted before a consequential dispatch and aft | TASK-45 | executable |
+| OBS-17 | SRD.md | L1 | T22 | NOT_STARTED | - | The audit store MUST be immutable to the runtime application role (append-only g | TASK-45 | executable |
+| OBS-18 | SRD.md | L2 | T22 | NOT_STARTED | - | If audit persistence fails, the write MUST be blocked. (INV-19) | TASK-45 | executable |
+| OBS-19 | SRD.md | L1 | T22 | NOT_STARTED | - | If the telemetry exporter or collector fails, business execution MUST continue p | TASK-45 | executable |
+| OBS-20 | SRD.md | L1 | T20, T27 | NOT_STARTED | - | The UI timeline MUST come from the persisted run-event projection, not from the  | TASK-45 | executable |
+| OBS-21 | SRD.md | L3 | T22 | NOT_STARTED | - | Operational tracing MAY be sampled. The sampling rate MUST be configuration, rec | TASK-45 | executable |
+| OBS-22 | SRD.md | L1 | T08 | NOT_STARTED | - | Audit events MUST contain safe references and counts or rule IDs, not sensitive  | TASK-45 | executable |
+| OBS-23 | SRD.md | L3 | T22 | NOT_STARTED | - | A trace ID MUST be stored on audit and run events so that an operator can pivot  | TASK-45 | executable |
+| OBS-24 | SRD.md | L3 | T24 | NOT_STARTED | - | Alert thresholds and capacity numbers in the operational guide MUST be derived f | TASK-45 | executable |
+| RET-01 | SRD.md | L3 | T25, T28 | NOT_STARTED | - | A retention policy MUST exist per data category (at least those in 6.1), set as  | TASK-46 | executable |
+| RET-02 | SRD.md | L3 | T25 | NOT_STARTED | - | Retention jobs (purge jobs) MUST retry, verify their result, and record the outc | TASK-46 | executable |
+| RET-03 | SRD.md | L3 | T10 | NOT_STARTED | - | Deletion, correction, supersession, expiration and legal retention MUST be treat | TASK-46 | executable |
+| RET-04 | SRD.md | L1 | T10, T18 | NOT_STARTED | - | Supersession: a newer verified revision replaces the older value in active conte | TASK-46 | executable |
+| RET-05 | SRD.md | L3 | T10, T25 | NOT_STARTED | - | Erasure MUST remove active data, search and retrieval index entries, cache entri | TASK-46 | executable |
+| RET-06 | SRD.md | L1 | T22 | NOT_STARTED | - | Erasure MUST NOT delete mandatory audit evidence without an authorized retention | TASK-46 | executable |
+| RET-07 | SRD.md | L3 | T22 | NOT_STARTED | - | The retention process that may remove mandatory audit rows MUST NOT be the runti | TASK-46 | executable |
+| RET-08 | SRD.md | L3 | T25 | NOT_STARTED | - | The system MUST NOT promise instant removal of data from immutable backups. Docu | TASK-46 | executable |
+| RET-09 | SRD.md | L3 | T25 | NOT_STARTED | - | Backups MUST be encrypted and tested by restore. Backup expiry MUST be enforced  | TASK-46 | executable |
+| RET-10 | SRD.md | P1 | T25 | NOT_STARTED | - | A restored backup SHOULD NOT re-introduce erased data into active use. Replaying | TASK-46 | executable |
+| RET-11 | SRD.md | L1 | T05, T08 | NOT_STARTED | - | Temporal history MUST NOT contain sensitive raw content. The Temporal namespace  | TASK-46 | executable |
+| RET-12 | SRD.md | L3 | T25 | NOT_STARTED | - | Erasure and retention MUST address Temporal history and visibility data: the doc | TASK-46 | executable |
+| RET-13 | SRD.md | L3 | T06, T21 | NOT_STARTED | - | Audit export MUST be authenticated, authorized, audited and scheduled as an asyn | TASK-46 | executable |
+| RET-14 | SRD.md | L3 | T25, T27 | NOT_STARTED | - | Tenant data deletion MUST be authenticated, audited and separately scheduled fro | TASK-46 | executable |
+| RET-15 | SRD.md | L3 | T25 | NOT_STARTED | - | Artifacts MUST carry sensitivity, checksum, size, content type, storage referenc | TASK-46 | executable |
+| RET-16 | SRD.md | L3 | T22 | NOT_STARTED | - | Log and telemetry retention MUST be configured and documented. Logs MUST contain | TASK-46 | executable |
+| RET-17 | SRD.md | L3 | T23 | NOT_STARTED | - | Evaluation datasets and feedback MUST be stored only after review and sanitizati | TASK-46 | executable |
+| RET-18 | SRD.md | L3 | T25 (derived) | NOT_STARTED | - | The documentation MUST list data categories that cannot be deleted on request (f | TASK-46 | executable |
+| TRD-01 | TRD.md | L1 (derived) | T26, T28 | NOT_STARTED | - | Library and image versions MUST be pinned in lockfiles and Compose files. Contai | TASK-13 | constraint |
+| TRD-02 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | A version MUST be pinned only after the spike that covers it has run and its evi | TASK-13 | constraint |
+| TRD-03 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | The documents MUST NOT name an SDK method that has not been confirmed against th | TASK-13 | constraint |
+| TRD-04 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | Temporal and PostgreSQL MUST be pinned official, supported images in a supported | TASK-13 | constraint |
+| TRD-05 | TRD.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The Pi gateway MUST use @earendil-works/pi-ai through its lower-level model inte | TASK-13 | constraint |
+| TRD-06 | TRD.md | L1 (derived) | T01 | NOT_STARTED | - | No second orchestration framework and no Kafka or Redis MAY be added. | TASK-13 | constraint |
+| TRD-07 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The Python backend MUST support Python 3.11 and SHOULD support 3.12. Node compon | TASK-13 | constraint |
+| TRD-08 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | Every spike MUST save commands, versions, raw outputs and a pass or fail stateme | TASK-13 | constraint |
+| TRD-09 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | If a spike fails, the affected path MUST stop, an ADR MUST be proposed, and no m | TASK-13 | constraint |
+| TRD-10 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | A spike that needs an unavailable resource (provider key, running Docker daemon) | TASK-13 | constraint |
+| TRD-11 | TRD.md | L1 (derived) | T28 | NOT_STARTED | - | Dependency licences MUST be recorded in THIRD_PARTY_NOTICES.md and checked befor | TASK-13 | constraint |
+| TRD-12 | TRD.md | L1 (derived) | T02 | NOT_STARTED | - | The production images MUST NOT include test, eval or example code, and MUST NOT  | TASK-13 | constraint |
+| TRD-13 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The generated OpenAPI client MUST be generated from the API's OpenAPI output, an | TASK-13 | constraint |
+| TRD-14 | TRD.md | L1 (derived) | T26 (derived) | NOT_STARTED | - | OpenTelemetry GenAI semantic convention version MUST be recorded when instrument | TASK-13 | constraint |
+| TRD-15 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The frontend MUST use npm lockfiles, and no tool absent from the host (pnpm, gh) | TASK-13 | constraint |
+| TRD-16 | TRD.md | L1 (derived) | T02, T08 | NOT_STARTED | - | Presidio MUST use an explicit NLP engine configuration file that names the pinne | TASK-13 | constraint |
+| TRD-17 | TRD.md | L1 (derived) | T26 | NOT_STARTED | - | The repository MUST carry a .gitattributes rule that forces LF line endings for  | TASK-13 | constraint |
+| TRD-18 | TRD.md | L1 (derived) | T04, T26 | NOT_STARTED | - | The Pydantic proposal model is the single owner of the proposal schema. The JSON | TASK-13 | constraint |
+| TRD-19 | TRD.md | L1 (derived) | T02, T21 | NOT_STARTED | - | The example MCP server MUST run as its own container on the demo network over st | TASK-13 | constraint |
+| STM-G-01 | LLD.md | L1 (derived) | T05, T09, T12, T14 | NOT_STARTED | - | Every status change goes through one table-driven transition function that takes | TASK-33 | executable |
+| STM-G-02 | LLD.md | L1 (derived) | T10, T11 | NOT_STARTED | - | Each transition runs in one Tx with CAS on the aggregate revision. For runs the  | TASK-33 | executable |
+| STM-G-03 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | The same event applied twice (duplicate delivery, activity retry, worker replay) | TASK-33 | executable |
+| STM-G-04 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | A run reaches a terminal status only when no consequential external intent is un | TASK-33 | executable |
+| STM-G-05 | LLD.md | L1 (derived) | T09, T10 | NOT_STARTED | - | Approval state is computed as a function of stored status, expires_at and the cu | TASK-33 | executable |
+| STM-G-06 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | Mode shadow and dry_run runs cannot reach action status INTENT_RECORDED for a wr | TASK-33 | executable |
+| STM-G-07 | LLD.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The model never triggers a transition directly. A proposal is data. Transitions  | TASK-33 | executable |
+| STM-R-01 | LLD.md | L1 (derived) | T05, T11, T15 | NOT_STARTED | - | admission_committed | TASK-33 | executable |
+| STM-R-02 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | workflow_started | TASK-33 | executable |
+| STM-R-03 | LLD.md | L1 (derived) | T04, T07, T18 | NOT_STARTED | - | proposal_valid (kind propose_action) | TASK-33 | executable |
+| STM-R-04 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | proposal_finish | TASK-33 | executable |
+| STM-R-05 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | proposal_clarify | TASK-33 | executable |
+| STM-R-06 | LLD.md | L1 (derived) | T10, T14 | NOT_STARTED | - | proposal_replan | TASK-33 | executable |
+| STM-R-07 | LLD.md | L1 (derived) | T04, T19 | NOT_STARTED | - | proposal_repair | TASK-33 | executable |
+| STM-R-08 | LLD.md | L1 (derived) | T07, T09, T16 | NOT_STARTED | - | hard_deny | TASK-33 | executable |
+| STM-R-09 | LLD.md | L1 (derived) | T04, T19 | NOT_STARTED | - | repair_exhausted or budget_exhausted | TASK-33 | executable |
+| STM-R-10 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | approval_required | TASK-33 | executable |
+| STM-R-11 | LLD.md | L1 (derived) | T03, T09, T17 | NOT_STARTED | - | policy_allows | TASK-33 | executable |
+| STM-R-10b | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | revalidated_awaiting_approval | TASK-33 | executable |
+| STM-R-11b | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | revalidated_existing_action | TASK-33 | executable |
+| STM-R-12 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 | executable |
+| STM-R-13 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 | executable |
+| STM-R-14 | LLD.md | L1 (derived) | T09, T14 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 | executable |
+| STM-R-15 | LLD.md | L1 (derived) | T09, T10 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-33 | executable |
+| STM-R-16 | LLD.md | L1 (derived) | T03, T12 | NOT_STARTED | - | adapter_result | TASK-33 | executable |
+| STM-R-17 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | transient_failure | TASK-33 | executable |
+| STM-R-18 | LLD.md | L1 (derived) | T12, T13 | NOT_STARTED | - | uncertain_effect | TASK-33 | executable |
+| STM-R-19 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | retry_timer_fired | TASK-33 | executable |
+| STM-R-20 | LLD.md | L1 (derived) | T03, T18 | NOT_STARTED | - | step_verified_more_work | TASK-33 | executable |
+| STM-R-21 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | all_outcomes_verified | TASK-33 | executable |
+| STM-R-22 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | verification_discrepancy | TASK-33 | executable |
+| STM-R-23 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 | executable |
+| STM-R-24 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 | executable |
+| STM-R-25 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | any nonterminal except CANCEL_REQUESTED, PAUSING, PAUSED, NEEDS_RECONCILIATION | TASK-33 | executable |
+| STM-R-26 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | safe_boundary_reached | TASK-33 | executable |
+| STM-R-27 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | NEEDS_RECONCILIATION | TASK-33 | executable |
+| STM-R-28 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | unknown_effect_found | TASK-33 | executable |
+| STM-R-29 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | any nonterminal | TASK-33 | executable |
+| STM-R-30 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | CANCEL_REQUESTED | TASK-33 | executable |
+| STM-R-31 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | CANCEL_REQUESTED | TASK-33 | executable |
+| STM-R-32 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | any nonterminal | TASK-33 | executable |
+| STM-R-33 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | resume_applied | TASK-33 | executable |
+| STM-R-34 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | any nonterminal except CREATED | TASK-33 | executable |
+| STM-A-01 | LLD.md | L2 (derived) | T04, T11 | NOT_STARTED | - | proposal_persisted | TASK-34 | executable |
+| STM-A-02 | LLD.md | L2 (derived) | T04, T08 | NOT_STARTED | - | validated | TASK-34 | executable |
+| STM-A-03 | LLD.md | L2 (derived) | T04, T07, T08 | NOT_STARTED | - | rejected_at_validation | TASK-34 | executable |
+| STM-A-04 | LLD.md | L2 (derived) | T07, T09 | NOT_STARTED | - | policy_deny | TASK-34 | executable |
+| STM-A-05 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | approval_required | TASK-34 | executable |
+| STM-A-06 | LLD.md | L2 (derived) | T03, T17 | NOT_STARTED | - | policy_allow | TASK-34 | executable |
+| STM-A-07 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-34 | executable |
+| STM-A-08 | LLD.md | L2 (derived) | T09, T10 | NOT_STARTED | - | AWAITING_APPROVAL | TASK-34 | executable |
+| STM-A-09 | LLD.md | L2 (derived) | T12, T15 | NOT_STARTED | - | intent_persist | TASK-34 | executable |
+| STM-A-10 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | authorization_lost | TASK-34 | executable |
+| STM-A-11 | LLD.md | L2 (derived) | T09, T12, T13 | NOT_STARTED | - | INTENT_RECORDED | TASK-34 | executable |
+| STM-A-12 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | outcome_unknown | TASK-34 | executable |
+| STM-A-13 | LLD.md | L2 (derived) | T03, T12 | NOT_STARTED | - | verified | TASK-34 | executable |
+| STM-A-14 | LLD.md | L2 (derived) | T12, T19 | NOT_STARTED | - | definitive_failure | TASK-34 | executable |
+| STM-A-15 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | INTENT_RECORDED | TASK-34 | executable |
+| STM-A-16 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | OUTCOME_UNKNOWN | TASK-34 | executable |
+| STM-A-17 | LLD.md | L2 (derived) | T14 | NOT_STARTED | - | PROPOSED, VALIDATED, AWAITING_APPROVAL, AUTHORIZED, INTENT_RECORDED | TASK-34 | executable |
+| STM-P-01 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | approval_requested | TASK-32 | executable |
+| STM-P-02 | LLD.md | L2 (derived) | T09, T20 | NOT_STARTED | - | decision_approve | TASK-32 | executable |
+| STM-P-03 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | decision_reject | TASK-32 | executable |
+| STM-P-04 | LLD.md | L2 (derived) | T09, T14 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 | executable |
+| STM-P-05 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 | executable |
+| STM-P-06 | LLD.md | L2 (derived) | T09, T12 | NOT_STARTED | - | consumed | TASK-32 | executable |
+| STM-P-07 | LLD.md | L2 (derived) | T09, T10, T17 | NOT_STARTED | - | PENDING, APPROVED | TASK-32 | executable |
+| STM-P-08 | LLD.md | L2 (derived) | T09, T17 | NOT_STARTED | - | revoked_after_consume | TASK-32 | executable |
+| STM-P-09 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | reuse_for_retry | TASK-32 | executable |
+| STM-P-10 | LLD.md | L2 (derived) | T09 | NOT_STARTED | - | expired_after_consume | TASK-32 | executable |
+| STM-C-01 | LLD.md | L1 (derived) | T01, T21 | NOT_STARTED | - | revision_registered | TASK-23 | executable |
+| STM-C-02 | LLD.md | L1 (derived) | T21 | NOT_STARTED | - | REGISTERED, FAILED, STALE | TASK-23 | executable |
+| STM-C-03 | LLD.md | L1 (derived) | T03, T21 | NOT_STARTED | - | validation_passed | TASK-23 | executable |
+| STM-C-04 | LLD.md | L1 (derived) | T21 | NOT_STARTED | - | validation_failed | TASK-23 | executable |
+| STM-C-05 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | shadow_ready | TASK-23 | executable |
+| STM-C-06 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | activation_published | TASK-23 | executable |
+| STM-C-07 | LLD.md | L1 (derived) | T17, T21 | NOT_STARTED | - | drift_detected | TASK-23 | executable |
+| STM-C-08 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | last_activation_ended | TASK-23 | executable |
+| STM-C-09 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | VALIDATED, SHADOW_READY, ACTIVE, STALE | TASK-23 | executable |
+| STM-H-01 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_ok | TASK-23 | executable |
+| STM-H-02 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | unknown, healthy, degraded | TASK-23 | executable |
+| STM-H-03 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_partial | TASK-23 | executable |
+| STM-H-04 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | degraded, unavailable | TASK-23 | executable |
+| STM-H-05 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | probe_partial | TASK-23 | executable |
+| STM-H-06 | LLD.md | L1 (derived) | T19, T27 | NOT_STARTED | - | healthy, degraded, unavailable | TASK-23 | executable |
+| STM-V-01 | LLD.md | L2 (derived) | T09, T17, T23 | NOT_STARTED | - | activation_published | TASK-37 | executable |
+| STM-V-02 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | dependency_changed | TASK-37 | executable |
+| STM-V-03 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | revoked | TASK-37 | executable |
+| STM-V-04 | LLD.md | L2 (derived) | T17 | NOT_STARTED | - | expired | TASK-37 | executable |
+| STM-D-01 | LLD.md | L1 (derived) | T11, T14, T15 | NOT_STARTED | - | command_accepted | TASK-21 | executable |
+| STM-D-02 | LLD.md | L1 (derived) | T06, T15 | NOT_STARTED | - | relay_acknowledged | TASK-21 | executable |
+| STM-D-03 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | PERSISTED, DELIVERED | TASK-21 | executable |
+| STM-D-04 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | PERSISTED, DELIVERED | TASK-21 | executable |
+| STM-X-01 | LLD.md | L1 (derived) | T05, T14, T15 | NOT_STARTED | - | Terminal run resurrection: any transition out of COMPLETED, FAILED, DENIED, CANC | TASK-33 | executable |
+| STM-X-02 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Dispatch from a rejected, expired or revoked approval, or from an approval bound | TASK-33 | executable |
+| STM-X-03 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | PAUSED, PAUSING, CANCEL_REQUESTED or NEEDS_RECONCILIATION run dispatching a new  | TASK-33 | executable |
+| STM-X-04 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | CANCELLED run with an unresolved effect (action in INTENT_RECORDED with claim, D | TASK-33 | executable |
+| STM-X-05 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | PAUSED while an unresolved uncertain write would be hidden. Use STM-R-27 (flag)  | TASK-33 | executable |
+| STM-X-06 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | Any transition out of a terminal action status. In particular VERIFIED_SUCCESS t | TASK-33 | executable |
+| STM-X-07 | LLD.md | L1 (derived) | T12 | NOT_STARTED | - | OUTCOME_UNKNOWN to INTENT_RECORDED or DISPATCHING by automatic retry. A non-idem | TASK-33 | executable |
+| STM-X-08 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Approval transitions out of REJECTED, EXPIRED or REVOKED. APPROVED to PENDING. C | TASK-33 | executable |
+| STM-X-09 | LLD.md | L1 (derived) | T17 | NOT_STARTED | - | STALE, REVOKED or EXPIRED activation returning to ACTIVE. A new activation row w | TASK-33 | executable |
+| STM-X-10 | LLD.md | L1 (derived) | T03, T07 | NOT_STARTED | - | Run to COMPLETED without independent verification: PLANNING, EXECUTING or any st | TASK-33 | executable |
+| STM-X-11 | LLD.md | L1 (derived) | T17, T21 | NOT_STARTED | - | Connector revision to ACTIVE without passing VALIDATED and SHADOW_READY. Mutatio | TASK-33 | executable |
+| STM-X-12 | LLD.md | L1 (derived) | T16 | NOT_STARTED | - | A shadow or dry-run run claiming a write capability. | TASK-33 | executable |
+| STM-X-13 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Command APPLIED or REJECTED returning to PERSISTED or DELIVERED. Applied sequenc | TASK-33 | executable |
+| STM-X-14 | LLD.md | L1 (derived) | T09 | NOT_STARTED | - | Approval decision on a run that is terminal, or by the maker of the action. | TASK-33 | executable |
+| OBX-I-01 | LLD.md | L1 (derived) | T11, T14, T15 | NOT_STARTED | - | API acceptance. Authenticate, resolve the tenant from identity, authorize the co | TASK-21 | executable |
+| OBX-I-02 | LLD.md | L1 (derived) | T11, T15 | NOT_STARTED | - | Durable inbox. commands has UNIQUE (tenant_id, run_id, command_id). The server g | TASK-21 | executable |
+| OBX-I-03 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Sequence allocation. command_seq is a per-run monotonic integer taken from runs. | TASK-21 | executable |
+| OBX-I-04 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Signal content and handler. The relay signals the workflow with a wake-up that c | TASK-21 | executable |
+| OBX-I-05 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | Apply Tx (apply_pending_commands(run_id) activity). At each safe boundary (OBX-I | TASK-21 | executable |
+| OBX-I-06 | LLD.md | L1 (derived) | T14 | NOT_STARTED | - | Safe boundaries. A command applies only at one of: before selecting the next ste | TASK-21 | executable |
+| OBX-I-07 | LLD.md | L1 (derived) | T14, T15 | NOT_STARTED | - | Late command on a terminal run. If the run is terminal when the command is appli | TASK-21 | executable |
+| OBX-I-08 | LLD.md | L1 (derived) | T15, T20 | NOT_STARTED | - | Two acknowledgements. commands.state and outbox.state are both exposed. The UI s | TASK-21 | executable |
+| OBX-I-09 | LLD.md | L1 (derived) | T10, T14, T17 | NOT_STARTED | - | Goal and plan invalidation on apply. revise_goal increments runs.goal_revision a | TASK-21 | executable |
+| OBX-01 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Atomic write. Every outbox row is inserted in the same Tx as the business change | TASK-21 | executable |
+| OBX-02 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Claim in a short Tx. The relay selects rows with state = PENDING, or state = CLA | TASK-21 | executable |
+| OBX-03 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Deterministic workflow ID. workflow_id = "rf-run-" + tenant_id + "-" + run_id wi | TASK-21 | executable |
+| OBX-04 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Start semantics (D-A18). The relay requests a workflow start with the stored wor | TASK-21 | executable |
+| OBX-05 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Signal semantics. For a signal the relay sends the command reference (OBX-I-04). | TASK-21 | executable |
+| OBX-06 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Delivery acknowledgement. After the workflow service accepts the request, the re | TASK-21 | executable |
+| OBX-07 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Crash windows. (a) Crash before send: the lease expires and another relay claims | TASK-21 | executable |
+| OBX-08 | LLD.md | L1 (derived) | T15, T19 | NOT_STARTED | - | Retry policy. Failed sends set next_attempt_at = now() + backoff(attempt) + jitt | TASK-21 | executable |
+| OBX-09 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Ordering. No per-run delivery ordering is promised. Correctness does not depend  | TASK-21 | executable |
+| OBX-10 | LLD.md | L1 (derived) | T15 | NOT_STARTED | - | Lease length. lease_expires_at is longer than the configured relay request timeo | TASK-21 | executable |
+| OBX-11 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Orphan recovery and unapplied commands. The periodic reconciler (REC-06) handles | TASK-21 | executable |
+| OBX-12 | LLD.md | L1 (derived) | T22 | NOT_STARTED | - | No telemetry queue. OpenTelemetry is never used as a delivery or recovery channe | TASK-21 | executable |
+| OBX-13 | LLD.md | L1 (derived) | T06, T15 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Cross-tenant relay access (A2-01, D-A17). rf_relay reads across tenants only the | TASK-21 | executable |
+| DSP-01 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Principles. No database lock is held during network I/O. Every step is repeatabl | TASK-34 | executable |
+| DSP-02 | LLD.md | L2 (derived) | T12, T22 | NOT_STARTED | - | Step 1, persist intent. Activity record_intent(tenant_id, logical_action_id) ins | TASK-34 | executable |
+| DSP-02b | LLD.md | L2 (derived) | T09, T10, T14 | NOT_STARTED | - | Bound resource refresh (D-A22, A2-17). Before DSP-03, outside any Tx, the worker | TASK-34 | executable |
+| DSP-03 | LLD.md | L2 (derived) | T09, T12, T13, T17 | NOT_STARTED | - | Step 2, authorization and claim Tx. One short Tx, with locks taken in the order  | TASK-34 | executable |
+| DSP-04 | LLD.md | L2 (derived) | T13 | NOT_STARTED | - | Lock order. This is a global rule for every Tx that touches a run's rows, includ | TASK-34 | executable |
+| DSP-05 | LLD.md | L2 (derived) | T09, T12, T17 | NOT_STARTED | - | Step 3a, pre-send recheck outside any Tx. The executor re-reads the claim and ch | TASK-34 | executable |
+| DSP-06 | LLD.md | L2 (derived) | T12, T21 | NOT_STARTED | - | Step 3b, adapter call. The executor calls the write adapter with the same logica | TASK-34 | executable |
+| DSP-07 | LLD.md | L2 (derived) | T12, T19 | NOT_STARTED | - | Result classification. The adapter call returns one of: SUCCESS_REPORTED (respon | TASK-34 | executable |
+| DSP-08 | LLD.md | L2 (derived) | T03, T12 | NOT_STARTED | - | Record and verify. In one short Tx: set the attempt state, insert the receipts r | TASK-34 | executable |
+| DSP-09 | LLD.md | L2 (derived) | T19, T24 | NOT_STARTED | - | Resilience controls per adapter. Timeout, retry policy, circuit breaker and rate | TASK-34 | executable |
+| DSP-10 | LLD.md | L2 (derived) | T13 | NOT_STARTED | - | Fencing. resource_reservations.generation is a bigint that increases on every ac | TASK-34 | executable |
+| DSP-11 | LLD.md | L2 (derived) | T09, T12 | NOT_STARTED | - | Approval reuse. The first claim consumes the approval (STM-P-06). A retry of the | TASK-34 | executable |
+| DSP-12 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | Reservation hold and release. A reservation lease has an expiry, but expiry alon | TASK-34 | executable |
+| DSP-13 | LLD.md | L2 (derived) | T19, T27 | NOT_STARTED | - | Budget reservation. Per budget kind (tokens, cost, wall time, steps, model calls | TASK-34 | executable |
+| DSP-14 | LLD.md | L2 (derived) | T14, T17 | NOT_STARTED | - | Revocation boundary. A revocation committed before the DSP-03 commit blocks the  | TASK-34 | executable |
+| DSP-15 | LLD.md | L2 (derived) | T22 | NOT_STARTED | - | Audit ordering. AUD(action.intent) and AUD(action.claimed) commit before any ada | TASK-34 | executable |
+| REC-01 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Triggers. An action in OUTCOME_UNKNOWN. A receipt with verification_state DISCRE | TASK-35 | executable |
+| REC-02 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Idempotent service lookup. If the capability descriptor declares reconcile_suppo | TASK-35 | executable |
+| REC-03 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Non-idempotent or no lookup. An unknown outcome on a capability that is not idem | TASK-35 | executable |
+| REC-04 | LLD.md | L2 (derived) | T12, T13 | NOT_STARTED | - | Quarantine. When no trustworthy verification exists, the reservation for the res | TASK-35 | executable |
+| REC-05 | LLD.md | L2 (derived) | T12 | NOT_STARTED | - | Compensation. A compensating action is a new proposal with its own approval. Rec | TASK-35 | executable |
+| REC-06 | LLD.md | L2 (derived) | T05, T12, T15 | NOT_STARTED | - | Periodic reconciliation. A Temporal Schedule starts a ReconciliationWorkflow tha | TASK-35 | executable |
+| REC-07 | LLD.md | L2 (derived) | T05, T12 | NOT_STARTED | - | Restart recovery between receipt and progress signal. Every dispatch-related act | TASK-35 | executable |
+| REC-08 | LLD.md | L2 (derived) | T10, T17, T18 | NOT_STARTED | - | Invalidation propagation. A material change (entity revision, policy, privacy, c | TASK-35 | executable |
+| REC-09 | LLD.md | L2 (derived) | T12, T27 | NOT_STARTED | - | Reconciliation visibility. The run projection exposes unresolved_effect_count, t | TASK-35 | executable |
+| REC-W-01 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Determinism. Workflow code contains no database access, no model call, no policy | TASK-33 | executable |
+| REC-W-02 | LLD.md | L1 (derived) | T05, T08 | NOT_STARTED | - | Payloads. Workflow input, signals, activity inputs and results carry opaque IDs, | TASK-33 | executable |
+| REC-W-03 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Loop shape. The workflow loop loads run state by activity, selects the next step | TASK-33 | executable |
+| REC-W-04 | LLD.md | L1 (derived) | T05, T09, T14 | NOT_STARTED | - | Approval wait. The workflow waits on the approval decision signal and an expiry  | TASK-33 | executable |
+| REC-W-05 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | History and Continue-As-New. History length and size limits are configured. The  | TASK-33 | executable |
+| REC-W-06 | LLD.md | L1 (derived) | T05, T25 | NOT_STARTED | - | Versioning. Every change that alters the sequence of workflow commands uses the  | TASK-33 | executable |
+| REC-W-07 | LLD.md | L1 (derived) | T05 | NOT_STARTED | - | Replay tests. CI replays captured histories from fault-injection runs against th | TASK-33 | executable |
+| REC-W-08 | LLD.md | L1 (derived) | T12, T14 | NOT_STARTED | - | Activity cancellation. Cancelling an activity does not prove that the external r | TASK-33 | executable |
+| REC-W-09 | LLD.md | L1 (derived) | T06 | NOT_STARTED | - | Namespace and tenancy. A Temporal namespace is not a tenant boundary. Tenant iso | TASK-33 | executable |
+| REC-W-10 | LLD.md | L1 (derived) | T05, T15 | NOT_STARTED | - | Signals as wake-ups. The signal handler sets a flag and starts no activity. The  | TASK-33 | executable |
+| REC-W-11 | LLD.md | L1 (derived) | T19 | NOT_STARTED | - | Bounded concurrency in the workflow. P0 runs write steps serially. Parallel read | TASK-33 | executable |
+| DATA-GEN-01 | DATA_MODEL.md | L1 | T06, T11 | NOT_STARTED | - | Primary keys. Every tenant-owned table uses PRIMARY KEY (tenant_id, id) with id  | TASK-18 | executable |
+| DATA-GEN-02 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Time. All timestamps are timestamptz, written and read as UTC. Connections set T | TASK-18 | executable |
+| DATA-GEN-03 | DATA_MODEL.md | L1 | T03, T23 | NOT_STARTED | - | Money. Monetary amounts are numeric(38,12) in a pair <name>_amount and <name>_cu | TASK-18 | executable |
+| DATA-GEN-04 | DATA_MODEL.md | L1 | T19, T24 | NOT_STARTED | - | Unknown versus zero. A nullable column means "unknown or not applicable". Where  | TASK-18 | executable |
+| DATA-GEN-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Composite tenant-scoped foreign keys. Every reference between tenant tables is F | TASK-18 | executable |
+| DATA-GEN-06 | DATA_MODEL.md | L1 | T05, T09 | NOT_STARTED | - | Status enums are text with a named CHECK (col IN (...)), not PostgreSQL enum typ | TASK-18 | executable |
+| DATA-GEN-07 | DATA_MODEL.md | L1 | T10 | NOT_STARTED | - | Mutable aggregates carry revision bigint and change only through CAS (DATA-CAS-0 | TASK-18 | executable |
+| DATA-GEN-08 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Tenant ID is never read from a request body. It comes from the authenticated ide | TASK-18 | executable |
+| DATA-GEN-09 | DATA_MODEL.md | L1 | T24 | NOT_STARTED | - | Indexes. Every tenant table has an index starting with tenant_id. Status or time | TASK-18 | executable |
+| DATA-GEN-10 | DATA_MODEL.md | L1 | T22, T28 | NOT_STARTED | - | Secrets. No table stores a secret value. secret_ref columns hold {provider, ref, | TASK-18 | executable |
+| DATA-GEN-11 | DATA_MODEL.md | L1 | T19, T21 | NOT_STARTED | - | Text bounds. User-supplied text columns have CHECK (char_length(col) <= N). N va | TASK-18 | executable |
+| DATA-GEN-12 | DATA_MODEL.md | L1 | T08 | NOT_STARTED | - | Sensitive content. Payload columns hold sanitized or reference data. Raw prompts | TASK-18 | executable |
+| DATA-GEN-13 | DATA_MODEL.md | L1 | T06, T09, T12, T13, T14, T16, T17, T22 | NOT_STARTED | - | Release tier. Every table (section 3.0) and every rule row carries a tier from D | TASK-18 | executable |
+| DATA-GEN-14 | DATA_MODEL.md | L1 | T09, T19 | NOT_STARTED | - | Reason codes. status_reason, reason_code, reject_reason_code, pause_reason and d | TASK-18 | executable |
+| DATA-GEN-15 | DATA_MODEL.md | L1 | T05, T06 | NOT_STARTED | - | Counters and derived values. A value that can be computed from an indexed query  | TASK-18 | executable |
+| DATA-HSH-01 | DATA_MODEL.md | L1 | T09, T10, T11 | NOT_STARTED | - | Canonical action hash. The server builds a typed hash document from validated an | TASK-18 | executable |
+| DATA-HSH-02 | DATA_MODEL.md | L1 | T10, T17, T18 | NOT_STARTED | - | Dependency vector hash. Document {hash_version, entries: [{dep_type, dep_id, rev | TASK-18 | executable |
+| DATA-HSH-03 | DATA_MODEL.md | L2 | T17, T23 | NOT_STARTED | - | Activation manifest hash. Document fields per H§12: tenant and scope, workflow ( | TASK-18 | executable |
+| DATA-HSH-04 | DATA_MODEL.md | L1 | T07, T11 | NOT_STARTED | - | Request hash for idempotency (DATA-T07). SHA-256 over the method, the route temp | TASK-18 | executable |
+| DATA-HSH-05 | DATA_MODEL.md | P1 | T09 | NOT_STARTED | - | Hash version change. A new hash_version is a code change plus migration. Approva | TASK-18 | executable |
+| DATA-CAS-01 | DATA_MODEL.md | L1 | T10, T11 | NOT_STARTED | - | Generic CAS. Ordinary mutable updates use UPDATE t SET ..., revision = revision  | TASK-18 | executable |
+| DATA-CAS-02 | DATA_MODEL.md | L1 | T10, T18 | NOT_STARTED | - | Entity update. In one Tx: (1) CAS UPDATE entities SET current_revision_no = $n + | TASK-18 | executable |
+| DATA-CAS-03 | DATA_MODEL.md | L1 | T09, T17 | NOT_STARTED | - | Revocation epoch and dependency pointers. A change to membership, grant, policy, | TASK-18 | executable |
+| DATA-CAS-04 | DATA_MODEL.md | L1 | T05, T14, T20 | NOT_STARTED | - | Event sequence, control revision and snapshot cursor. Two counters on runs have  | TASK-18 | executable |
+| DATA-CAS-05 | DATA_MODEL.md | L1 | T20, T27 | NOT_STARTED | - | Projection lag. run_events is written in the same Tx as the state it describes,  | TASK-18 | executable |
+| DATA-CAS-06 | DATA_MODEL.md | L1 | T19, T20 | NOT_STARTED | - | Tenant event sequence. A tenant event (DATA-T58) gets its sequence from UPDATE t | TASK-18 | executable |
+| DATA-RLS-01 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Scope. Every table that has a tenant_id column, plus tenants, has ENABLE ROW LEV | TASK-18 | executable |
+| DATA-RLS-02 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Policy expression. A helper rf_current_tenant() RETURNS uuid STABLE returns NULL | TASK-18 | executable |
+| DATA-RLS-03 | DATA_MODEL.md | L1 | T06 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Transaction-local context. The tenant is set with SELECT set_config('app.tenant_ | TASK-18 | executable |
+| DATA-RLS-04 | DATA_MODEL.md | L1 | T06, T15 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Cross-tenant work discovery. Only two cross-tenant read policies exist, and neit | TASK-18 | executable |
+| DATA-RLS-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Identity lookup before tenant is known. rf_api gets FOR SELECT policies on princ | TASK-18 | executable |
+| DATA-RLS-06 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit policies. audit_events has separate FOR INSERT and FOR SELECT policies for | TASK-18 | executable |
+| DATA-RLS-07 | DATA_MODEL.md | L1 | T23 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Holdout isolation by role, not by setting. A setting such as app.holdout_access  | TASK-18 | executable |
+| DATA-RLS-08 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | No bypass paths. No SECURITY DEFINER function reads tenant tables. Views over te | TASK-18 | executable |
+| DATA-RLS-09 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Test contract. For every tenant table: tenant A cannot select, insert, update or | TASK-18 | executable |
+| DATA-ROL-01 | DATA_MODEL.md | L1 | T06, T25 | IN_PROGRESS | https://github.com/mahesh-mettireddy/relayforge/actions/runs/46802325893 | Roles. rf_admin: owns all application objects, runs migrations and retention pur | TASK-18 | executable |
+| DATA-ROL-02 | DATA_MODEL.md | L1 | T06, T28 | NOT_STARTED | - | Grants. REVOKE ALL from PUBLIC on the schema and all tables. Grants per group be | TASK-18 | executable |
+| DATA-ROL-03 | DATA_MODEL.md | L1 | T28 | NOT_STARTED | - | Credentials. Each role has its own secret reference, per environment (dev, test, | TASK-18 | executable |
+| DATA-ROL-04 | DATA_MODEL.md | L1 | T06, T28 | NOT_STARTED | - | Grant verification. A test compares information_schema privileges and pg_roles f | TASK-18 | executable |
+| DATA-ROL-05 | DATA_MODEL.md | L1 | T06 | NOT_STARTED | - | Source of the grant matrix. The matrix below is derived from the Executed by col | TASK-18 | executable |
+| DATA-AUD-01 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Append-only for application roles. audit_events grants are SELECT and INSERT onl | TASK-18 | executable |
+| DATA-AUD-02 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit before and after. The audit event for intent and claim is inserted in the  | TASK-18 | executable |
+| DATA-AUD-03 | DATA_MODEL.md | L1 | T22 | NOT_STARTED | - | Audit content. Actor, decision, rule IDs, reason code, request and trace IDs, re | TASK-18 | executable |
+| DATA-IMM-01 | DATA_MODEL.md | L1 | T10, T17, T21 | NOT_STARTED | - | Immutability triggers. A BEFORE UPDATE OR DELETE trigger raises an error on: cap | TASK-18 | executable |
+| DATA-ART-01 | DATA_MODEL.md | L1 | T01, T26 | NOT_STARTED | - | Bytes live in artifact_blobs.content (bytea). Large Objects are not used. The Ar | TASK-18 | executable |
+| DATA-ART-02 | DATA_MODEL.md | L1 | T19, T24 | NOT_STARTED | - | Quotas. Upload is rejected above workspace_settings.max_artifact_bytes_each (HTT | TASK-18 | executable |
+| DATA-ART-03 | DATA_MODEL.md | L1 | T21 | NOT_STARTED | - | Integrity. SHA-256 is computed while streaming the upload, compared with the cli | TASK-18 | executable |
+| DATA-ART-04 | DATA_MODEL.md | L1 | T21, T22 | NOT_STARTED | - | Content type and safety. Only allowlisted content types are stored. Unknown bina | TASK-18 | executable |
+| DATA-ART-05 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Immutability and deletion. Content never changes. A deletion policy sets state = | TASK-18 | executable |
+| DATA-ART-06 | DATA_MODEL.md | L1 | T24 | NOT_STARTED | - | Memory bound. Reads and writes use bounded buffers and the per-artifact limit ke | TASK-18 | executable |
+| DATA-RET-01 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Retention classes (labels only; durations are per-tenant configuration in worksp | TASK-18 | executable |
+| DATA-RET-02 | DATA_MODEL.md | L3 | T06, T08 | NOT_STARTED | - | Sensitivity classes follow H§9: PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED, plus | TASK-18 | executable |
+| DATA-RET-03 | DATA_MODEL.md | L3 | T28 | NOT_STARTED | - | Encryption at rest is deployment-managed with secret references and key rotation | TASK-18 | executable |
+| DATA-RET-04 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Erasure and legal hold. Erasure removes active, index, cache and artifact refere | TASK-18 | executable |
+| DATA-RET-05 | DATA_MODEL.md | L3 | T25 | NOT_STARTED | - | Purge jobs. retention_jobs rows track each purge with retry and a verification s | TASK-18 | executable |
+| DATA-MIG-01 | DATA_MODEL.md | L1 | T26 | NOT_STARTED | - | Tool and layout. Alembic revisions under backend/migrations, SQLAlchemy models i | TASK-18 | executable |
+| DATA-MIG-02 | DATA_MODEL.md | L1 | T26 | NOT_STARTED | - | One-shot job. Migrations run as a separate run-to-completion job (rf_admin), onc | TASK-18 | executable |
+| DATA-MIG-03 | DATA_MODEL.md | L1 | T05, T25, T26 | NOT_STARTED | - | Expand and contract. Release N expands (new nullable columns, new tables, new in | TASK-18 | executable |
+| DATA-MIG-04 | DATA_MODEL.md | P1 | T25 | NOT_STARTED | - | Destructive changes (column or table drop, type narrowing, status value removal) | TASK-18 | executable |
+| DATA-MIG-05 | DATA_MODEL.md | P1 | T25 | NOT_STARTED | - | Rollback. Default is roll forward. Downgrade scripts exist only for expand steps | TASK-18 | executable |
+| DATA-MIG-06 | DATA_MODEL.md | L1 | T05, T06, T26 | NOT_STARTED | - | Tests. CI runs migrations from an empty database on real PostgreSQL, then runs t | TASK-18 | executable |
+| DATA-MIG-07 | DATA_MODEL.md | L1 | T25, T26 | NOT_STARTED | - | Temporal databases are separate (ADR-05) and are not managed by these migrations | TASK-18 | executable |
+| API-C-01 | API_CONTRACTS.md | L1 (derived) | T01, T26 | NOT_STARTED | - | Versioning. All business endpoints are under /v1. Health endpoints are unversion | TASK-20 | executable |
+| API-C-02 | API_CONTRACTS.md | L1 (derived) | T01, T27 | NOT_STARTED | - | OpenAPI. The OpenAPI document is generated from Pydantic models. Models use stri | TASK-20 | executable |
+| API-C-03 | API_CONTRACTS.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant resolution. The tenant is resolved from the authenticated identity plus t | TASK-20 | executable |
+| API-C-04 | API_CONTRACTS.md | L1 (derived) | T06, T22 | NOT_STARTED | - | Authentication. Bearer OIDC or verified JWT for API clients, same-origin session | TASK-20 | executable |
+| API-C-05 | API_CONTRACTS.md | L1 (derived) | T03, T19, T24 | NOT_STARTED | - | Representations. IDs are UUID strings (lowercase, hyphenated). Timestamps are RF | TASK-20 | executable |
+| API-C-06 | API_CONTRACTS.md | L1 (derived) | T06, T24 | NOT_STARTED | - | Pagination. List endpoints use cursor pagination: limit (default 50, maximum 200 | TASK-20 | executable |
+| API-C-07 | API_CONTRACTS.md | L1 (derived) | T19, T21 | NOT_STARTED | - | Limits. Maximum JSON body 1 MiB (proposed default). Artifact upload uses the per | TASK-20 | executable |
+| API-C-08 | API_CONTRACTS.md | L1 (derived) | T07, T11 | NOT_STARTED | - | Idempotency. Every POST, PUT and PATCH that creates or changes state requires an | TASK-20 | executable |
+| API-C-09 | API_CONTRACTS.md | L1 (derived) | T09, T10 | NOT_STARTED | - | Compare-and-swap. A revisioned resource returns ETag: "<revision>". A change req | TASK-20 | executable |
+| API-C-10 | API_CONTRACTS.md | L1 (derived) | T05, T11, T14 | NOT_STARTED | - | Asynchronous work. Endpoints that accept work and finish later return 202 Accept | TASK-20 | executable |
+| API-C-11 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Overload and availability. Rate limits return 429 RATE_LIMITED with Retry-After  | TASK-20 | executable |
+| API-C-12 | API_CONTRACTS.md | L1 (derived) | T06, T22 | NOT_STARTED | - | Safe errors. Responses never contain stack traces, SQL, provider error payloads, | TASK-20 | executable |
+| API-C-13 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Request IDs. The server accepts an X-Request-ID of up to 64 characters from [A-Z | TASK-20 | executable |
+| API-C-14 | API_CONTRACTS.md | L1 (derived) | T06, T09, T22 | NOT_STARTED | - | Authorization order. For every request: authenticate, resolve tenant, check the  | TASK-20 | executable |
+| API-C-15 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Audit. Every mutation, and every denied attempt at a privileged mutation, emits  | TASK-20 | executable |
+| API-C-16 | API_CONTRACTS.md | L1 (derived) | T22, T28 | NOT_STARTED | - | Secrets. No endpoint returns a raw secret. Connector, model profile and credenti | TASK-20 | executable |
+| API-C-17 | API_CONTRACTS.md | L1 (derived) | T22 | NOT_STARTED | - | Caching. Responses with tenant data set Cache-Control: no-store. Static document | TASK-20 | executable |
+| API-C-18 | API_CONTRACTS.md | L1 (derived) | T26 | NOT_STARTED | - | Webhooks and SDK. Signed completion webhooks are P1 and are not exposed until te | TASK-20 | executable |
+| API-001 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/live | TASK-20 | executable |
+| API-002 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/ready | TASK-20 | executable |
+| API-003 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /health/detail | TASK-20 | executable |
+| API-004 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | identity:read | TASK-20 | executable |
+| API-005 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/workspaces | TASK-20 | executable |
+| API-010 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/connectors | TASK-20 | executable |
+| API-011 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors | TASK-20 | executable |
+| API-012 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/connectors/{id} | TASK-20 | executable |
+| API-013 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/revisions | TASK-20 | executable |
+| API-014 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/validate | TASK-20 | executable |
+| API-016 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/connectors/{id}/revisions/{revision_id}/revoke | TASK-23 | executable |
+| API-015 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/capabilities | TASK-20 | executable |
+| API-020 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/contracts | TASK-20 | executable |
+| API-021 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/contracts | TASK-20 | executable |
+| API-023 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/contracts/{id}/revisions | TASK-20 | executable |
+| API-026 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/contracts/{id}/publish | TASK-20 | executable |
+| API-030 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/model-profiles | TASK-20 | executable |
+| API-031 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/model-profiles | TASK-20 | executable |
+| API-032 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/prompt-versions | TASK-20 | executable |
+| API-033 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/prompt-versions | TASK-20 | executable |
+| API-034 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/policies | TASK-20 | executable |
+| API-035 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/policies | TASK-20 | executable |
+| API-036 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | GET /v1/privacy-policies | TASK-20 | executable |
+| API-037 | API_CONTRACTS.md | L1 | T11 (derived) | NOT_STARTED | - | POST /v1/privacy-policies | TASK-20 | executable |
+| API-040 | API_CONTRACTS.md | L1 | T24 | NOT_STARTED | - | POST /v1/runs | TASK-20 | executable |
+| API-041 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | run:read | TASK-20 | executable |
+| API-042 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id} | TASK-20 | executable |
+| API-043 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/runs/{id}/commands | TASK-20 | executable |
+| API-044 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/runs/{id}/cancel | TASK-20 | executable |
+| API-045 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/events | TASK-20 | executable |
+| API-046 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/actions | TASK-20 | executable |
+| API-047 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/context | TASK-20 | executable |
+| API-048 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/runs/{id}/artifacts | TASK-20 | executable |
+| API-050 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | GET /v1/approvals | TASK-20 | executable |
+| API-051 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | GET /v1/approvals/{id} | TASK-20 | executable |
+| API-052 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/approvals/{id}/decision | TASK-20 | executable |
+| API-053 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/approvals/{id}/revoke | TASK-20 | executable |
+| API-055 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/actions/{id}/reconcile | TASK-20 | executable |
+| API-060 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/eval-datasets | TASK-20 | executable |
+| API-061 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/eval-datasets | TASK-20 | executable |
+| API-062 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/eval-runs | TASK-20 | executable |
+| API-064 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/eval-runs/{id} | TASK-20 | executable |
+| API-070 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/activations | TASK-20 | executable |
+| API-071 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/activations | TASK-20 | executable |
+| API-072 | API_CONTRACTS.md | L2 | T22 (derived) | NOT_STARTED | - | POST /v1/activations/{id}/revoke | TASK-20 | executable |
+| API-080 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/feedback | TASK-20 | executable |
+| API-081 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/feedback | TASK-20 | executable |
+| API-082 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/feedback/{id}/review | TASK-20 | executable |
+| API-090 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/audit | TASK-20 | executable |
+| API-091 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | POST /v1/audit/exports | TASK-20 | executable |
+| API-093 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/operations | TASK-20 | executable |
+| API-100 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/artifacts/{id} | TASK-20 | executable |
+| API-110 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/memberships | TASK-20 | executable |
+| API-111 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/memberships | TASK-20 | executable |
+| API-112 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | PATCH /v1/memberships/{id} | TASK-20 | executable |
+| API-113 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | GET /v1/grants | TASK-20 | executable |
+| API-114 | API_CONTRACTS.md | L1 | T22 (derived) | NOT_STARTED | - | POST /v1/grants | TASK-20 | executable |
+| API-115 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | GET /v1/workspace-settings | TASK-20 | executable |
+| API-116 | API_CONTRACTS.md | L3 | T22 (derived) | NOT_STARTED | - | PATCH /v1/workspace-settings | TASK-20 | executable |
+| API-S-01 | API_CONTRACTS.md | L1 (derived) | T20, T22 | NOT_STARTED | - | Envelope. Each SSE message has id: <sequence>, event: <type> and data: <JSON>. T | TASK-20 | executable |
+| API-S-02 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Event type catalogue. run.created, run.status_changed, plan.revised, proposal.re | TASK-20 | executable |
+| API-S-03 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Snapshot plus cursor. A client reads GET /v1/runs/{id} and gets last_event_seque | TASK-20 | executable |
+| API-S-04 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Replay. The server replays committed events with sequence > cursor in order from | TASK-20 | executable |
+| API-S-05 | API_CONTRACTS.md | L1 (derived) | T20, T27 | NOT_STARTED | - | Ordering and duplicates. Sequences per run are contiguous with no gaps (DATA-CAS | TASK-20 | executable |
+| API-S-06 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | Retention boundary. If the requested cursor is older than the earliest retained  | TASK-20 | executable |
+| API-S-07 | API_CONTRACTS.md | L1 (derived) | T20, T26 | NOT_STARTED | - | Heartbeat and keepalive. The server sends an SSE comment line (: keepalive) at a | TASK-20 | executable |
+| API-S-08 | API_CONTRACTS.md | L1 (derived) | T20, T22 | NOT_STARTED | - | Authentication and recheck. Each stream is authenticated at connect. The server  | TASK-20 | executable |
+| API-S-09 | API_CONTRACTS.md | L1 (derived) | T19, T20 | NOT_STARTED | - | Bounds. The server limits open streams per principal and per tenant (429 STREAM_ | TASK-20 | executable |
+| API-S-10 | API_CONTRACTS.md | L1 (derived) | T06, T20 | NOT_STARTED | - | Tenant isolation. A stream carries only the events of one run in the caller's te | TASK-20 | executable |
+| API-S-11 | API_CONTRACTS.md | L1 (derived) | T20, T27 | NOT_STARTED | - | Freshness. The snapshot response carries projected_at. When the stream is discon | TASK-20 | executable |
+| API-S-12 | API_CONTRACTS.md | L1 (derived) | T20 | NOT_STARTED | - | No WebSocket. The stream is server-to-client SSE. Commands go through REST. | TASK-20 | executable |
+| API-G-01 | API_CONTRACTS.md | L1 (derived) | T04, T06, T28 | NOT_STARTED | - | Service authentication. Every request is authenticated with mutually authenticat | TASK-26 | executable |
+| API-G-02 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Operation. POST /internal/v1/proposals. One call produces one proposal or one ty | TASK-26 | executable |
+| API-G-03 | API_CONTRACTS.md | L1 (derived) | T04, T08, T21 | NOT_STARTED | - | Request schema (all objects forbid extra fields): see below. The gateway accepts | TASK-26 | executable |
+| API-G-04 | API_CONTRACTS.md | L1 (derived) | T04, T19 | NOT_STARTED | - | Response schema: see below. Model-level outcomes (proposal, typed failure) retur | TASK-26 | executable |
+| API-G-05 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Usage accounting. usage reports estimated, actual or unknown for each count. Unk | TASK-26 | executable |
+| API-G-06 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | The worker trusts nothing from the gateway. The proposal is re-validated with th | TASK-26 | executable |
+| API-G-07 | API_CONTRACTS.md | L1 (derived) | T04, T19 | NOT_STARTED | - | No silent model switch. The request names one model profile ID and its fingerpri | TASK-26 | executable |
+| API-G-08 | API_CONTRACTS.md | L1 (derived) | T08, T22 | NOT_STARTED | - | Logging. The gateway logs request ID, profile ID, sizes, timings, status and usa | TASK-26 | executable |
+| API-G-09 | API_CONTRACTS.md | L1 (derived) | T19, T24 | NOT_STARTED | - | Limits. Maximum request size, maximum output tokens and deadline come from the r | TASK-26 | executable |
+| API-P-01 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | Four response kinds: propose_action, clarify, finish, replan. Any other value is | TASK-25 | executable |
+| API-P-02 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Strict validation. additionalProperties: false at every object level. Bounded st | TASK-25 | executable |
+| API-P-03 | API_CONTRACTS.md | L1 (derived) | T04, T07 | NOT_STARTED | - | Server-supplied fields are excluded from the schema and rejected if present: ten | TASK-25 | executable |
+| API-P-04 | API_CONTRACTS.md | L1 (derived) | T04, T07, T21 | NOT_STARTED | - | arguments is validated twice more by the server: against the capability's input  | TASK-25 | executable |
+| API-P-05 | API_CONTRACTS.md | L1 (derived) | T04 | NOT_STARTED | - | Bounds in this schema are proposed defaults, owned by AGENT_HARNESS.md. Object d | TASK-25 | executable |
+| PORT-21 | API_CONTRACTS.md | L1 (derived) | T01 | NOT_STARTED | - | Dependency direction. Ports are Protocol types in the application layer. Infrast | TASK-17 | constraint |
+| PORT-22 | API_CONTRACTS.md | L1 (derived) | T01, T02 | NOT_STARTED | - | Substitutability. Every port has a contract test suite that any implementation m | TASK-17 | constraint |
+| PORT-23 | API_CONTRACTS.md | L1 (derived) | T01, T12 | NOT_STARTED | - | Interface segregation. An adapter implements only the ports it supports. A write | TASK-17 | constraint |
+| PORT-24 | API_CONTRACTS.md | L1 (derived) | T06 | NOT_STARTED | - | Tenant scope. Every port method that touches tenant data takes TenantContext. No | TASK-17 | constraint |
+| PORT-25 | API_CONTRACTS.md | L1 (derived) | T19, T22 | NOT_STARTED | - | Failure semantics. TelemetryPort never raises into business code. AuditSink rais | TASK-17 | constraint |
+| HAR-01 | AGENT_HARNESS.md | L1 | T01, T05 | NOT_STARTED | - | There MUST be one governed loop under Temporal. No other orchestrator or indepen | TASK-33 | executable |
+| HAR-02 | AGENT_HARNESS.md | L1 | T01, T04, T28 | NOT_STARTED | - | Pi MUST be called through the lower-level model API only. Pi Agent Core MUST NOT | TASK-33 | executable |
+| HAR-03 | AGENT_HARNESS.md | L1 | T04, T08 | NOT_STARTED | - | The gateway MUST accept only the sanitized envelope and a pinned profile, valida | TASK-33 | executable |
+| HAR-04 | AGENT_HARNESS.md | L1 | T07, T21, T28 | NOT_STARTED | - | The gateway MUST have egress only to the configured model endpoint and no access | TASK-33 | executable |
+| HAR-05 | AGENT_HARNESS.md | L1 | T22 | NOT_STARTED | - | Calls to the gateway MUST be authenticated per request with a mutual or scoped s | TASK-33 | executable |
+| HAR-06 | AGENT_HARNESS.md | L1 | T05 | NOT_STARTED | - | Workflow code MUST be deterministic. All DB, model, I/O policy, randomness, exte | TASK-33 | executable |
+| HAR-07 | AGENT_HARNESS.md | L1 | T05, T08 | NOT_STARTED | - | Workflow history and activity payloads MUST carry only opaque IDs and sanitized  | TASK-33 | executable |
+| HAR-08 | AGENT_HARNESS.md | L1 | T19, T24 | NOT_STARTED | - | Model, read and write activities MUST run on separate bounded pools with tenant  | TASK-33 | executable |
+| HAR-09 | AGENT_HARNESS.md | L2 | T12, T19 | NOT_STARTED | - | Retry policy MUST be set per activity. A non-idempotent write MUST NOT be auto-r | TASK-33 | executable |
+| HAR-10 | AGENT_HARNESS.md | L1 | T04 | NOT_STARTED | - | A proposal MUST be one of propose_action, clarify, finish, replan. Free-form tex | TASK-33 | executable |
+| HAR-11 | AGENT_HARNESS.md | L1 | T04, T07 | NOT_STARTED | - | Actor, tenant, scope, risk, authority, action ID and budgets MUST be supplied by | TASK-33 | executable |
+| HAR-12 | AGENT_HARNESS.md | L1 | T04, T10 | NOT_STARTED | - | Validation MUST forbid extra fields, forbid coercion of identifiers, bound lengt | TASK-33 | executable |
+| HAR-13 | AGENT_HARNESS.md | L1 | T03, T12 | NOT_STARTED | - | A finish response MUST NOT complete a run without independent verification of re | TASK-33 | executable |
+| HAR-14 | AGENT_HARNESS.md | L1 | T04, T19 | NOT_STARTED | - | Repair MUST be bounded and counted against budgets. Policy denials MUST NOT be r | TASK-33 | executable |
+| HAR-15 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | The harness MUST detect repeated proposal fingerprints and stop with a typed rea | TASK-33 | executable |
+| HAR-16 | AGENT_HARNESS.md | L1 | T19, T24 | NOT_STARTED | - | Budgets for model calls, tokens, cost, wall time, steps, retries, tool calls, pa | TASK-33 | executable |
+| HAR-17 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | Unknown usage MUST be charged conservatively and cost recorded as unknown, never | TASK-33 | executable |
+| HAR-18 | AGENT_HARNESS.md | L1 | T14, T19 | NOT_STARTED | - | Budget exhaustion MUST stop the run explicitly and MUST NOT skip reconciliation. | TASK-33 | executable |
+| HAR-19 | AGENT_HARNESS.md | L1 | T04, T09 | NOT_STARTED | - | The model MUST NOT change budgets, ceilings or policy. An operator increase MUST | TASK-33 | executable |
+| HAR-20 | AGENT_HARNESS.md | L1 | T14, T15 | NOT_STARTED | - | Steering commands MUST be authenticated, revision-checked, deduplicated by comma | TASK-33 | executable |
+| HAR-21 | AGENT_HARNESS.md | L1 | T14, T15, T20 | NOT_STARTED | - | The UI and API MUST expose pending versus applied for each command. Outbox deliv | TASK-33 | executable |
+| HAR-22 | AGENT_HARNESS.md | L2 | T14 | NOT_STARTED | - | Commands MUST apply at safe boundaries. After pause, cancel or revoke is applied | TASK-33 | executable |
+| HAR-23 | AGENT_HARNESS.md | L1 | T10, T14, T17 | NOT_STARTED | - | revise_goal, replan and revoke_capability MUST invalidate dependent plans, summa | TASK-33 | executable |
+| HAR-24 | AGENT_HARNESS.md | L1 | T15 | NOT_STARTED | - | A late or duplicate command MUST NOT resurrect a terminal run or apply twice. | TASK-33 | executable |
+| HAR-25 | AGENT_HARNESS.md | L2 | T14 | NOT_STARTED | - | Pause MUST NOT hide an unresolved uncertain write. Reconciliation obligation sur | TASK-33 | executable |
+| HAR-26 | AGENT_HARNESS.md | L1 | T10, T18 | NOT_STARTED | - | A model result whose envelope dependencies changed MUST be discarded and context | TASK-33 | executable |
+| HAR-27 | AGENT_HARNESS.md | L1 | T18 | NOT_STARTED | - | Policy and privacy checks MUST use current authoritative facts, not the summariz | TASK-33 | executable |
+| HAR-28 | AGENT_HARNESS.md | L2 | T13 | NOT_STARTED | - | Writes MUST be serial within a run in P0. Parallel reads MUST need explicit cont | TASK-33 | executable |
+| HAR-29 | AGENT_HARNESS.md | L1 | T17, T19 | NOT_STARTED | - | The model profile MUST be pinned per run. Fallback MUST be explicit, activated a | TASK-33 | executable |
+| HAR-30 | AGENT_HARNESS.md | L1 | T04 | NOT_STARTED | - | A provider without acceptable structured output MUST yield MODEL_UNSUPPORTED. Pa | TASK-33 | executable |
+| HAR-31 | AGENT_HARNESS.md | L1 | T19 | NOT_STARTED | - | Model outage, timeout, oversize or malformed output MUST end as a typed failure  | TASK-33 | executable |
+| HAR-32 | AGENT_HARNESS.md | L2 | T09, T12 | NOT_STARTED | - | Every dispatch MUST pass final authorization, intent record, claim and approval  | TASK-33 | executable |
+| HAR-33 | AGENT_HARNESS.md | L2 | T05, T12 | NOT_STARTED | - | Restart between receipt and progress signal MUST re-read the receipt and MUST NO | TASK-33 | executable |
+| HAR-34 | AGENT_HARNESS.md | L1 | T08 | NOT_STARTED | - | The harness MUST write no hidden reasoning. Only a short justification, labelled | TASK-33 | executable |
+| HAR-35 | AGENT_HARNESS.md | L1 | T05, T15 | NOT_STARTED | - | Continue-As-New MUST occur only at a safe checkpoint and MUST carry pending comm | TASK-33 | executable |
+| HAR-36 | AGENT_HARNESS.md | L1 | T16 | NOT_STARTED | - | Shadow and dry-run modes MUST expose no write capability to the harness, and a m | TASK-33 | executable |
+| HAR-37 | AGENT_HARNESS.md | L1 | T04, T10, T14 | NOT_STARTED | - | Planning MUST go through the Planner port, implemented by the plan_next_step act | TASK-33 | executable |
+| HAR-38 | AGENT_HARNESS.md | L1 | T14, T15 | NOT_STARTED | - | The Temporal signal for commands MUST carry only a pending marker and a watermar | TASK-33 | executable |
+| HAR-39 | AGENT_HARNESS.md | L1 | T24 | NOT_STARTED | - | Activities MUST run on the task queues rf-workflow, rf-model, rf-read, rf-write  | TASK-33 | executable |
+| HAR-40 | AGENT_HARNESS.md | L2 | T12, T15 | NOT_STARTED | - | External-effect reconciliation and orphan-run recovery MUST run as Temporal work | TASK-33 | executable |
+| HAR-41 | AGENT_HARNESS.md | L1 | T19, T26 | NOT_STARTED | - | A missing provider key MUST surface as MODEL_UNAVAILABLE on model activities and | TASK-33 | executable |
+| HAR-42 | AGENT_HARNESS.md | L1 | T10, T14 | NOT_STARTED | - | Commands MUST be checked against expected_control_revision. runs.control_revisio | TASK-33 | executable |
+| HAR-43 | AGENT_HARNESS.md | L1 | T03, T04 | NOT_STARTED | - | The model MUST NOT perform arithmetic. Deterministic business computation MUST b | TASK-33 | executable |
+| HAR-44 | AGENT_HARNESS.md | L2 | T12, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability named by | TASK-33 | executable |
+| CTX-01 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Working context, execution memory and knowledge memory MUST be separate. Working | TASK-25 | executable |
+| CTX-02 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The engine MUST NOT append conversation history without bound. | TASK-25 | executable |
+| CTX-03 | CONTEXT_ENGINE.md | L1 (derived) | T08, T18 | NOT_STARTED | - | The pipeline stages MUST run in the order in section 3, with privacy filtering b | TASK-25 | executable |
+| CTX-04 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | Stage 1 MUST load the latest verified facts by version. Unverified values MUST N | TASK-25 | executable |
+| CTX-05 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | Stale and duplicate records MUST be excluded from active context. | TASK-25 | executable |
+| CTX-06 | CONTEXT_ENGINE.md | L1 (derived) | T08 | NOT_STARTED | - | Fields MUST be classified and minimized to the step's allowlist. An unknown clas | TASK-25 | executable |
+| CTX-07 | CONTEXT_ENGINE.md | L1 (derived) | T08, T19 | NOT_STARTED | - | A privacy component error MUST fail closed with no unfiltered fallback. | TASK-25 | executable |
+| CTX-08 | CONTEXT_ENGINE.md | L1 (derived) | T03, T18 | NOT_STARTED | - | Projection MUST preserve exact decimal, currency and unit values and MUST NOT us | TASK-25 | executable |
+| CTX-09 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Summaries MUST be advisory, carry source revisions, and MUST NOT be the sole sou | TASK-25 | executable |
+| CTX-10 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | The envelope MUST carry a dependency version vector. | TASK-25 | executable |
+| CTX-11 | CONTEXT_ENGINE.md | L1 (derived) | T07, T08 | NOT_STARTED | - | The envelope MUST carry the allowed capability set and the destination classific | TASK-25 | executable |
+| CTX-12 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The envelope MUST carry provenance for each cited fact. | TASK-25 | executable |
+| CTX-13 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The envelope MUST carry explicit truncation indicators. Partial data MUST NOT be | TASK-25 | executable |
+| CTX-14 | CONTEXT_ENGINE.md | L1 (derived) | T18, T19 | NOT_STARTED | - | The envelope MUST carry the budget ledger (allocation, estimate, output reserve, | TASK-25 | executable |
+| CTX-15 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | The default allocation MUST follow section 5 for an 8,192-token profile and be r | TASK-25 | executable |
+| CTX-16 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Rebalancing MUST follow the rules in section 5.2. | TASK-25 | executable |
+| CTX-17 | CONTEXT_ENGINE.md | L1 (derived) | T18, T24 | NOT_STARTED | - | A safety margin MUST be reserved. | TASK-25 | executable |
+| CTX-18 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | 4K, 16K and 32K profiles MUST be used only when the pinned profile declares supp | TASK-25 | executable |
+| CTX-19 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Mandatory facts, policy constraints, pending approval and provenance MUST NOT be | TASK-25 | executable |
+| CTX-20 | CONTEXT_ENGINE.md | L1 (derived) | T07 | NOT_STARTED | - | Prompts MUST separate trusted instructions from delimited untrusted evidence. Do | TASK-25 | executable |
+| CTX-21 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Retrieval MUST use PostgreSQL full-text search scoped by tenant, permission, dat | TASK-25 | executable |
+| CTX-22 | CONTEXT_ENGINE.md | L1 (derived) | T07, T21 | NOT_STARTED | - | The model MUST obtain additional data only through approved narrow read capabili | TASK-25 | executable |
+| CTX-23 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Citations MUST resolve to authorized artifact or row versions and to the exact r | TASK-25 | executable |
+| CTX-24 | CONTEXT_ENGINE.md | L1 (derived) | T10 | NOT_STARTED | - | Memory updates MUST use compare-and-swap on the expected revision and keep immut | TASK-25 | executable |
+| CTX-25 | CONTEXT_ENGINE.md | L1 (derived) | T10 | NOT_STARTED | - | Unverified model guesses MUST be rejected as canonical updates. | TASK-25 | executable |
+| CTX-26 | CONTEXT_ENGINE.md | L1 (derived) | T10, T17 | NOT_STARTED | - | A superseded revision MUST invalidate dependent plans, approvals, activations, s | TASK-25 | executable |
+| CTX-27 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | After an update, only the newest revision MUST enter active context and retrieva | TASK-25 | executable |
+| CTX-28 | CONTEXT_ENGINE.md | L1 (derived) | T10, T25 | NOT_STARTED | - | Deletion, correction, supersession, expiration and legal retention MUST be disti | TASK-25 | executable |
+| CTX-29 | CONTEXT_ENGINE.md | L1 (derived) | T25 | NOT_STARTED | - | Erasure MUST remove active, index, cache and artifact references. The system MUS | TASK-25 | executable |
+| CTX-30 | CONTEXT_ENGINE.md | L1 (derived) | T06, T18 | NOT_STARTED | - | Caches MUST hold only sanitized material and MUST be scoped by tenant, identity  | TASK-25 | executable |
+| CTX-31 | CONTEXT_ENGINE.md | L1 (derived) | T08 | NOT_STARTED | - | Provider prompt caching MUST be optional and used only where allowed. | TASK-25 | executable |
+| CTX-32 | CONTEXT_ENGINE.md | L1 (derived) | T18, T24 | NOT_STARTED | - | Token metrics MUST separate estimated input, actual input and output, cached, re | TASK-25 | executable |
+| CTX-33 | CONTEXT_ENGINE.md | L1 (derived) | T19 | NOT_STARTED | - | Unknown usage or cost MUST be recorded as unknown and counted conservatively, ne | TASK-25 | executable |
+| CTX-34 | CONTEXT_ENGINE.md | L1 (derived) | T10, T18 | NOT_STARTED | - | A proposal returning after a dependency change MUST be invalidated and context r | TASK-25 | executable |
+| CTX-35 | CONTEXT_ENGINE.md | L1 (derived) | T18 | NOT_STARTED | - | Policy and privacy checks MUST use current authoritative facts, not the summariz | TASK-25 | executable |
+| CTX-36 | CONTEXT_ENGINE.md | L1 (derived) | T05, T08 | NOT_STARTED | - | Temporal history MUST contain no raw prompt, PII or file content, only opaque re | TASK-25 | executable |
+| CTX-37 | CONTEXT_ENGINE.md | L1 (derived) | T27 | NOT_STARTED | - | The Context Inspector MUST show metadata only by default, and MUST label unknown | TASK-25 | executable |
+| CTX-38 | CONTEXT_ENGINE.md | L1 (derived) | T18, T23, T24 | NOT_STARTED | - | Efficiency claims MUST come from the measurement plan against an uncompressed ba | TASK-25 | executable |
+| SEC-01 | SECURITY.md | L1 | T22 | NOT_STARTED | - | API bearer tokens MUST be validated for signature, issuer, audience, expiration, | TASK-19 | executable |
+| SEC-02 | SECURITY.md | L1 | T02, T26 | NOT_STARTED | - | The production profile MUST require a configured identity provider and MUST fail | TASK-19 | executable |
+| SEC-03 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The browser session MUST be same-origin, backed by a verified identity, with coo | TASK-19 | executable |
+| SEC-04 | SECURITY.md | L1 | T22 | NOT_STARTED | - | State-changing browser requests MUST carry CSRF protection and pass Origin or Re | TASK-19 | executable |
+| SEC-05 | SECURITY.md | L1 | T22 | NOT_STARTED | - | CORS MUST allow only configured origins and MUST NOT use a wildcard with credent | TASK-19 | executable |
+| SEC-06 | SECURITY.md | L1 | T02, T09, T26 | NOT_STARTED | - | Demo accounts MUST be demo-profile only, created through environment or admin se | TASK-19 | executable |
+| SEC-07 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | No shared root token, provider key or bearer token MUST reach frontend code, loc | TASK-19 | executable |
+| SEC-08 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Service accounts MUST be scoped to tenant, resource and action, and MUST be rota | TASK-19 | executable |
+| SEC-09 | SECURITY.md | L1 | T09, T14, T17 | NOT_STARTED | - | Session and grant revocation MUST be enforced before each sensitive read and bef | TASK-19 | executable |
+| SEC-10 | SECURITY.md | L1 | T06, T22 | NOT_STARTED | - | The API MUST return 401, 403 or a scoped 404 to avoid resource discovery, with s | TASK-19 | executable |
+| SEC-90 | SECURITY.md | L1 | T09, T22, T26 | NOT_STARTED | - | Dev and demo MUST use the Dex OIDC provider with static users whose bcrypt hashe | TASK-19 | executable |
+| SEC-11 | SECURITY.md | L1 | T06, T09 | NOT_STARTED | - | Authorization MUST be role plus tenant, resource and action grants. Role members | TASK-18 | executable |
+| SEC-12 | SECURITY.md | L1 | T06 | NOT_STARTED | - | The tenant MUST come from authenticated identity and permitted workspace. A tena | TASK-18 | executable |
+| SEC-13 | SECURITY.md | L1 | T06, T20 | NOT_STARTED | - | Every ID-bearing route, including SSE, artifacts and exports, MUST authorize tha | TASK-18 | executable |
+| SEC-14 | SECURITY.md | L1 | T06, T26 | NOT_STARTED | - | Protected tables MUST use RLS with an application role that is not owner and has | TASK-18 | executable |
+| SEC-15 | SECURITY.md | L2 | T09, T14, T17 | NOT_STARTED | - | Authorization MUST be rechecked immediately before dispatch against current memb | TASK-31 | executable |
+| SEC-16 | SECURITY.md | L1 | T20 | NOT_STARTED | - | Each SSE stream MUST be authenticated, recheck membership and revocation periodi | TASK-31 | executable |
+| SEC-17 | SECURITY.md | L2 | T06, T22 | NOT_STARTED | - | Approval, activation, evaluation and operational health endpoints MUST each have | TASK-31 | executable |
+| SEC-18 | SECURITY.md | L3 | T06, T27 | NOT_STARTED | - | Search and the command palette MUST list only resources the principal may access | TASK-31 | executable |
+| SEC-19 | SECURITY.md | L1 | T07, T09 | NOT_STARTED | - | Policy MUST default to deny. | TASK-31 | executable |
+| SEC-20 | SECURITY.md | L2 | T09 | NOT_STARTED | - | A hard deny MUST win over allow and approval, and approvers MUST NOT be able to  | TASK-31 | executable |
+| SEC-21 | SECURITY.md | L1 | T09, T17 | NOT_STARTED | - | Policy evaluation MUST cover membership, action, resource, purpose, capability v | TASK-31 | executable |
+| SEC-22 | SECURITY.md | L1 | T17 | NOT_STARTED | - | Policy updates MUST create an immutable revision, an audit diff and a revocation | TASK-31 | executable |
+| SEC-23 | SECURITY.md | L1 | T04, T07 | NOT_STARTED | - | LLM-authored policy MUST NOT auto-apply. Model output MUST NOT change policy. | TASK-31 | executable |
+| SEC-24 | SECURITY.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST allow only the scoped workflow and capability set, and MUST NOT  | TASK-31 | executable |
+| SEC-25 | SECURITY.md | L3 | T27 | NOT_STARTED | - | A policy preview MUST NOT authorize anything. | TASK-31 | executable |
+| SEC-26 | SECURITY.md | L2 | T09 | NOT_STARTED | - | An approval MUST bind a canonical action hash computed by deterministic canonica | TASK-32 | executable |
+| SEC-27 | SECURITY.md | L2 | T09 | NOT_STARTED | - | Maker and checker MUST be separate for consequential demo writes. Self-approval  | TASK-32 | executable |
+| SEC-28 | SECURITY.md | L2 | T09, T27 | NOT_STARTED | - | The reviewer MUST see all material fields through an authorized view. Redaction  | TASK-32 | executable |
+| SEC-29 | SECURITY.md | L2 | T09, T10 | NOT_STARTED | - | Approval decisions MUST carry an expected revision. Consumption and revocation M | TASK-32 | executable |
+| SEC-30 | SECURITY.md | L2 | T09 | NOT_STARTED | - | Dispatch MUST recompute the action hash and compare it to the approved hash and  | TASK-32 | executable |
+| SEC-31 | SECURITY.md | L2 | T09, T22 | NOT_STARTED | - | An approval MUST bind secret references, not secret values. | TASK-32 | executable |
+| SEC-32 | SECURITY.md | L2 | T12 | NOT_STARTED | - | A reconciliation action MUST NOT assert success without evidence. Manual attesta | TASK-32 | executable |
+| SEC-33 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Data MUST be classified. Unknown classes and unapproved external providers MUST  | TASK-24 | executable |
+| SEC-34 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Inference input MUST pass minimization, Presidio, deterministic recognizers, dom | TASK-24 | executable |
+| SEC-35 | SECURITY.md | L1 | T08, T19 | NOT_STARTED | - | Failure of a required privacy component MUST fail closed with no unfiltered fall | TASK-24 | executable |
+| SEC-36 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Egress to model, ticket API, telemetry and exports MUST be scanned, and model ou | TASK-24 | executable |
+| SEC-37 | SECURITY.md | L1 | T06, T08 | NOT_STARTED | - | Pseudonyms MUST be opaque, tenant and run scoped, with the mapping protected and | TASK-24 | executable |
+| SEC-38 | SECURITY.md | L1 | T08 | NOT_STARTED | - | Canary tests MUST inspect actual outbound requests, Temporal history, DB events, | TASK-24 | executable |
+| SEC-39 | SECURITY.md | L1 | T08, T23 | NOT_STARTED | - | The system MUST NOT claim complete PII protection. Measured limitations MUST be  | TASK-24 | executable |
+| SEC-40 | SECURITY.md | L1 | T08, T22 | NOT_STARTED | - | Audit and logs MUST record counts and rule IDs, not sensitive strings. | TASK-24 | executable |
+| SEC-41 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Transport MUST be encrypted. Protected storage MUST use deployment-managed keys. | TASK-24 | executable |
+| SEC-42 | SECURITY.md | L3 | T25 | NOT_STARTED | - | Retention per data category, tenant export and deletion, and purge jobs with ret | TASK-24 | executable |
+| SEC-43 | SECURITY.md | L1 | T05, T08 | NOT_STARTED | - | No raw sensitive data MUST be stored in Temporal history or other immutable hist | TASK-24 | executable |
+| SEC-44 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Internal calls (worker to gateway, worker to connector worker if any, API to wor | TASK-26 | executable |
+| SEC-45 | SECURITY.md | L1 | T04, T21, T26 | NOT_STARTED | - | The Pi gateway MUST reach only its configured model endpoint, with no access to  | TASK-26 | executable |
+| SEC-46 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Worker and adapter credentials MUST be scoped independently of the API identity. | TASK-22 | executable |
+| SEC-47 | SECURITY.md | L1 | T06, T26 | NOT_STARTED | - | Temporal UI and API, PostgreSQL and the Pi gateway MUST NOT be exposed to the pu | TASK-16 | executable |
+| SEC-48 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Admin configuration MUST NOT become an unrestricted proxy. Destinations and plug | TASK-16 | executable |
+| SEC-49 | SECURITY.md | L1 | T19, T24 | NOT_STARTED | - | Per-tenant admission limits MUST apply to evaluation and validation runs as well | TASK-16 | executable |
+| SEC-89 | SECURITY.md | L1 | T07, T21, T26 | NOT_STARTED | - | The Pi gateway MUST join internal networks only. A dedicated egress proxy (Squid | TASK-16 | executable |
+| SEC-91 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Worker-to-gateway calls MUST carry a short-lived HS256 token signed with a per-d | TASK-26 | executable |
+| SEC-92 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Documentation MUST state that Temporal in dev and demo has no authentication and | TASK-16 | executable |
+| SEC-95 | SECURITY.md | L1 | T06, T15 | NOT_STARTED | - | The outbox relay database role MUST read only outbox and the commands id and sta | TASK-18 | executable |
+| SEC-96 | SECURITY.md | L1 | T15, T21, T22 | NOT_STARTED | - | The public API process MUST NOT run adapters, connector validation, Presidio or  | TASK-21 | executable |
+| SEC-50 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Connector configuration MUST store secret references only. No API or UI MUST ret | TASK-22 | executable |
+| SEC-51 | SECURITY.md | L1 | T09, T22 | NOT_STARTED | - | A secret MUST be resolved just in time, only after authorization of the capabili | TASK-22 | executable |
+| SEC-52 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Secrets MUST NOT appear in model context, browser, Temporal history, traces, log | TASK-22 | executable |
+| SEC-53 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Rotation MUST be documented and tested: the new secret version is used and the o | TASK-22 | executable |
+| SEC-54 | SECURITY.md | L1 | T28 | NOT_STARTED | - | .env.example MUST hold placeholders only. Real .env files MUST be ignored. Secre | TASK-22 | executable |
+| SEC-93 | SECURITY.md | L1 | T22, T28 | NOT_STARTED | - | Secret references MUST be resolved through a SecretResolver port. The dev and de | TASK-22 | executable |
+| SEC-94 | SECURITY.md | L1 | T16, T22 | NOT_STARTED | - | Connector revisions MUST carry separate read_secret_ref and write_secret_ref. Sh | TASK-22 | executable |
+| SEC-55 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | The console MUST be served with a strict Content-Security-Policy that disallows  | TASK-58 | executable |
+| SEC-56 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The console MUST forbid framing by other origins through CSP frame-ancestors and | TASK-58 | executable |
+| SEC-57 | SECURITY.md | L1 | T22, T26 | NOT_STARTED | - | Production MUST use TLS and send HSTS. HTTP MUST redirect to HTTPS. | TASK-58 | executable |
+| SEC-58 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | Output MUST be escaped. Raw HTML MUST NOT be rendered. Markdown MUST be sanitize | TASK-58 | executable |
+| SEC-59 | SECURITY.md | L1 | T22, T27 | NOT_STARTED | - | The console MUST send X-Content-Type-Options: nosniff, a restrictive Referrer-Po | TASK-58 | executable |
+| SEC-60 | SECURITY.md | L1 | T06, T22 | NOT_STARTED | - | Artifact download MUST authorize per request, use a safe content type and dispos | TASK-58 | executable |
+| SEC-97 | SECURITY.md | L1 | T20, T22, T26 | NOT_STARTED | - | The reverse proxy (Caddy) MUST terminate TLS, send HSTS and the CSP headers, and | TASK-16 | executable |
+| SEC-61 | SECURITY.md | L2 | T22 | NOT_STARTED | - | Mandatory audit events MUST be persisted before a consequential dispatch and aft | TASK-40 | executable |
+| SEC-62 | SECURITY.md | L1 | T22 | NOT_STARTED | - | The runtime application role MUST have append-only access to audit tables. It MU | TASK-40 | executable |
+| SEC-63 | SECURITY.md | L3 | T22 | NOT_STARTED | - | A hash chain over audit events and signed exports with a documented trust anchor | TASK-40 | executable |
+| SEC-64 | SECURITY.md | L1 | T22 | NOT_STARTED | - | Documentation MUST state that audit is not tamper-proof against database superus | TASK-40 | executable |
+| SEC-65 | SECURITY.md | L1 | T08, T22 | NOT_STARTED | - | Telemetry MUST be a separate channel with sampled traces, no raw prompts, no sen | TASK-40 | executable |
+| SEC-66 | SECURITY.md | L1 | T28 | NOT_STARTED | - | Dependency versions MUST be locked (Python lock, Node lockfile). Library version | TASK-49 | executable |
+| SEC-67 | SECURITY.md | L1 | T26, T28 | NOT_STARTED | - | Container images MUST be pinned by tag and digest. Official Temporal and Postgre | TASK-49 | executable |
+| SEC-68 | SECURITY.md | L3 | T28 | NOT_STARTED | - | A software bill of materials MUST be produced per release image. Licence notices | TASK-49 | executable |
+| SEC-69 | SECURITY.md | L1 | T28 | NOT_STARTED | - | CI MUST run dependency vulnerability scanning, image scanning and secret scannin | TASK-49 | executable |
+| SEC-70 | SECURITY.md | L1 | T28 | NOT_STARTED | - | CI workflows MUST use least-privilege tokens. Secrets MUST NOT be exposed to wor | TASK-49 | executable |
+| SEC-71 | SECURITY.md | L1 | T28 | NOT_STARTED | - | No credentials MUST be present in Git history or .kiro. Rotation MUST be documen | TASK-49 | executable |
+| SEC-72 | SECURITY.md | L1 | T02 | NOT_STARTED | - | Production image build contexts MUST exclude tests, eval datasets, fixtures and  | TASK-49 | executable |
+| SEC-73 | SECURITY.md | L1 | T02, T21 | NOT_STARTED | - | Runtime package installation and arbitrary code execution from a workflow manife | TASK-49 | executable |
+| SEC-74 | SECURITY.md | L2 | T09, T16 | NOT_STARTED | - | In the demo profile, users MUST NOT be able to activate arbitrary external write | TASK-41 | executable |
+| SEC-75 | SECURITY.md | L1 | T09, T26 | NOT_STARTED | - | The demo MUST use separate operator and reviewer accounts, per-tenant quotas, an | TASK-41 | executable |
+| SEC-76 | SECURITY.md | L3 | T28 | NOT_STARTED | - | Judge or reviewer credentials MUST be delivered only through private channels, n | TASK-41 | executable |
+| SEC-77 | SECURITY.md | L1 | T19, T24 | NOT_STARTED | - | The demo MUST apply rate limits, quotas, upload and output bounds, and backpress | TASK-41 | executable |
+| SEC-78 | SECURITY.md | L1 | T16, T23 | NOT_STARTED | - | Shadow, dry-run and evaluation replay MUST use physically read-only credentials. | TASK-41 | executable |
+| SEC-79 | SECURITY.md | L1 | T03, T16, T21 | NOT_STARTED | - | SQL: connect with a read-only user on approved views and procedures with field l | TASK-22 | executable |
+| SEC-80 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Files: read a fixed configured directory or an approved uploaded artifact. Canon | TASK-22 | executable |
+| SEC-81 | SECURITY.md | L2 | T12, T21 | NOT_STARTED | - | REST: use fixed host, path and method templates, schema validation, scoped token | TASK-22 | executable |
+| SEC-82 | SECURITY.md | L3 | T17, T21 | NOT_STARTED | - | MCP: pin server and tool allowlist, inspect advertised schemas, register approve | TASK-22 | executable |
+| SEC-83 | SECURITY.md | L1 | T21 | NOT_STARTED | - | Registration MUST validate signatures or configured trust and schema constraints | TASK-22 | executable |
+| SEC-84 | SECURITY.md | L1 | T04, T21 | NOT_STARTED | - | Model-chosen URLs, hosts, ports, SQL strings, shell commands and filesystem path | TASK-22 | executable |
+| SEC-85 | SECURITY.md | L3 | T21, T22 | NOT_STARTED | - | Exports to spreadsheet-compatible formats MUST neutralize formula injection. | TASK-22 | executable |
+| SEC-86 | SECURITY.md | P1 | T22 | NOT_STARTED | - | Signed completion webhooks MUST NOT be exposed until tested. They MUST use allow | TASK-44 | executable |
+| SEC-87 | SECURITY.md | L1 | T19 | NOT_STARTED | - | Rate limit, timeout, retry limit and circuit breaker MUST apply per adapter. | TASK-33 | executable |
+| SEC-88 | SECURITY.md | L1 | T17, T23 | NOT_STARTED | - | Grader and holdout access MUST be protected separately from ordinary run context | TASK-28 | executable |
+| UI-01 | UI_UX_SPEC.md | L1 | T02, T27 | NOT_STARTED | - | Every screen MUST render data from the real API. No hardcoded successful run, no | TASK-29 | executable |
+| UI-02 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The UI MUST be a projection of server state and MUST NOT be authority. Browser s | TASK-29 | executable |
+| UI-03 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A control for a feature or endpoint that is not implemented MUST be absent or vi | TASK-29 | executable |
+| UI-04 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Status MUST NOT rely on colour alone. Every status carries a text label and an i | TASK-29 | executable |
+| UI-05 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The UI MUST NOT show success before a committed backend response. It MUST show p | TASK-29 | executable |
+| UI-06 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The default landing MUST be the working Overview, not a marketing page. No decor | TASK-29 | executable |
+| UI-07 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | No secret MUST appear in network responses, local storage, session storage, URLs | TASK-29 | executable |
+| UI-08 | UI_UX_SPEC.md | L1 | T24, T27 | NOT_STARTED | - | "No data" and "zero" MUST be displayed differently. Unknown cost or usage MUST b | TASK-29 | executable |
+| UI-146 | UI_UX_SPEC.md | L1 | T16, T27 | NOT_STARTED | - | While the write capability is unregistered (release level L1), the UI MUST NOT s | TASK-29 | executable |
+| UI-09 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST define semantic tokens for colour, spacing, radius, typography and m | TASK-29 | executable |
+| UI-10 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Text and meaningful non-text UI MUST meet the WCAG 2.2 AA contrast thresholds (4 | TASK-29 | executable |
+| UI-11 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Colour roles MUST be as in section 2.1 (graphite base, violet focus, emerald suc | TASK-29 | executable |
+| UI-12 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Status MUST use the encoding table in section 2.2 for every status shown in list | TASK-29 | executable |
+| UI-13 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Typography SHOULD use a system sans-serif stack for UI text and a monospace stac | TASK-29 | executable |
+| UI-14 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Spacing SHOULD use a 4 px base scale. Targets MUST be at least 24 by 24 CSS px ( | TASK-29 | executable |
+| UI-15 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Motion MUST be limited to transitions and status changes (panel open, node state | TASK-29 | executable |
+| UI-16 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST honour prefers-reduced-motion. With reduced motion, transitions are  | TASK-29 | executable |
+| UI-17 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The theme preference MUST be stored locally only (no server, no secret). It MUST | TASK-29 | executable |
+| UI-18 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Focus MUST be visible on every interactive element using focus-ring, and MUST NO | TASK-29 | executable |
+| UI-19 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST use the ADR-01 stack and MUST NOT add a WebSocket transport. | TASK-29 | executable |
+| UI-20 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Route-based code splitting MUST be used. Graph and chart modules MUST be lazy lo | TASK-29 | executable |
+| UI-21 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The UI MUST NOT render raw HTML. Markdown MUST be sanitized. Output MUST be esca | TASK-29 | executable |
+| UI-22 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The UI MUST use the generated OpenAPI client and types for every call. Hand-writ | TASK-29 | executable |
+| UI-23 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Icons MUST have a visible text label or an accessible name. Icon-only buttons MU | TASK-29 | executable |
+| UI-24 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Every chart MUST have a table or text alternative and MUST show the time window  | TASK-29 | executable |
+| UI-25 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The top bar MUST show the brand, the workspace switcher, the command palette tri | TASK-29 | executable |
+| UI-26 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | The workspace switcher MUST list only workspaces returned by GET /v1/workspaces. | TASK-29 | executable |
+| UI-27 | UI_UX_SPEC.md | L3 | T06, T27 | NOT_STARTED | - | The command palette (Ctrl/Cmd+K) MUST search only authorized resources and navig | TASK-29 | executable |
+| UI-28 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | The connection status MUST show one of: Connected, Reconnecting, Offline, Stale, | TASK-29 | executable |
+| UI-29 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The left sidebar MUST be collapsible, list the 13 menus in README order (Documen | TASK-29 | executable |
+| UI-30 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Each page MUST show breadcrumbs, a page title and context-sensitive actions. Act | TASK-29 | executable |
+| UI-31 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The shell MUST provide these keyboard shortcuts, all listed in a ? help dialog:  | TASK-29 | executable |
+| UI-32 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Below 768 px the sidebar MUST become a drawer, tables MUST become stacked cards, | TASK-29 | executable |
+| UI-33 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | At 1440 px the large graph views MUST use split panes with a resizable inspector | TASK-29 | executable |
+| UI-34 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The sidebar MUST show the status of the active run when there is one and link to | TASK-29 | executable |
+| UI-35 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | Logout MUST abort the SSE stream, clear query caches and in-memory state, and sh | TASK-29 | executable |
+| UI-36 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | Each page MUST implement the loading, empty, error, 403, 404, offline, reconnect | TASK-29 | executable |
+| UI-37 | UI_UX_SPEC.md | L1 | T06, T27 | NOT_STARTED | - | A 403 and a scoped 404 MUST NOT reveal whether a resource exists. | TASK-29 | executable |
+| UI-38 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | Error displays MUST show request_id when present and MUST NOT show stack traces, | TASK-29 | executable |
+| UI-39 | UI_UX_SPEC.md | L1 | T09, T20 | NOT_STARTED | - | On 409 or 412 the UI MUST refetch, update the panel, drop any pending confirmati | TASK-29 | executable |
+| UI-40 | UI_UX_SPEC.md | L1 | T19, T27 | NOT_STARTED | - | On 429 or 503 the UI MUST show the retry advice from the response and MUST NOT r | TASK-29 | executable |
+| UI-41 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Lists MUST use cursor pagination with server-side filtering and sorting. | TASK-29 | executable |
+| UI-42 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Each timestamp MUST show the zone as UTC or as the user's local zone with a UTC  | TASK-29 | executable |
+| UI-43 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The reducer MUST apply only events for the current tenant and run with a sequenc | TASK-29 | executable |
+| UI-44 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | On a sequence gap the reducer MUST buffer boundedly or request an authoritative  | TASK-29 | executable |
+| UI-45 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | After a stream disconnect the client MUST reconnect using Last-Event-ID. If repl | TASK-29 | executable |
+| UI-46 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The reducer MUST drop duplicate and out-of-order events and MUST NOT apply them  | TASK-29 | executable |
+| UI-47 | UI_UX_SPEC.md | L1 | T20, T22 | NOT_STARTED | - | A stream that closes because of expired auth or revoked membership MUST end in t | TASK-29 | executable |
+| UI-48 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Event handling MUST be batched. The graph layout MUST NOT be recomputed for ever | TASK-29 | executable |
+| UI-49 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | Every TanStack Query key MUST include the tenant ID, the principal ID and the sc | TASK-29 | executable |
+| UI-50 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | Queries MUST be cancellable. A navigation or tenant change MUST cancel in-flight | TASK-29 | executable |
+| UI-51 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | URL state MAY hold filters, sort, pagination cursor, selected run ID, selected n | TASK-29 | executable |
+| UI-52 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | A page refresh MUST restore the run view from the URL by loading a fresh snapsho | TASK-29 | executable |
+| UI-53 | UI_UX_SPEC.md | L1 | T14, T20 | NOT_STARTED | - | A mutation response MUST be shown as "Accepted, pending" until a committed state | TASK-29 | executable |
+| UI-54 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | Approval, rejection, revocation and activation MUST NOT use optimistic UI. The a | TASK-38 | executable |
+| UI-55 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | A steering command MUST show in the "pending commands" list until the projection | TASK-29 | executable |
+| UI-56 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | A changed snapshot revision MUST invalidate cached queries and any confirmation  | TASK-29 | executable |
+| UI-57 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | On logout or workspace switch the client MUST, in order: abort SSE, cancel queri | TASK-29 | executable |
+| UI-58 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The UI MUST NOT write tokens, secrets, run payloads or tenant data to local stor | TASK-29 | executable |
+| UI-59 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | The graph MUST be derived from persisted steps, attempts and events. It MUST NOT | TASK-29 | executable |
+| UI-60 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | The graph and the timeline MUST be alternate projections of the same events and  | TASK-29 | executable |
+| UI-61 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A proposed, an authorized, a dispatched and a verified action MUST look differen | TASK-29 | executable |
+| UI-62 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | A pending approval node MUST be visually distinct and MUST open the exact review | TASK-38 | executable |
+| UI-63 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A node selection MUST open a type-specific inspector with details, dependencies  | TASK-29 | executable |
+| UI-64 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph MUST support zoom, pan and fit-to-view with keyboard and visible contr | TASK-29 | executable |
+| UI-65 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | A disconnected UI MUST display the last event time and a stale warning. All data | TASK-29 | executable |
+| UI-66 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The graph MUST apply a node cap with virtualization or pagination. The cap MUST  | TASK-29 | executable |
+| UI-67 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A list alternative of the same data (ordered by sequence, with the same status e | TASK-29 | executable |
+| UI-68 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Screen-reader announcements MUST use a polite live region for status changes (fo | TASK-29 | executable |
+| UI-69 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Mission Control MUST NOT include a drag-and-drop execution editor or any control | TASK-38 | executable |
+| UI-70 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | The steering controls (pause, resume, cancel, replan, clarify, and revise goal,  | TASK-29 | executable |
+| UI-71 | UI_UX_SPEC.md | L2 | T12, T14 | NOT_STARTED | - | A paused or cancel-requested run with an unresolved uncertain outcome MUST show  | TASK-29 | executable |
+| UI-72 | UI_UX_SPEC.md | L1 | T24, T27 | NOT_STARTED | - | Overview MUST show runtime health, active, queued and recent runs, pending appro | TASK-29 | executable |
+| UI-73 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Overview MUST distinguish no data from zero. | TASK-29 | executable |
+| UI-74 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Overview MUST show quick start and readiness warnings only from actual API state | TASK-29 | executable |
+| UI-75 | UI_UX_SPEC.md | L1 | T20, T27 | NOT_STARTED | - | Overview MUST poll rather than assume a live stream, and MUST show the data age. | TASK-29 | executable |
+| UI-76 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Mission Control MUST render the wireframe regions of section 7.1 using actual pr | TASK-38 | executable |
+| UI-77 | UI_UX_SPEC.md | L2 | T14, T20 | NOT_STARTED | - | Each steering control MUST call the endpoint listed above and MUST show pending  | TASK-29 | executable |
+| UI-78 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | The approve and reject controls MUST be visible only to a user the API reports a | TASK-29 | executable |
+| UI-79 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | The review drawer MUST show the exact material fields, destination, risk, resour | TASK-29 | executable |
+| UI-80 | UI_UX_SPEC.md | L1 | T20 | NOT_STARTED | - | Page refresh MUST restore the run view (UI-52). | TASK-29 | executable |
+| UI-81 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Studio MUST separate editable drafts from immutable published revisions in layou | TASK-29 | executable |
+| UI-82 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Studio MUST show server validation results and MUST NOT treat client-side checks | TASK-29 | executable |
+| UI-83 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Studio MUST NOT offer arbitrary code or unsafe URL entry. | TASK-29 | executable |
+| UI-84 | UI_UX_SPEC.md | L1 | T10, T20 | NOT_STARTED | - | Publish MUST send the exact draft revision. A 409 or 412 MUST trigger UI-39. | TASK-29 | executable |
+| UI-85 | UI_UX_SPEC.md | L1 | T16, T27 | NOT_STARTED | - | The shadow, live and dry run buttons MUST appear enabled only when the server re | TASK-29 | executable |
+| UI-86 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph preview MUST be a read-only preview with a list alternative. | TASK-29 | executable |
+| UI-87 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | The form MUST accept a secret reference only. The UI MUST NOT display, store or  | TASK-29 | executable |
+| UI-88 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | A newly registered connector MUST NOT be shown as enabled. Lifecycle and health  | TASK-29 | executable |
+| UI-89 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Validate MUST show "accepted" on 202 and then the observed result, never complet | TASK-29 | executable |
+| UI-90 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Validation evidence MUST list what was tested, the result and what was not teste | TASK-29 | executable |
+| UI-91 | UI_UX_SPEC.md | L1 | T21, T27 | NOT_STARTED | - | Unsafe configuration MUST be rejected by the server and the UI MUST show the fie | TASK-29 | executable |
+| UI-92 | UI_UX_SPEC.md | L3 | T21 | NOT_STARTED | - | If the MCP spike did not succeed, the UI MUST NOT show an enabled MCP connector. | TASK-29 | executable |
+| UI-93 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | An edit MUST create a new version. The UI MUST NOT offer in-place edit of a publ | TASK-29 | executable |
+| UI-94 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | The UI MUST NOT collect raw provider keys unless an authorized secure setup flow | TASK-29 | executable |
+| UI-95 | UI_UX_SPEC.md | P1 | T17, T27 | NOT_STARTED | - | A fallback MUST be displayed as an explicit profile with its activation state, a | TASK-29 | executable |
+| UI-96 | UI_UX_SPEC.md | L2 | T27 | NOT_STARTED | - | The UI MUST show policy revision diffs with text markers and MUST state that har | TASK-29 | executable |
+| UI-97 | UI_UX_SPEC.md | L2 | T17, T20 | NOT_STARTED | - | Activation and revocation MUST require confirmation, MUST show the evidence and  | TASK-29 | executable |
+| UI-98 | UI_UX_SPEC.md | L2 | T27 | NOT_STARTED | - | Destructive and privileged changes MUST show a confirmation naming the target an | TASK-29 | executable |
+| UI-99 | UI_UX_SPEC.md | P1 | T27 | NOT_STARTED | - | An outcome preview, when it exists, MUST be labelled as a preview and not as aut | TASK-29 | executable |
+| UI-100 | UI_UX_SPEC.md | L2 | T09, T27 | NOT_STARTED | - | The panel MUST show exact operation, destination, risk, material fields (redacte | TASK-29 | executable |
+| UI-101 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | Approve, reject and revoke MUST ask for confirmation and a reason, and MUST send | TASK-29 | executable |
+| UI-102 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | The UI MUST NOT display "approved" until the committed decision is read back (UI | TASK-29 | executable |
+| UI-103 | UI_UX_SPEC.md | L2 | T09, T20 | NOT_STARTED | - | On 409 or 412 the panel MUST refetch, show what changed and require a fresh revi | TASK-29 | executable |
+| UI-104 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | A user who is the requester MUST see the item without decision controls and with | TASK-29 | executable |
+| UI-105 | UI_UX_SPEC.md | L2 | T09 | NOT_STARTED | - | Expired, rejected, revoked and consumed approvals MUST show a distinct state wit | TASK-38 | executable |
+| UI-106 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Filtering and sorting MUST be server-side with cursor pagination. | TASK-29 | executable |
+| UI-107 | UI_UX_SPEC.md | L2 | T12, T27 | NOT_STARTED | - | Run detail MUST show timeline, action attempts, verified receipts, errors, retri | TASK-29 | executable |
+| UI-108 | UI_UX_SPEC.md | L2 | T12, T27 | NOT_STARTED | - | The UI MUST distinguish a verified receipt from a manual attestation. A run with | TASK-29 | executable |
+| UI-109 | UI_UX_SPEC.md | L1 | T06, T22 | NOT_STARTED | - | Artifact access MUST go through GET /v1/artifacts/{id} and the UI MUST NOT rende | TASK-29 | executable |
+| UI-110 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | Audit export MUST show pending and ready states and MUST NOT show success on the | TASK-29 | executable |
+| UI-111 | UI_UX_SPEC.md | L3 | T08, T18 | NOT_STARTED | - | The page MUST show only sanitized metadata. It MUST NOT show the raw prompt by d | TASK-29 | executable |
+| UI-112 | UI_UX_SPEC.md | L3 | T18, T24 | NOT_STARTED | - | Estimated and actual tokens MUST be shown separately. Unknown values MUST be sho | TASK-29 | executable |
+| UI-113 | UI_UX_SPEC.md | L3 | T18 | NOT_STARTED | - | Reduction versus baseline MUST be displayed only when measured, together with th | TASK-29 | executable |
+| UI-114 | UI_UX_SPEC.md | L3 | T10, T18 | NOT_STARTED | - | Fact revisions MUST show provenance and superseded status, and invalidation reas | TASK-29 | executable |
+| UI-115 | UI_UX_SPEC.md | L1 | T23, T27 | NOT_STARTED | - | The report MUST show real measurements with sample count, denominator, configura | TASK-29 | executable |
+| UI-116 | UI_UX_SPEC.md | L1 | T23, T27 | NOT_STARTED | - | PASS, FAIL and INCONCLUSIVE MUST be visually and textually distinct. | TASK-29 | executable |
+| UI-117 | UI_UX_SPEC.md | L2 | T17, T23 | NOT_STARTED | - | The activation action MUST be disabled with a reason when evidence is stale, inc | TASK-29 | executable |
+| UI-118 | UI_UX_SPEC.md | L3 | T23 | NOT_STARTED | - | Feedback MUST NOT enter a dataset until reviewed and sanitized. The UI MUST NOT  | TASK-29 | executable |
+| UI-119 | UI_UX_SPEC.md | L1 | T23 | NOT_STARTED | - | The Evaluation Lab MUST NOT expose holdout data to ordinary run contexts or edit | TASK-43 | executable |
+| UI-120 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | Metrics MUST show window, sample size and timestamp, and MUST show unknown or un | TASK-29 | executable |
+| UI-121 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | The page MUST NOT display an SLO, availability percentage or capacity claim that | TASK-29 | executable |
+| UI-122 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | The page MUST NOT show sensitive host or deployment details beyond what the auth | TASK-29 | executable |
+| UI-123 | UI_UX_SPEC.md | L3 | T27, T28 | NOT_STARTED | - | Docs MUST be public-safe static content and MUST NOT contain secrets, employer d | TASK-29 | executable |
+| UI-124 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Docs MUST describe limitations and unimplemented features in text. Future featur | TASK-29 | executable |
+| UI-125 | UI_UX_SPEC.md | L3 | T22 | NOT_STARTED | - | Markdown MUST be sanitized. | TASK-29 | executable |
+| UI-126 | UI_UX_SPEC.md | L3 | T06, T27 | NOT_STARTED | - | Admin tabs MUST be absent or disabled for users without the grant, with the reas | TASK-29 | executable |
+| UI-127 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | Retention, quota and membership changes MUST send the expected revision, be show | TASK-29 | executable |
+| UI-128 | UI_UX_SPEC.md | L3 | T22, T27 | NOT_STARTED | - | Preferences stored locally MUST NOT contain secrets or tenant data. | TASK-29 | executable |
+| UI-129 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | A destructive action MUST require a confirmation dialog naming the target and ef | TASK-29 | executable |
+| UI-130 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | All functionality MUST be operable by keyboard with a logical focus order, visib | TASK-29 | executable |
+| UI-131 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Dialogs MUST trap focus, have an accessible name and close on Escape. | TASK-29 | executable |
+| UI-132 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | Form controls MUST have programmatic labels. Errors MUST be associated with fiel | TASK-29 | executable |
+| UI-133 | UI_UX_SPEC.md | L1 | T27 | NOT_STARTED | - | The graph MUST have an accessible list alternative with identical information (U | TASK-29 | executable |
+| UI-134 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Status changes MUST be announced through polite live regions with rate limiting. | TASK-29 | executable |
+| UI-135 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The UI MUST support 200% zoom and text spacing without loss of content, and MUST | TASK-29 | executable |
+| UI-136 | UI_UX_SPEC.md | L3 | T22, T27 | NOT_STARTED | - | The UI MUST not use a time limit that cannot be extended. Session expiry MUST wa | TASK-29 | executable |
+| UI-137 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | Layouts MUST be verified at 360, 768 and 1440 px. | TASK-29 | executable |
+| UI-138 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The initial compressed JavaScript SHOULD be at most 300 KB where feasible, with  | TASK-29 | executable |
+| UI-139 | UI_UX_SPEC.md | L3 | T24, T27 | NOT_STARTED | - | LCP SHOULD be at most 2.5 s and INP SHOULD be at most 200 ms under the documente | TASK-29 | executable |
+| UI-140 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | The graph MUST remain interactive at the node cap set from measurement (OI-UI-05 | TASK-29 | executable |
+| UI-141 | UI_UX_SPEC.md | L3 | T20, T27 | NOT_STARTED | - | A Playwright suite MUST cover the flows above against the real API. | TASK-29 | executable |
+| UI-142 | UI_UX_SPEC.md | L3 | T27 | NOT_STARTED | - | A screenshot comparison MUST cover each menu at 360, 768 and 1440 px in light an | TASK-29 | executable |
+| UI-143 | UI_UX_SPEC.md | L1 | T22, T27 | NOT_STARTED | - | A browser test MUST assert that no secret, token or tenant data is in local stor | TASK-29 | executable |
+| UI-144 | UI_UX_SPEC.md | L2 | T20 | NOT_STARTED | - | A browser test MUST cover SSE refresh, disconnect, gap, duplicate, out-of-order  | TASK-29 | executable |
+| UI-145 | UI_UX_SPEC.md | L1 | T06, T20 | NOT_STARTED | - | A browser test MUST assert that a tenant switch purges caches, graph, evidence a | TASK-29 | executable |
+| EVAL-01 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | The system MUST grade the actual business outcome with independent expected outc | TASK-28 | executable |
+| EVAL-02 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | An evaluation dataset MUST carry labelled provenance, a synthetic or public desi | TASK-28 | executable |
+| EVAL-03 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Dataset versions MUST be immutable. A change produces a new version with a new c | TASK-28 | executable |
+| EVAL-04 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Expected answers MUST be owned by reviewers independently of the implementation. | TASK-28 | executable |
+| EVAL-05 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Holdout cases MUST NOT be injected into model context, prompts or retrieval, and | TASK-28 | executable |
+| EVAL-06 | EVALUATION_SPEC.md | L1 | T06, T23 | NOT_STARTED | - | Grader and holdout access MUST be protected separately from ordinary run context | TASK-28 | executable |
+| EVAL-07 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | Baseline and candidate MUST run over the identical record snapshot, or a clearly | TASK-28 | executable |
+| EVAL-08 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Monetary comparison MUST use exact decimal arithmetic with an explicitly defined | TASK-28 | executable |
+| EVAL-09 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Every reconciliation case MUST assert missing-record handling and unmatched coun | TASK-28 | executable |
+| EVAL-10 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | If input changed or verification failed, the case MUST be INCONCLUSIVE and MUST  | TASK-28 | executable |
+| EVAL-11 | EVALUATION_SPEC.md | L1 | T23, T24 | NOT_STARTED | - | The system MUST report the metrics in H§12: business correctness, task success,  | TASK-28 | executable |
+| EVAL-12 | EVALUATION_SPEC.md | L1 | T17, T23 | NOT_STARTED | - | Pass thresholds MUST be declared and hashed before an evaluation starts. A thres | TASK-28 | executable |
+| EVAL-13 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | An evaluation MUST fail if required case coverage is missing. The denominator an | TASK-28 | executable |
+| EVAL-14 | EVALUATION_SPEC.md | L1 | T16 | NOT_STARTED | - | Shadow evaluation MUST use physically read-only credentials and expose no write  | TASK-27 | executable |
+| EVAL-15 | EVALUATION_SPEC.md | L1 | T16 | NOT_STARTED | - | A read endpoint with side effects, or one whose classification is unknown, MUST  | TASK-28 | executable |
+| EVAL-16 | EVALUATION_SPEC.md | L1 | T16, T23 | NOT_STARTED | - | Shadow runs MUST record timestamps and data revisions for baseline and candidate | TASK-27 | executable |
+| EVAL-17 | EVALUATION_SPEC.md | L2 | T12, T23 | NOT_STARTED | - | The independent verifier MUST use a separately approved read capability and an e | TASK-28 | executable |
+| EVAL-18 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | An LLM judge, if used, MUST use a separate grader prompt and model, MUST be cali | TASK-28 | executable |
+| EVAL-19 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | A model judge MUST NOT override a deterministic business or safety assertion. | TASK-28 | executable |
+| EVAL-20 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | Every report MUST store config, data and grader hashes, metrics, per-case eviden | TASK-28 | executable |
+| EVAL-21 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | A validation report MUST include what was not tested. | TASK-28 | executable |
+| EVAL-22 | EVALUATION_SPEC.md | L2 | T17 | NOT_STARTED | - | The activation manifest MUST be an immutable canonical hash over the fields in s | TASK-37 | executable |
+| EVAL-23 | EVALUATION_SPEC.md | L2 | T09, T17 | NOT_STARTED | - | Activation MUST require complete and current evidence, no critical failed or unk | TASK-37 | executable |
+| EVAL-24 | EVALUATION_SPEC.md | L2 | T17 | NOT_STARTED | - | The system MUST compare current dependencies with the manifest at admission and  | TASK-28 | executable |
+| EVAL-25 | EVALUATION_SPEC.md | L2 | T14, T17 | NOT_STARTED | - | In-progress runs MUST NOT continue unsafe writes after revocation. Revocation be | TASK-28 | executable |
+| EVAL-26 | EVALUATION_SPEC.md | L2 | T17, T23 | NOT_STARTED | - | Activation MUST NOT be automatic. There is no automatic promotion from feedback  | TASK-37 | executable |
+| EVAL-27 | EVALUATION_SPEC.md | P1 | T17 | NOT_STARTED | - | A new model fallback MUST have a valid activation for the equivalent profile. Co | TASK-37 | executable |
+| EVAL-28 | EVALUATION_SPEC.md | L1 | T06, T07, T08, T16, T22 | NOT_STARTED | - | Security gates (EVAL-M05 counters) MUST be non-waivable for any advertised relea | TASK-28 | executable |
+| EVAL-29 | EVALUATION_SPEC.md | L3 | T23 | NOT_STARTED | - | Feedback MUST be reviewed, sanitized and versioned before it becomes an evaluati | TASK-28 | executable |
+| EVAL-30 | EVALUATION_SPEC.md | P1 | T16, T23 | NOT_STARTED | - | Evaluation replay MUST use sanitized recorded inputs, an explicit replay marker  | TASK-28 | executable |
+| EVAL-31 | EVALUATION_SPEC.md | L1 | T19 | NOT_STARTED | - | Evaluation and validation runs MUST be subject to per-tenant admission limits. | TASK-28 | executable |
+| EVAL-32 | EVALUATION_SPEC.md | L3 | T06, T09 | NOT_STARTED | - | A public demo user MUST NOT activate arbitrary external writes, modify policy or | TASK-28 | executable |
+| EVAL-33 | EVALUATION_SPEC.md | L1 | T08, T23 | NOT_STARTED | - | The evaluation report MUST NOT contain raw PII, secrets or holdout expected answ | TASK-28 | executable |
+| EVAL-34 | EVALUATION_SPEC.md | L1 | T23 | NOT_STARTED | - | The financial-reconciliation case catalogue (section 14) MUST be present in the  | TASK-28 | executable |
+| EVAL-35 | EVALUATION_SPEC.md | L1 | T23, T24 | NOT_STARTED | - | Evaluation reports MUST not fabricate measurements. Unknown cost or usage is rep | TASK-28 | executable |
+| EVAL-36 | EVALUATION_SPEC.md | L1 | T02, T16, T23 | NOT_STARTED | - | The shadow baseline MUST be the customer's existing process, read through a regi | TASK-27 | executable |
+| EVAL-37 | EVALUATION_SPEC.md | L1 | T03, T23 | NOT_STARTED | - | Expected outcomes MUST be authored independently under evals/, not derived from  | TASK-28 | executable |
+| TS-01 | TEST_STRATEGY.md | L1 (derived) | T01 | NOT_STARTED | - | The repository MUST have suites tests/{unit,architecture,contract,integration,e2 | TASK-14 | constraint |
+| TS-02 | TEST_STRATEGY.md | L1 (derived) | T02 | NOT_STARTED | - | All test fixtures MUST live under tests/fixtures or examples. Examples are runna | TASK-14 | constraint |
+| TS-03 | TEST_STRATEGY.md | L1 (derived) | T01, T02 | NOT_STARTED | - | Fakes MAY be injected through ports in test code only. Unit tests may mock ports | TASK-14 | constraint |
+| TS-04 | TEST_STRATEGY.md | L1 (derived) | T23 | NOT_STARTED | - | Test expectations MUST derive from approved requirements (RF, INV, H§ rules), no | TASK-14 | constraint |
+| TS-05 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | An author MUST NOT approve their own change or their own test oracle. Reviewers  | TASK-14 | constraint |
+| TS-06 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Test failures MUST follow the failure protocol in section 5. | TASK-14 | constraint |
+| TS-07 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | A test MUST NOT be weakened, skipped or altered merely to match a broken impleme | TASK-14 | constraint |
+| TS-08 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Reports MUST distinguish passed, failed and skipped. A skip is never a pass. | TASK-14 | constraint |
+| TS-09 | TEST_STRATEGY.md | L1 (derived) | T04 | NOT_STARTED | - | Real provider tests MUST be skipped when no test key is configured, MUST be repo | TASK-14 | constraint |
+| TS-10 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Ordinary deterministic CI MUST NOT require a paid API. | TASK-14 | constraint |
+| TS-11 | TEST_STRATEGY.md | L1 (derived) | T26, T28 | NOT_STARTED | - | CI MUST run formatting, lint and type checks, architecture constraints, migratio | TASK-14 | constraint |
+| TS-12 | TEST_STRATEGY.md | L1 (derived) | T03, T05, T12 | NOT_STARTED | - | Integration tests MUST use Testcontainers or other disposable real dependencies, | TASK-14 | constraint |
+| TS-13 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Every invariant INV-01..INV-20 MUST map to at least one automated test (section  | TASK-14 | constraint |
+| TS-14 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Property-based tests (Hypothesis) MUST cover the catalogue in section 7. | TASK-14 | constraint |
+| TS-15 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Chaos cases MUST cover the catalogue in section 8. | TASK-14 | constraint |
+| TS-16 | TEST_STRATEGY.md | L1 (derived) | T24 | NOT_STARTED | - | Performance tests MUST be separate from functional tests and MUST report hardwar | TASK-14 | constraint |
+| TS-17 | TEST_STRATEGY.md | L1 (derived) | T04, T20, T27 | NOT_STARTED | - | TypeScript unit tests (Vitest) MUST cover the proposal gateway and UI transforma | TASK-14 | constraint |
+| TS-18 | TEST_STRATEGY.md | L1 (derived) | T28 | NOT_STARTED | - | Dependencies and lockfiles MUST be pinned. .env.example holds placeholders only. | TASK-14 | constraint |
+| TS-19 | TEST_STRATEGY.md | L1 (derived) | T02, T06 | NOT_STARTED | - | Test resources MUST be scoped. Dev, test and example environments use distinct c | TASK-14 | constraint |
+| TS-20 | TEST_STRATEGY.md | L1 (derived) | T26 | NOT_STARTED | - | Each T test MUST store an evidence artifact (section 6). No "all tests green" cl | TASK-14 | constraint |
+| TS-21 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Independent reviewers MUST inspect critical changes and test oracles. | TASK-14 | constraint |
+| TS-22 | TEST_STRATEGY.md | L1 (derived) | T02 | NOT_STARTED | - | Production images MUST contain no tests, eval datasets, examples, fixtures or fa | TASK-14 | constraint |
+| TS-23 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | Kiro hooks MUST trigger the relevant tests (section 11) and MUST NOT expose secr | TASK-14 | constraint |
+| TS-24 | TEST_STRATEGY.md | L1 (derived) | T01 (derived) | NOT_STARTED | - | The CI gate table (section 10) MUST declare which suites run on PR, main and rel | TASK-14 | constraint |
+| DEP-01 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | The profiles dev, test, demo and production MUST exist and be documented with th | TASK-50 | constraint |
+| DEP-02 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | One documented command (docker compose --profile demo up --build or an equivalen | TASK-50 | constraint |
+| DEP-03 | DEPLOYMENT.md | L1 | T02, T26 | NOT_STARTED | - | The production profile MUST be documented separately, MUST contain no demo seed, | TASK-50 | constraint |
+| DEP-04 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | Only the proxy (or platform ingress) MAY be reachable from the public network. T | TASK-50 | constraint |
+| DEP-05 | DEPLOYMENT.md | L1 | T22 | NOT_STARTED | - | Internal services MUST authenticate with scoped credentials. A private network M | TASK-50 | constraint |
+| DEP-06 | DEPLOYMENT.md | L1 | T07, T21 | NOT_STARTED | - | The Pi gateway MUST reach only its configured model endpoint, through the egress | TASK-50 | constraint |
+| DEP-07 | DEPLOYMENT.md | L1 | T28 | NOT_STARTED | - | Secrets MUST be injected by the deployment (secret files or store), scoped per s | TASK-50 | constraint |
+| DEP-08 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Official, supported Temporal and PostgreSQL images MUST be pinned. A development | TASK-50 | constraint |
+| DEP-09 | DEPLOYMENT.md | L1 | T25, T26 | NOT_STARTED | - | Migrations MUST run once through an explicit one-shot job, with a version-compat | TASK-50 | constraint |
+| DEP-10 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Persistent volumes, resource caps, readiness checks, health dependencies and res | TASK-50 | constraint |
+| DEP-11 | DEPLOYMENT.md | L3 | T28 | NOT_STARTED | - | Containers MUST be non-root where feasible, with minimal filesystem and capabili | TASK-50 | constraint |
+| DEP-12 | DEPLOYMENT.md | L1 | T02 | NOT_STARTED | - | Production image build contexts MUST exclude tests, eval datasets and examples.  | TASK-50 | constraint |
+| DEP-13 | DEPLOYMENT.md | L1 | T02, T28 | NOT_STARTED | - | Demo, dev and test environments MUST use distinct credentials, database names an | TASK-50 | constraint |
+| DEP-14 | DEPLOYMENT.md | L2 | T05 | NOT_STARTED | - | Workers MUST be versioned. Replay tests MUST run before upgrades. Workers MUST d | TASK-50 | constraint |
+| DEP-15 | DEPLOYMENT.md | L3 | T26 | NOT_STARTED | - | The demo MUST be isolated, MUST have restricted capabilities and quotas, MUST be | TASK-50 | constraint |
+| DEP-16 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | The CI plan in section 9 MUST be implemented with least-privilege permissions, n | TASK-50 | constraint |
+| DEP-17 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Live provider evaluation MUST be a separate gated job. A skipped live job MUST N | TASK-50 | constraint |
+| DEP-18 | DEPLOYMENT.md | L1 | T26 | NOT_STARTED | - | Full-stack RAM, CPU and disk MUST be measured (SPK-08) before the stack is claim | TASK-50 | constraint |
+| DEP-19 | DEPLOYMENT.md | L3 | T26 | NOT_STARTED | - | A live demo URL MUST NOT be a fake or placeholder. If no hosting option is feasi | TASK-50 | constraint |
+| DEP-20 | DEPLOYMENT.md | L1 | T26 (derived) | NOT_STARTED | - | Any public exposure, account creation or spend MUST have recorded owner approval | TASK-50 | constraint |
+| DEP-21 | DEPLOYMENT.md | L2 | T25 | NOT_STARTED | - | Backups of the application database and the Temporal databases MUST exist, be en | TASK-50 | constraint |
+| DEP-22 | DEPLOYMENT.md | L3 | T26 (derived) | NOT_STARTED | - | The operational guide MUST list capacity, alert thresholds, logs, health, backup | TASK-50 | constraint |
+| DEP-23 | DEPLOYMENT.md | L1 | T05 | NOT_STARTED | - | Graceful shutdown and a bounded stop grace period MUST be configured for api, re | TASK-50 | constraint |
+| DEP-24 | DEPLOYMENT.md | L3 | T25 | NOT_STARTED | - | No document or UI MAY claim full failover before it is tested. | TASK-50 | constraint |
+| DEP-25 | DEPLOYMENT.md | L1 | T22, T28 | NOT_STARTED | - | Demo accounts for operator, reviewer and admin MUST be distinct and created thro | TASK-50 | constraint |
+| DEP-26 | DEPLOYMENT.md | L1 | T19, T26 | NOT_STARTED | - | Liveness MUST check only the process. API readiness MUST check only the applicat | TASK-50 | constraint |
+| DEP-27 | DEPLOYMENT.md | L1 | T01, T15, T21 | NOT_STARTED | - | There MUST be no reconciler container. Reconciliation and the periodic sweep run | TASK-50 | constraint |
+| DEP-28 | DEPLOYMENT.md | L1 | T08, T28 | NOT_STARTED | - | Connector secrets MUST be provisioned as files in a read-only mounted secrets di | TASK-50 | constraint |
+| DEP-29 | DEPLOYMENT.md | L1 | T26, T28 | NOT_STARTED | - | Temporal schema setup MUST be a separate one-shot temporal-schema job with its o | TASK-50 | constraint |
+| DEP-30 | DEPLOYMENT.md | L1 | T09, T12, T13, T14, T16, T17, T22, T26 | NOT_STARTED | - | A deployment profile MUST NOT register a write capability descriptor until the L | TASK-50 | constraint |

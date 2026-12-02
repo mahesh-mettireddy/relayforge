@@ -26,6 +26,19 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | W3 L2 Governed write (Activate, Execute, Verify) | TASK-32, TASK-34..42, TASK-53 | T09, T10, T12, T13, T14, T15, T17, T22 green. Write capability registered only after the ADR-22 list is VERIFIED |
 | W4 L3 Breadth and release | TASK-43..52 | T18..T20, T24..T28 green, `ci-release` green |
 
+## 2.1 Gates
+
+The four gates are separate. A later gate never appears in the prerequisites of an earlier one.
+
+| Gate | Meaning | Prerequisite tasks | Checked by |
+|---|---|---|---|
+| G0 Documentation baseline | Documents consistent, contract baseline set, spike evidence recorded | TASK-01, TASK-02, TASK-03, TASK-05 | `ci-fast` docs job |
+| G1 Development integration | Branch CI green for the code that exists. Runs on development branches without secrets | per task exit tests | `ci-fast`, `ci-integration`, `ci-security`, `ci-browser`, `ci-reliability`, spike workflows |
+| G2 Security promotion | Independent review done and production tenant isolation proven. Required before anything is promoted to `main` | TASK-04, TASK-56, TASK-42 for security-sensitive modules | REVIEWS.md and `ci-security` (T06) |
+| G3 Release | Every mandatory stage VERIFIED on the exact commit | TASK-51 | `ci-release` |
+
+TASK-06 (bootstrap `main`) needs G0 and G2 evidence (TASK-01..05, TASK-56) and never needs G3. G3 needs TASK-06.
+
 ## 3. Tasks
 
 `Tier` is L1, L2 or L3. `Depends` lists task IDs. `Exit test` names the workflow that must be green.
@@ -74,7 +87,9 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | TASK-27 | `compute.match_records` and the deterministic shadow comparison against the baseline (no model call) | L1 | TASK-22, TASK-25, TASK-31 | `ci-integration` (T03, T16) | NOT_STARTED |
 | TASK-55 | AI-assisted shadow workflow: Pi explains the verified unmatched set and proposes the next capability. Needs the real Pi integration and a provider key | L1 | TASK-26, TASK-08, TASK-27, TASK-25 | `ci-eval` (live) else BLOCKED | BLOCKED until the key exists |
 | TASK-28 | Evidence engine, evaluation runs and grading | L1 | TASK-27 | `ci-integration` (T23). AI-run evaluation is added by TASK-55 | NOT_STARTED |
-| TASK-29 | Frontend shell, generated client, auth, read views for the 13 menus | L1 | TASK-05, TASK-20 | `ci-fast` frontend, `ci-browser` | NOT_STARTED |
+| TASK-29 | Frontend shell, generated client, auth, read views for the 13 menus | L1 | TASK-58, TASK-20 | `ci-fast` frontend, `ci-browser` | NOT_STARTED |
+| TASK-58 | Frontend design system, app shell, theme, typed API client generated from the verified contract, isolated test fixtures (dev only) | L1 | TASK-05 | `ci-fast` frontend, `ci-browser` | NOT_STARTED |
+| TASK-57 | Context Inspector (minimum functional, L1): composition, source provenance, dependency revisions, token budget allocation, estimated and actual usage, compaction and retrieval decisions, sanitization counters, stale-context invalidation. Real data only | L1 | TASK-25, TASK-29, TASK-20 | `ci-browser` (T27) | NOT_STARTED |
 | TASK-30 | Example environment (synthetic data, ticket service, MCP server, baseline script) | L1 | TASK-16 | `ci-integration` | NOT_STARTED |
 
 ### W3 L2 Governed write
@@ -99,7 +114,7 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 
 | ID | Task | Tier | Depends | Exit test | Status |
 |---|---|---|---|---|---|
-| TASK-43 | Remaining menu slices (Workflow Studio, Governance, Context Inspector, Evaluation Lab, Operations, Settings) | L3 | TASK-29, TASK-37 | `ci-browser` | NOT_STARTED |
+| TASK-43 | Remaining menu slices (Workflow Studio, Governance, Evaluation Lab, Operations, Settings, Agent Profiles, Documentation). Context Inspector is TASK-57 in L1 | L3 | TASK-29, TASK-37 | `ci-browser` | NOT_STARTED |
 | TASK-44 | MCP read-only capability in the demo profile | L3 | TASK-10, TASK-22 | `ci-integration` | NOT_STARTED |
 | TASK-45 | Observability: OpenTelemetry, degraded-telemetry signal (T22) | L3 | TASK-20 | `ci-security` | NOT_STARTED |
 | TASK-46 | Retention, export, deletion jobs | L3 | TASK-18 | `ci-integration` (T25) | NOT_STARTED |
@@ -107,7 +122,7 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | TASK-48 | Load and resource measurements | L3 | TASK-39 | `ci-reliability` (T24) | NOT_STARTED |
 | TASK-49 | Clean-clone build, SBOM, licence and secret scans (T28) | L3 | TASK-41 | `ci-security` | NOT_STARTED |
 | TASK-50 | Runbooks and deployment guide | L3 | TASK-47 | `ci-fast` docs | NOT_STARTED |
-| TASK-51 | Release verification | L3 | all | `ci-release` | NOT_STARTED |
+| TASK-51 | Final release verification (gate G3) | L3 | TASK-06, TASK-27, TASK-28, TASK-29, TASK-37, TASK-38, TASK-39, TASK-40, TASK-41, TASK-42, TASK-43, TASK-44, TASK-45, TASK-46, TASK-47, TASK-48, TASK-49, TASK-50, TASK-53, TASK-55, TASK-56, TASK-57 | `ci-release` | NOT_STARTED |
 | TASK-52 | Demo walkthrough and honest limitations record | L3 | TASK-51 | owner review | NOT_STARTED |
 
 ## 4. Checkpoints

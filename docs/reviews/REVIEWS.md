@@ -2,7 +2,7 @@
 
 States: `DONE` (independent fresh-context review ran and findings are recorded), `PENDING_INDEPENDENT_REVIEW` (author-side correction applied, no independent reviewer has looked at it), `NOT_STARTED`.
 
-The Kiro session that produced these documents has no independent subagent capability. No review below is marked DONE unless a file in `docs/reviews/` records it. Author-side corrections never change a state to DONE.
+The Kiro session that produced these documents has no independent subagent capability. A later session also lacked it (verified by inspecting the available tools). No review below is marked DONE unless a file in `docs/reviews/` records it. Author-side corrections never change a state to DONE.
 
 | Item | Scope | State | Record |
 |---|---|---|---|
@@ -17,3 +17,5 @@ The Kiro session that produced these documents has no independent subagent capab
 | Security-sensitive module reviews | auth, RLS, policy, approvals, executor, privacy, adapters | NOT_STARTED. Gates TASK-42 | none |
 
 How to run a pending review: start a fresh Kiro session with the `egm-review` skill on the listed documents and save its findings under `docs/reviews/round-X/`. Review only sections changed since the last DONE review.
+
+No official Elephant-Goldfish round beyond Round A has run. Rounds B and C stay NOT_STARTED until fresh reviewer sessions run and write their findings under `docs/reviews/`.
