@@ -91,3 +91,88 @@ Typed binding: every USED operation is called through the generated openapi-fetc
 ## Live spec coverage (task-frontend-finalization FEAT-002)
 
 Live Playwright specs (`frontend/e2e/stack/auth.*.spec.ts`) reference these operations: api_004, api_005, api_010, api_011, api_014, api_015, api_020, api_023, api_026, api_040 to api_047, api_049 to api_052, api_055, api_063, api_070, api_090. None ran against a live stack. Each skips with the operation id when its operation answers 404, 405 or 501. api_070, api_071 and api_015 have empty response schemas, so no spec builds an activation or capability payload. See `live-acceptance-runbook.md`.
+
+## PR #39 typed contract (feat/contract-typed-v2 at 1154a8d): binding impact
+
+Read-only assessment of `git show origin/feat/contract-typed-v2:contracts/openapi.json` against the contract this branch is generated from (`origin/chore/ci-strategy` b690bdd). PR #39 is unmerged and owned by the principal, so `feat/product-experience` stays on the b690bdd contract and `npm run gen:api` shows no drift here. The binding changes are prepared on the local branch `feat/product-experience-typed-v2` (this branch merged with `origin/feat/contract-typed-v2`, one binding commit on top, nothing pushed).
+
+Totals: 66 operations became 72, schemas 89 became 177. No operation was removed or moved. 59 existing operations changed in their description or schema, 6 are new, 7 are unchanged. Every mutation declares `Idempotency-Key` and `x-csrf`, which the client already sends. Backend handlers for the new operations are not implemented at any inspected head, so no new operation is served.
+
+Type check on the merged tree failed with 29 errors in 14 files. The type checker cannot see one further break: the contract diff query takes revision numbers, and loose query values compiled. Both classes are fixed on the v2 branch (api_025 below). The full local suite passes on that branch (see `menu-status.md` for the SHA and results).
+
+NOT_IN_SPEC (API_CONTRACTS section 5.9, GAP-07, GAP-08, GAP-13): model compatibility runner, policy outcome preview, run steps list, tenant event stream, global search and capability enablement. The UI keeps each of these absent or unavailable. None is bound.
+
+| Operation | Method and path | Change in #39 | Frontend | Impact and action on the v2 branch |
+|---|---|---|---|---|
+| api_001 | `GET /health/live` | UNCHANGED | NOT USED |  |
+| api_002 | `GET /health/ready` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_003 | `GET /health/detail` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_004 | `GET /v1/me` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_005 | `GET /v1/workspaces` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_006 | `POST /v1/session/workspace` | NEW | NOT USED | NEW. Select workspace for the session. The frontend switches through an X-Workspace probe on GET /v1/me. Binding it is optional and not done. NOT bound. |
+| api_007 | `POST /auth/logout` | NEW | USED | NEW. Logout. SessionProvider.signOut already posts /auth/logout with the CSRF header outside the generated client. No change needed. |
+| api_010 | `GET /v1/connectors` | CHANGED | USED | protocol and lifecycle_state queries are enums. |
+| api_011 | `POST /v1/connectors` | CHANGED | USED | Typed body: protocol enum, SecretRef typed as {provider, ref, version}. The protocol list is validated before sending. |
+| api_012 | `GET /v1/connectors/{id}` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_013 | `POST /v1/connectors/{id}/revisions` | CHANGED | USED | Typed body: SecretRef typed as {provider, ref, version}. |
+| api_014 | `POST /v1/connectors/{id}/validate` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_015 | `GET /v1/capabilities` | CHANGED | USED | effect_class query is an enum (READ, WRITE). |
+| api_016 | `POST /v1/connectors/{id}/revisions/{revision_id}/revoke` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_017 | `GET /v1/connectors/{id}/validations/{validation_id}` | NEW | NOT USED | NEW. Connector validation status read. Not bound. Registry shows validation state from the connector reads. |
+| api_020 | `GET /v1/contracts` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_021 | `POST /v1/contracts` | CHANGED | USED | Typed ContractCreate.draft (ContractDraft). The form edits JSON, so members are validated by the server. |
+| api_022 | `PUT /v1/contracts/{id}/draft` | CHANGED | USED | Typed ContractDraft body. The form edits JSON, so members are validated by the server. |
+| api_023 | `GET /v1/contracts/{id}/revisions` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_024 | `GET /v1/contracts/{id}/revisions/{revision_id}` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_025 | `GET /v1/contracts/{id}/diff` | CHANGED | USED | Query takes revision NUMBERS (from and to are integers). The Compare tab sent revision ids. Fixed to send revision_no. Runtime break that the type checker could not see (query values were loose). |
+| api_026 | `POST /v1/contracts/{id}/publish` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_027 | `GET /v1/contracts/{id}` | NEW | NOT USED | NEW. Contract detail read. Not bound. Studio uses the revisions list and revision reads. |
+| api_028 | `POST /v1/contracts/{id}/draft` | NEW | NOT USED | NEW. Create a draft from a published revision. Not bound. Studio edits the existing draft only. |
+| api_030 | `GET /v1/model-profiles` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_031 | `POST /v1/model-profiles` | CHANGED | USED | Typed ModelProfileCreate. The form edits JSON, so members are validated by the server. |
+| api_032 | `GET /v1/prompt-versions` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_033 | `POST /v1/prompt-versions` | CHANGED | USED | Typed PromptVersionCreate. The form edits JSON, so members are validated by the server. |
+| api_034 | `GET /v1/policies` | CHANGED | USED | diff_from query is an integer version number. |
+| api_035 | `POST /v1/policies` | CHANGED | USED | Typed PolicyCreate (PolicyRule[]). The form edits JSON, so members are validated by the server. |
+| api_036 | `GET /v1/privacy-policies` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_037 | `POST /v1/privacy-policies` | CHANGED | USED | Typed PrivacyPolicyCreate. The form edits JSON, so members are validated by the server. |
+| api_040 | `POST /v1/runs` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_041 | `GET /v1/runs` | UNCHANGED | USED |  |
+| api_042 | `GET /v1/runs/{id}` | UNCHANGED | USED |  |
+| api_043 | `POST /v1/runs/{id}/commands` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_044 | `POST /v1/runs/{id}/cancel` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_045 | `GET /v1/runs/{id}/events` | UNCHANGED | NOT USED |  |
+| api_046 | `GET /v1/runs/{id}/actions` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_047 | `GET /v1/runs/{id}/context` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_048 | `GET /v1/runs/{id}/artifacts` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_049 | `GET /v1/runs/{id}/commands` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_050 | `GET /v1/approvals` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_051 | `GET /v1/approvals/{id}` | UNCHANGED | USED |  |
+| api_052 | `POST /v1/approvals/{id}/decision` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_053 | `POST /v1/approvals/{id}/revoke` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_055 | `POST /v1/actions/{id}/reconcile` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_060 | `GET /v1/eval-datasets` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_061 | `POST /v1/eval-datasets` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_062 | `POST /v1/eval-runs` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_063 | `GET /v1/eval-runs` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_064 | `GET /v1/eval-runs/{id}` | UNCHANGED | USED |  |
+| api_070 | `GET /v1/activations` | CHANGED | USED | status query is an enum (ACTIVE, STALE, REVOKED, EXPIRED). |
+| api_071 | `POST /v1/activations` | CHANGED | USED | scope is {modes: RunMode[]}. Both publish forms now validate modes (live, shadow, dry_run). Default scope is shadow. |
+| api_072 | `POST /v1/activations/{id}/revoke` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_080 | `POST /v1/feedback` | CHANGED | USED | kind is an enum (PLAN, INCORRECT_RESULT, FAILURE, OTHER). The feedback form uses a select. |
+| api_081 | `GET /v1/feedback` | CHANGED | USED | review_state query is an enum (PENDING, ACCEPTED, REJECTED). |
+| api_082 | `POST /v1/feedback/{id}/review` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_090 | `GET /v1/audit` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_091 | `POST /v1/audit/exports` | CHANGED | USED | filter.from and filter.to are required. Settings and Run Explorer export controls now require both ends of the window. |
+| api_092 | `GET /v1/audit/exports/{id}` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_093 | `GET /v1/operations` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_100 | `GET /v1/artifacts/{id}` | CHANGED | NOT USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_101 | `POST /v1/artifacts` | CHANGED | NOT USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_110 | `GET /v1/memberships` | CHANGED | USED | status query is an enum (ACTIVE, REVOKED). |
+| api_111 | `POST /v1/memberships` | CHANGED | USED | principal_ref is typed {issuer, subject}. The old cast was removed. |
+| api_112 | `PATCH /v1/memberships/{id}` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_113 | `GET /v1/grants` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_114 | `POST /v1/grants` | CHANGED | USED | Description or schema detail changed. Compiles and tests pass with no code change. |
+| api_115 | `GET /v1/workspace-settings` | UNCHANGED | USED | WorkspaceSettings.run_budget_ceilings are Dec strings. parseSettings now reads decimal strings, which it previously showed as NOT SET. |
+| api_116 | `PATCH /v1/workspace-settings` | CHANGED | USED | Quotas typed (4 nullable fields), budgets are Dec strings. The Quotas tab sends only the four quota fields and budgets as decimal strings. |
+| api_117 | `POST /v1/grants/{id}/revoke` | NEW | NOT USED | NEW. Grant revoke. Not bound. Governance lists and creates grants only. |
