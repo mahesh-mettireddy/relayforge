@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 d=.ci-secrets
 mkdir -p "$d"
-for n in pg_admin pg_api pg_worker pg_relay pg_grader pg_temporal pg_temporal_schema \
+for n in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema \
          gateway_hs256 session_signing dex_operator dex_reviewer dex_admin; do
   head -c 32 /dev/urandom | base64 | tr -d '\n=+/' >"$d/$n"
 done
@@ -14,6 +14,7 @@ done
 # Static test connector (mockCallback) plus one static client whose secret is random per run.
 # The password DB is disabled, so there are no passwords or hashes to leak. Never committed.
 client_secret=$(head -c 32 /dev/urandom | base64 | tr -d '\n=+/')
+printf '%s' "$client_secret" >"$d/oidc_client_secret"
 cat >"$d/dex_config.yaml" <<YAML
 issuer: ${DEX_ISSUER:-http://localhost:8080/dex}
 storage:

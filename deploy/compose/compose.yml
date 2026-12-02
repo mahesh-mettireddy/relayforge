@@ -1,7 +1,7 @@
 # RelayForge Compose skeleton (TASK-16). See docs/DEPLOYMENT.md sections 1 to 7.
 # Profiles: dev, test, demo, production. Services with no profile always start.
 # The `app` profile (api, relay, worker, migrate) is NOT part of dev/test/demo yet: their entry points
-# are empty composition roots until TASK-19, TASK-20 and TASK-21. Add the profile names then.
+# are empty composition roots until TASK-19, TASK-20 and TASK-21 (migrate is real since TASK-18).
 # Memory and CPU limits are PROVISIONAL placeholders until the TASK-13 (SPK-08) measurement.
 # Run from the repository root: docker compose -f deploy/compose/compose.yml --profile test up --build --wait
 name: relayforge
@@ -12,6 +12,13 @@ x-hardened: &hardened
   read_only: true
   restart: unless-stopped
   stop_grace_period: 30s
+
+# Database location for the service roles. Passwords are read from /run/secrets/<name>, never from env.
+x-pg-env: &pg_env
+  RELAYFORGE_PG_HOST: postgres
+  RELAYFORGE_PG_PORT: "5432"
+  RELAYFORGE_PG_DATABASE: relayforge
+  RELAYFORGE_SECRETS_DIR: /run/secrets
 
 x-oneshot: &oneshot
   <<: *hardened
@@ -36,10 +43,12 @@ secrets:
   pg_worker: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_worker" }
   pg_relay: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_relay" }
   pg_grader: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_grader" }
+  pg_backup: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_backup" }
   pg_temporal: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal" }
   pg_temporal_schema: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal_schema" }
   gateway_hs256: { file: "${SECRETS_DIR:-../../.ci-secrets}/gateway_hs256" }
   session_signing: { file: "${SECRETS_DIR:-../../.ci-secrets}/session_signing" }
+  oidc_client_secret: { file: "${SECRETS_DIR:-../../.ci-secrets}/oidc_client_secret" }
   dex_config: { file: "${SECRETS_DIR:-../../.ci-secrets}/dex_config.yaml" }
 
 services:
@@ -50,7 +59,7 @@ services:
     environment:
       POSTGRES_USER: rf_admin
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
-    secrets: [pg_admin, pg_api, pg_worker, pg_relay, pg_grader, pg_temporal, pg_temporal_schema]
+    secrets: [pg_admin, pg_api, pg_worker, pg_relay, pg_grader, pg_backup, pg_temporal, pg_temporal_schema]
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ../postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
@@ -208,7 +217,16 @@ services:
       context: ../..
       dockerfile: deploy/docker/backend.Dockerfile
     profiles: [app]
-    command: ["python", "-m", "relayforge.entrypoints.migrate"]
+    # The entry point needs RELAYFORGE_MIGRATE_DSN (exit 2 without it). The wrapper builds the DSN from the
+    # pg_admin secret file so the password is never in the Compose model. Secrets are alphanumeric.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$$(cat /run/secrets/pg_admin)"
+        exec python -m relayforge.entrypoints.migrate
+    command: []
+    secrets: [pg_admin]
     networks: [data]
     depends_on:
       postgres: { condition: service_healthy }
@@ -221,7 +239,18 @@ services:
     build: *backend_build
     profiles: [app]
     command: ["python", "-m", "relayforge.entrypoints.api"]
-    secrets: [pg_api, session_signing]
+    environment:
+      <<: *pg_env
+      RF_OIDC_ISSUER: "${DEX_ISSUER:-http://localhost:8080/dex}"
+      RF_OIDC_CLIENT_ID: relayforge-ci
+      RF_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      RF_OIDC_JWKS_URI: http://dex:5556/dex/keys
+      RF_OIDC_TOKEN_ENDPOINT: http://dex:5556/dex/token
+      RF_OIDC_AUTHORIZATION_ENDPOINT: "${DEX_ISSUER:-http://localhost:8080/dex}/auth"
+      RF_OIDC_REDIRECT_URI: http://localhost:8080/auth/callback
+      RF_ALLOWED_ORIGINS: http://localhost:8080
+      RF_SESSION_SIGNING_KEY_FILE: /run/secrets/session_signing
+    secrets: [pg_api, session_signing, oidc_client_secret]
     tmpfs: [/tmp]
     networks: [app, data]
     depends_on:
@@ -241,6 +270,10 @@ services:
     build: *backend_build
     profiles: [app]
     command: ["python", "-m", "relayforge.entrypoints.relay"]
+    environment:
+      <<: *pg_env
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_TASK_QUEUE: rf-workflow
     secrets: [pg_relay]
     tmpfs: [/tmp]
     networks: [control, data]
@@ -257,6 +290,9 @@ services:
     profiles: [app]
     command: ["python", "-m", "relayforge.entrypoints.worker"]
     environment:
+      <<: *pg_env
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_TASK_QUEUE: rf-workflow
       GATEWAY_URL: http://gateway:8081
     secrets: [pg_worker, pg_grader, gateway_hs256]
     tmpfs: [/tmp]
