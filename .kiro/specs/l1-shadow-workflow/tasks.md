@@ -21,7 +21,7 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [x] TASK-07 SPK-02 Temporal Python SDK: workflow, activity, approval signal, worker kill and resume, replay, start policy names (D-A18)
   - Depends: none. Exit: `spk-02-temporal`. Status: VERIFIED as a spike: 6 passed, 0 failed, 0 skipped on Python 3.11 and 3.12, on ca37ce5, [run](https://github.c
 - [ ] TASK-08 SPK-01 Pi `@earendil-works/pi-ai` strict structured proposal with usage
-  - Depends: none. Exit: `ci-eval` (needs key) else BLOCKED. Status: BLOCKED (no `RELAYFORGE_MODEL_API_KEY` in the `model-eval` environment)
+  - Depends: none. Exit: `ci-eval` (needs key) else BLOCKED. Status: BLOCKED (no `RELAYFORGE_MODEL_API_KEY` in the `model-eval` environment). Provider adapter on `@earendil-works/
 - [x] TASK-09 SPK-04 Presidio and spaCy model: canary detection, fail closed when the model is absent
   - Depends: none. Exit: `spk-04-presidio`. Status: VERIFIED as a spike: 5 passed, 0 failed, 0 skipped on 9e873e9, [run](https://github.com/mahesh-mettireddy/rela
 - [x] TASK-10 SPK-05 real SQL, file, REST (ticket service) and MCP read-only tool
@@ -29,7 +29,7 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [x] TASK-11 SPK-06 SSE reconnect with `Last-Event-ID` through the pool
   - Depends: TASK-02. Exit: `spk-06-sse`. Status: VERIFIED as a spike: 11 passed, 0 failed, 0 skipped on 098b446 against the PostgreSQL service container, [run]
 - [ ] TASK-12 SPK-07 provider availability and actual token accounting
-  - Depends: TASK-08. Exit: `ci-eval`. Status: BLOCKED until the key exists
+  - Depends: TASK-08. Exit: `ci-eval`. Status: BLOCKED until the key exists. Calibration harness `scripts/eval/token_calibration` writes `docs/evidence/token
 - [ ] TASK-13 SPK-08 stack footprint on a hosted runner
   - Depends: TASK-16. Exit: `ci-integration` measurements. Status: NOT_STARTED
 - [x] TASK-14 Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy
@@ -57,11 +57,11 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [ ] TASK-25 Context engine and planner activity
   - Depends: TASK-17, TASK-24, TASK-31. Exit: `ci-integration`. Status: NOT_STARTED
 - [ ] TASK-26 Pi gateway proposal path and typed `MODEL_UNAVAILABLE`
-  - Depends: TASK-08, TASK-15. Exit: `ci-integration` (T04, T19). Status: NOT_STARTED
+  - Depends: TASK-08, TASK-15. Exit: `ci-integration` (T04, T19). Status: IN_PROGRESS. Proposal path, typed failures, token reservation before the call and stale rejection before send 
 - [ ] TASK-27 `compute.match_records` and the deterministic shadow comparison against the baseline (no model call)
   - Depends: TASK-22, TASK-25, TASK-31. Exit: `ci-integration` (T03, T16). Status: NOT_STARTED
 - [ ] TASK-55 AI-assisted shadow workflow: Pi explains the verified unmatched set and proposes the next capability. Needs the real Pi integration and a provider key
-  - Depends: TASK-26, TASK-08, TASK-27, TASK-25. Exit: `ci-eval` (live) else BLOCKED. Status: BLOCKED until the key exists
+  - Depends: TASK-26, TASK-08, TASK-27, TASK-25. Exit: `ci-eval` (live) else BLOCKED. Status: BLOCKED until the key exists for the live part. The provider-independent activity `shadow.explain_unmatched` i
 - [ ] TASK-28 Evidence engine, evaluation runs and grading
   - Depends: TASK-27. Exit: `ci-integration` (T23). AI-run evaluation is added by TASK-55. Status: NOT_STARTED
 - [ ] TASK-29 Frontend shell, generated client, auth, read views for the 13 menus

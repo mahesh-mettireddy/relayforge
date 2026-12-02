@@ -82,12 +82,40 @@ describe("service token verification (SEC-91, API-G-01)", () => {
     expect(check(sign(goodClaims({ jti: "unique-token-id-2" })), policy(), replay).ok).toBe(true);
   });
 
-  it("replay cache expires entries and refuses new ids when full instead of evicting live ones", () => {
+  it("replay cache refuses new ids when full of live entries and never evicts a live one", () => {
     const replay = new ReplayCache(2);
-    expect(replay.accept("id-aaaaaaaa", NOW_S + 10, NOW_S)).toBe(true);
-    expect(replay.accept("id-bbbbbbbb", NOW_S + 20, NOW_S)).toBe(true);
-    expect(replay.accept("id-cccccccc", NOW_S + 30, NOW_S)).toBe(false); // full
-    expect(replay.accept("id-cccccccc", NOW_S + 70, NOW_S + 15)).toBe(true); // first entry expired
+    expect(replay.accept("id-aaaaaaaa", NOW_S + 10, NOW_S)).toBe("ok");
+    expect(replay.accept("id-bbbbbbbb", NOW_S + 20, NOW_S)).toBe("ok");
+    expect(replay.accept("id-cccccccc", NOW_S + 30, NOW_S)).toBe("full");
+    expect(replay.accept("id-aaaaaaaa", NOW_S + 10, NOW_S)).toBe("replay"); // live entries survive the full cache
+    expect(replay.accept("id-cccccccc", NOW_S + 70, NOW_S + 15)).toBe("ok"); // first entry expired
+  });
+
+  it("removes expired entries anywhere in the cache before refusing at capacity (mixed lifetimes)", () => {
+    const replay = new ReplayCache(3);
+    // Insertion order is not expiry order: the long-lived entry comes first and sits in front of the short ones.
+    expect(replay.accept("long-lived-1", NOW_S + 60, NOW_S)).toBe("ok");
+    expect(replay.accept("short-lived-1", NOW_S + 5, NOW_S)).toBe("ok");
+    expect(replay.accept("short-lived-2", NOW_S + 6, NOW_S)).toBe("ok");
+    expect(replay.accept("new-id-before-expiry", NOW_S + 50, NOW_S + 4)).toBe("full");
+    expect(replay.accept("new-id-after-expiry", NOW_S + 70, NOW_S + 10)).toBe("ok");
+    expect(replay.size).toBe(2);
+    expect(replay.accept("long-lived-1", NOW_S + 60, NOW_S + 10)).toBe("replay");
+  });
+
+  it("stays bounded under sustained load with expiring tokens", () => {
+    const replay = new ReplayCache(50);
+    for (let i = 0; i < 2000; i += 1) {
+      const now = NOW_S + i; // one token per second, lifetimes 1 to 31 s: at most 31 live ids
+      expect(replay.accept(`load-id-${i}`, now + 1 + (i % 7) * 5, now)).toBe("ok");
+      expect(replay.size).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("reports a full replay cache as 503, distinct from a replay (401) and from bad credentials", () => {
+    const replay = new ReplayCache(1);
+    expect(check(sign(goodClaims({ jti: "capacity-fill-1" })), policy(), replay).ok).toBe(true);
+    expect(check(sign(goodClaims({ jti: "capacity-fill-2" })), policy(), replay)).toEqual({ ok: false, status: 503, reason: "REPLAY_CACHE_FULL" });
   });
 
   it("never echoes token content in the result", () => {

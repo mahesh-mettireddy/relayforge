@@ -31,10 +31,12 @@ from relayforge.infrastructure.db.dsn import (
 )
 from relayforge.infrastructure.privacy.errors import PrivacyFilterError
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
+from relayforge.worker.activities.model_budget import PgModelBudget
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
@@ -89,18 +91,23 @@ async def main() -> None:
     privacy = PresidioPrivacyFilter.create()  # fails closed when the spaCy model is absent (DEP-26)
     client = await Client.connect(address, namespace=os.environ.get("TEMPORAL_NAMESPACE") or "default")
     shadow_state = _UnboundShadowState()
+    budget = PgModelBudget(dsn)
+    planner = PlannerActivities(
+        PgContextStore(connect),
+        privacy,
+        PiGatewayClient(gateway_url, gateway_secret),
+        budget=budget,
+    )
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
         # No READ step executor is bound yet, so a READ step fails the run with READ_EXECUTOR_UNAVAILABLE.
         run=RunActivities(dsn),
-        planner=PlannerActivities(
-            PgContextStore(connect),
-            privacy,
-            PiGatewayClient(gateway_url, gateway_secret),
-        ),
+        planner=planner,
         shadow=ShadowActivities(
             ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
         ),
+        # TASK-55: the same planner pipeline explains a verified unmatched set (advisory only).
+        shadow_explain=ShadowExplainActivities(dsn, planner, budget),
         # The resolver fails explicitly when the secrets directory is missing.
         validation=ValidationActivities(dsn, SqlTargetFactory(FileSecretResolver(_secrets_dir()), privacy)),
     )

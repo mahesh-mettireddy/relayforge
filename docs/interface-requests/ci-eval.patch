@@ -1,0 +1,123 @@
+--- a/.github/workflows/ci-eval.yml	2026-12-02 16:04:46.602938941 +0000
++++ b/.github/workflows/ci-eval.yml	2026-12-02 16:04:46.682939159 +0000
+@@ -1,13 +1,12 @@
+ name: ci-eval
+ # Credential-dependent agent evaluations (SPK-01, SPK-07, live-provider tests, evaluation lab runs).
+-# Never triggered by pull_request, so forks and untrusted PR code cannot reach the secret.
++# Never triggered by pull_request, so forks and untrusted PR code cannot reach the secret. Only a manual
++# dispatch or a push to the trusted integration branches (write access required) runs it.
+ # Without the secret the result is BLOCKED, never PASSED.
+ on:
+   workflow_dispatch:
+-  schedule:
+-    - cron: "17 3 * * *"
+   push:
+-    branches: [main]
++    branches: [chore/ci-strategy, "integration/**"]
+ 
+ permissions:
+   contents: read
+@@ -93,6 +92,84 @@
+       - if: always()
+         run: docker compose down -v --remove-orphans
+ 
++  # SPK-01, SPK-07 and the token estimator calibration (TASK-08, TASK-12) against the real gateway.
++  # Provider, model and host come from the model profile variables of the model-eval environment.
++  # The key is visible to one step only, written to a 0600 file and removed from that step's environment
++  # before the gateway starts. It is never an argument, never echoed and never uploaded.
++  spikes:
++    needs: gate
++    if: needs.gate.outputs.credentials == 'present'
++    runs-on: ubuntu-24.04
++    timeout-minutes: 20
++    environment: model-eval
++    env:
++      MODEL_PROVIDER: ${{ vars.RELAYFORGE_MODEL_PROVIDER }}
++      MODEL_ID: ${{ vars.RELAYFORGE_MODEL_ID }}
++      MODEL_ALLOWED_HOST: ${{ vars.RELAYFORGE_MODEL_HOST }}
++    steps:
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
++        with:
++          persist-credentials: false
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
++        with:
++          node-version: "22.21.1" # NODE_USE_ENV_PROXY (egress proxy for fetch) needs 22.21.0 or later
++      - name: Build the gateway
++        working-directory: reasoning-worker
++        run: |
++          npm ci --ignore-scripts
++          npm run build
++      - name: Egress proxy that allows the model host only (deploy/squid)
++        run: |
++          test -n "$MODEL_PROVIDER" && test -n "$MODEL_ID" && test -n "$MODEL_ALLOWED_HOST"
++          mkdir -p .ci-proxy
++          printf '%s\n' "${MODEL_ALLOWED_HOST%%:*}" > .ci-proxy/allowed-hosts.txt
++          docker run -d --name egress-proxy -p 127.0.0.1:3128:3128 \
++            -v "$PWD/deploy/squid/squid.conf:/etc/squid/squid.conf:ro" \
++            -v "$PWD/.ci-proxy/allowed-hosts.txt:/etc/squid/allowed-hosts.txt:ro" \
++            ubuntu/squid:6.6-24.04_edge
++          for _ in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/3128) 2>/dev/null && exit 0; sleep 1; done
++          exit 1
++      - name: Start the gateway with the provider key (the only step that receives the secret)
++        env:
++          KEY: ${{ secrets.RELAYFORGE_MODEL_API_KEY }}
++        run: |
++          umask 077
++          mkdir -p .ci-secrets
++          head -c 48 /dev/urandom > .ci-secrets/gateway_hs256
++          printf '%s' "$KEY" > .ci-secrets/model_api_key
++          unset KEY
++          PORT=8081 GATEWAY_TOKEN_SECRET_FILE=.ci-secrets/gateway_hs256 \
++            GATEWAY_ALLOWED_SUBJECTS=relayforge-worker MODEL_PROVIDER_KEY_FILE=.ci-secrets/model_api_key \
++            HTTPS_PROXY=http://127.0.0.1:3128 NODE_USE_ENV_PROXY=1 \
++            nohup node reasoning-worker/dist/main.js > gateway.log 2>&1 &
++          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/health/ready > ready.json && break; sleep 1; done
++          python3 -c "import json,sys; r=json.load(open('ready.json')); sys.exit(r['provider_credential'] != 'configured')"
++      - name: SPK-01 strict structured proposal with provider usage
++        run: >-
++          python3 scripts/eval/spk01_proposal.py --gateway-url http://127.0.0.1:8081
++          --token-secret-file .ci-secrets/gateway_hs256 --out spk01-result.json
++      - name: SPK-07 token estimator calibration against provider-reported usage
++        if: always()
++        run: >-
++          python3 scripts/eval/token_calibration/calibrate.py --gateway-url http://127.0.0.1:8081
++          --token-secret-file .ci-secrets/gateway_hs256 --out token-calibration.md
++      - name: Remove secrets and redact before upload
++        if: always()
++        run: |
++          rm -rf .ci-secrets
++          docker rm -f egress-proxy || true
++          python3 scripts/ci/redact_logs.py gateway.log spk01-result.json token-calibration.md
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
++        if: always()
++        with:
++          name: spike-evidence
++          path: |
++            spk01-result.json
++            token-calibration.md
++            gateway.log
++          retention-days: 30
++          if-no-files-found: ignore
++
+   blocked-no-credentials:
+     needs: gate
+     if: needs.gate.outputs.credentials == 'absent'
+@@ -103,15 +180,16 @@
+           echo "BLOCKED - live-provider tests were not run because RELAYFORGE_MODEL_API_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
+ 
+   result:
+-    needs: [gate, detect, live-evals, blocked-no-credentials]
++    needs: [gate, detect, live-evals, spikes, blocked-no-credentials]
+     if: always()
+     runs-on: ubuntu-24.04
+     timeout-minutes: 3
+     steps:
+       - name: Report status honestly
+         run: |
+-          c='${{ needs.gate.outputs.credentials }}'; r='${{ needs.live-evals.result }}'
++          c='${{ needs.gate.outputs.credentials }}'; r='${{ needs.live-evals.result }}'; s='${{ needs.spikes.result }}'
+           if [ "$c" != "present" ]; then echo "STATUS=BLOCKED (no credentials)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
++          if [ "$s" != "success" ]; then echo "STATUS=FAILED (spikes: $s)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
+           if [ "$r" = "success" ]; then echo "STATUS=PASSED" | tee -a "$GITHUB_STEP_SUMMARY"
+           elif [ "$r" = "skipped" ]; then echo "STATUS=NOT_STARTED (no evals or compose yet)" | tee -a "$GITHUB_STEP_SUMMARY"
+           else echo "STATUS=FAILED" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi

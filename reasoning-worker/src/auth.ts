@@ -17,10 +17,10 @@ export interface AuthPolicy {
   allowedSubjects: ReadonlySet<string>;
 }
 
-export type AuthFailure = "MALFORMED" | "BAD_SIGNATURE" | "BAD_CLAIMS" | "EXPIRED" | "REPLAY" | "SUBJECT_FORBIDDEN" | "OPERATION_FORBIDDEN";
-export type AuthResult = { ok: true; subject: string } | { ok: false; status: 401 | 403; reason: AuthFailure };
+export type AuthFailure = "REPLAY_CACHE_FULL" | "MALFORMED" | "BAD_SIGNATURE" | "BAD_CLAIMS" | "EXPIRED" | "REPLAY" | "SUBJECT_FORBIDDEN" | "OPERATION_FORBIDDEN";
+export type AuthResult = { ok: true; subject: string } | { ok: false; status: 401 | 403 | 503; reason: AuthFailure };
 
-const fail = (status: 401 | 403, reason: AuthFailure): AuthResult => ({ ok: false, status, reason });
+const fail = (status: 401 | 403 | 503, reason: AuthFailure): AuthResult => ({ ok: false, status, reason });
 
 /** Re-encoding must reproduce the segment exactly. This rejects padding, whitespace and non-canonical encodings. */
 function decodeCanonical(segment: string): Buffer | null {
@@ -51,16 +51,33 @@ export class ReplayCache {
   private readonly seen = new Map<string, number>();
   constructor(private readonly capacity = 10_000) {}
 
-  /** Returns false when the id was already used. Entries expire with the token. Eviction never drops an unexpired id silently: a full cache refuses new ids. */
-  accept(jti: string, expSeconds: number, nowSeconds: number): boolean {
-    for (const [id, exp] of this.seen) {
-      if (exp <= nowSeconds) this.seen.delete(id);
-      else break; // insertion order follows expiry closely enough for the short lifetime cap
-    }
-    if (this.seen.has(jti)) return false;
-    if (this.seen.size >= this.capacity) return false;
+  /**
+   * Returns "ok" when the id is new, "replay" when it was already used inside its lifetime and "full" when the cache holds
+   * `capacity` unexpired ids. Tokens may carry different lifetimes, so insertion order does not follow expiry: every
+   * expired entry is removed before a request is refused for capacity. An unexpired id is never evicted, so a full cache
+   * refuses new ids (fail closed) and the caller reports it as overload, not as an authentication failure.
+   */
+  accept(jti: string, expSeconds: number, nowSeconds: number): "ok" | "replay" | "full" {
+    if (this.seen.size >= this.capacity) this.sweep(nowSeconds);
+    else this.sweepIfExpiredPresent(jti, nowSeconds);
+    if (this.seen.has(jti)) return "replay";
+    if (this.seen.size >= this.capacity) return "full";
     this.seen.set(jti, expSeconds);
-    return true;
+    return "ok";
+  }
+
+  get size(): number {
+    return this.seen.size;
+  }
+
+  private sweep(nowSeconds: number): void {
+    for (const [id, exp] of this.seen) if (exp <= nowSeconds) this.seen.delete(id);
+  }
+
+  /** An id whose entry already expired is new again only if the token itself is unexpired, which the verifier checks first. */
+  private sweepIfExpiredPresent(jti: string, nowSeconds: number): void {
+    const exp = this.seen.get(jti);
+    if (exp !== undefined && exp <= nowSeconds) this.seen.delete(jti);
   }
 }
 
@@ -101,6 +118,8 @@ export function verifyServiceToken(
   if (typeof jti !== "string" || jti.length < 8 || jti.length > 128) return fail(401, "BAD_CLAIMS");
   if (op !== OPERATION) return fail(403, "OPERATION_FORBIDDEN");
   if (!policy.allowedSubjects.has(sub)) return fail(403, "SUBJECT_FORBIDDEN");
-  if (!replay.accept(jti, exp, nowSeconds)) return fail(401, "REPLAY");
+  const seen = replay.accept(jti, exp, nowSeconds);
+  if (seen === "replay") return fail(401, "REPLAY");
+  if (seen === "full") return fail(503, "REPLAY_CACHE_FULL");
   return { ok: true, subject: sub };
 }

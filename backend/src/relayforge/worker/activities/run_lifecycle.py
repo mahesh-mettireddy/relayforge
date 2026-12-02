@@ -92,16 +92,34 @@ class ReadStepExecutor(Protocol):
     ) -> ReadStepResult: ...
 
 
+# Proposal outcomes of `planner.plan_next` whose consumer does not exist yet. Each fails the run closed with a
+# typed reason instead of being dropped or guessed: propose_action needs validate_proposal, policy and
+# approval (AGENT_HARNESS 7), clarify needs the clarification wait, replan needs create_plan_revision
+# (section 6.4).
+UNHANDLED_PROPOSALS = {
+    "PROPOSAL_ACTION": "PROPOSAL_ACTION_NOT_ENABLED",
+    "PROPOSAL_CLARIFY": "PROPOSAL_CLARIFY_NOT_ENABLED",
+    "PROPOSAL_REPLAN": "PROPOSAL_REPLAN_NOT_ENABLED",
+}
+
+
 def decide(outcome: str, retryable: bool) -> str | None:
-    """Pure decision on a planner outcome. None means the run fails with the outcome as its reason."""
+    """Pure decision on a planner outcome. None means the run fails with `_reason(outcome)`.
+
+    PROPOSAL_FINISH is a claim: `run.finish` completes only when no step or effect is open. CONTEXT_STALE
+    plans again. A retryable typed failure retries within the RETRIES budget. Everything else fails closed."""
     if outcome == PROPOSAL_FINISH:
         return FINISH_RUN
     if outcome == CONTEXT_STALE:
         return REPLAN
+    if outcome in UNHANDLED_PROPOSALS:
+        return None
     return RETRY if retryable else None
 
 
 def _reason(outcome: str) -> str:
+    if outcome in UNHANDLED_PROPOSALS:
+        return UNHANDLED_PROPOSALS[outcome]
     return outcome if _CODE.match(outcome) else "PLANNER_OUTCOME_UNKNOWN"
 
 
@@ -451,8 +469,15 @@ class RunActivities:
                 "FROM model_calls WHERE tenant_id = %s AND run_id = %s AND id = %s",
                 (tid, rid, uuid.UUID(out.model_call_id)),
             ).fetchone()
-        if call is None:  # no call was made (context or privacy stopped it): release, charge nothing
+        if call is None:  # no call was recorded (context, privacy or budget stopped it): charge no call
             run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 0)
+            held = conn.execute(
+                "SELECT 1 FROM budget_reservations WHERE tenant_id = %s AND run_id = %s "
+                "AND reservation_key = %s AND kind = 'TOKENS' AND state = 'RESERVED'",
+                (tid, rid, key),
+            ).fetchone()
+            if held is not None:  # tokens were reserved, so a call may have happened: never free (DSP-13)
+                run_db.settle_budget(conn, tid, rid, "TOKENS", key, 0, unknown=True)
             return
         run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 1)
         reserved, in_tokens, in_state, out_tokens, out_state = call
