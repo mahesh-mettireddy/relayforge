@@ -151,8 +151,9 @@ function HealthSection() {
     key: ["GET", "/health/ready"],
     fetcher: async (client, signal) => {
       const res = await client.GET("/health/ready", { signal });
-      // 503 carries { status: "not_ready" }. It is a valid answer, not an unavailable endpoint.
-      if (res.response.status === 503) return { data: (res.error ?? { status: "not_ready" }) as unknown, response: new Response(null, { status: 200 }) };
+      // The served route answers 503 with an ErrorEnvelope (code SERVICE_UNAVAILABLE), not a status body. A 503
+      // from readiness is the answer "not ready", not an unavailable endpoint.
+      if (res.response.status === 503) return { data: { status: "not_ready" } as unknown, response: new Response(null, { status: 200 }) };
       return res as { data?: unknown; error?: unknown; response: Response };
     },
   });

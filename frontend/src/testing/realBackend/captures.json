@@ -1,0 +1,479 @@
+[
+ {
+  "label": "admit_run",
+  "status": 202,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "run_id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+   "status": "QUEUED",
+   "status_link": {
+    "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+   },
+   "events_link": {
+    "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+   },
+   "revision": 1
+  }
+ },
+ {
+  "label": "admit_run_replay",
+  "status": 202,
+  "headers": {
+   "cache-control": "no-store",
+   "idempotent-replayed": "true",
+   "content-type": "application/json"
+  },
+  "body": {
+   "run_id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+   "status": "QUEUED",
+   "revision": 1,
+   "events_link": {
+    "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+   },
+   "status_link": {
+    "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+   }
+  }
+ },
+ {
+  "label": "admit_run_invalid",
+  "status": 422,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "code": "VALIDATION_FAILED",
+   "message": "The request is not valid.",
+   "request_id": "a3e7b2852c874a838f6d5bf0c70aedc7",
+   "retryable": false,
+   "field_errors": [
+    {
+     "field": "mode",
+     "code": "LITERAL_ERROR",
+     "message": "The value is not valid."
+    }
+   ]
+  }
+ },
+ {
+  "label": "get_run",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "etag": "\"1\"",
+   "content-type": "application/json"
+  },
+  "body": {
+   "id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+   "contract_revision_id": "45f849e4-b44c-4b61-98c7-ee52569587c3",
+   "mode": "shadow",
+   "status": "QUEUED",
+   "status_reason": null,
+   "pause_requested": false,
+   "pause_reason": null,
+   "goal": "reconcile the synthetic ledger",
+   "goal_revision": 1,
+   "current_plan_revision": null,
+   "active_step_id": null,
+   "pending_command_count": 0,
+   "unresolved_effect_count": 0,
+   "applied_command_seq": 0,
+   "last_event_sequence": 1,
+   "revision": 1,
+   "budgets": [],
+   "created_at": "2026-12-02T11:36:42.141735+00:00",
+   "updated_at": "2026-12-02T11:36:42.141735+00:00",
+   "terminal_at": null,
+   "projected_at": "2026-12-02T11:36:42.174926+00:00",
+   "links": {
+    "self": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+    },
+    "events": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+    },
+    "actions": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/actions"
+    },
+    "context": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/context"
+    },
+    "artifacts": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/artifacts"
+    },
+    "commands": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/commands"
+    }
+   }
+  }
+ },
+ {
+  "label": "list_runs",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "items": [
+    {
+     "id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+     "contract_revision_id": "45f849e4-b44c-4b61-98c7-ee52569587c3",
+     "mode": "shadow",
+     "status": "QUEUED",
+     "status_reason": null,
+     "pause_requested": false,
+     "pause_reason": null,
+     "goal": "reconcile the synthetic ledger",
+     "goal_revision": 1,
+     "current_plan_revision": null,
+     "active_step_id": null,
+     "pending_command_count": 0,
+     "unresolved_effect_count": 0,
+     "applied_command_seq": 0,
+     "last_event_sequence": 1,
+     "revision": 1,
+     "budgets": [],
+     "created_at": "2026-12-02T11:36:42.141735+00:00",
+     "updated_at": "2026-12-02T11:36:42.141735+00:00",
+     "terminal_at": null,
+     "projected_at": "2026-12-02T11:36:42.183148+00:00",
+     "links": {
+      "self": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+      },
+      "events": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+      },
+      "actions": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/actions"
+      },
+      "context": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/context"
+      },
+      "artifacts": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/artifacts"
+      },
+      "commands": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/commands"
+      }
+     }
+    },
+    {
+     "id": "817fc62f-b2bd-40aa-aa14-0b083752293d",
+     "contract_revision_id": "45f849e4-b44c-4b61-98c7-ee52569587c3",
+     "mode": "live",
+     "status": "EXECUTING",
+     "status_reason": null,
+     "pause_requested": false,
+     "pause_reason": null,
+     "goal": "goal CONFIDENTIAL-MARKER-w-9088e69d-2100-4ec7-8a8d-527c2c5e7688",
+     "goal_revision": 1,
+     "current_plan_revision": null,
+     "active_step_id": null,
+     "pending_command_count": 1,
+     "unresolved_effect_count": 0,
+     "applied_command_seq": 0,
+     "last_event_sequence": 0,
+     "revision": 1,
+     "budgets": [
+      {
+       "kind": "TOKENS",
+       "limit": "1000.000000000000",
+       "reserved": "0.000000000000",
+       "consumed": "0.000000000000",
+       "unknown_usage_charged": "0.000000000000",
+       "currency": null
+      }
+     ],
+     "created_at": "2026-12-02T11:36:42.074141+00:00",
+     "updated_at": "2026-12-02T11:36:42.074141+00:00",
+     "terminal_at": null,
+     "projected_at": "2026-12-02T11:36:42.183148+00:00",
+     "links": {
+      "self": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d"
+      },
+      "events": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d/events"
+      },
+      "actions": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d/actions"
+      },
+      "context": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d/context"
+      },
+      "artifacts": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d/artifacts"
+      },
+      "commands": {
+       "href": "/v1/runs/817fc62f-b2bd-40aa-aa14-0b083752293d/commands"
+      }
+     }
+    }
+   ],
+   "next_cursor": null
+  }
+ },
+ {
+  "label": "command_pause",
+  "status": 202,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "command_id": "fa6425a4-9962-454f-9864-9df384859f24",
+   "command_seq": 1,
+   "type": "PAUSE",
+   "state": "PERSISTED",
+   "reject_reason_code": null,
+   "created_at": "2026-12-02T11:36:42.190414+00:00",
+   "delivered_at": null,
+   "resolved_at": null,
+   "delivery": "PENDING",
+   "links": {
+    "run": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+    }
+   }
+  }
+ },
+ {
+  "label": "command_invalid",
+  "status": 422,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "code": "VALIDATION_FAILED",
+   "message": "The command payload is not valid.",
+   "request_id": "505f4cf9b1314a528bf14292d9feb2c0",
+   "retryable": false,
+   "field_errors": [
+    {
+     "field": "payload.new_limit",
+     "code": "MISSING",
+     "message": "The value is not valid."
+    }
+   ]
+  }
+ },
+ {
+  "label": "command_stale_revision",
+  "status": 409,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "code": "REVISION_CONFLICT",
+   "message": "The run changed. Read it again and retry.",
+   "request_id": "1fe8532cd0c4458491c0c36f086c203e",
+   "retryable": false,
+   "details": {
+    "current_control_revision": 1,
+    "expected_control_revision": 99
+   }
+  }
+ },
+ {
+  "label": "list_commands",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "items": [
+    {
+     "command_id": "fa6425a4-9962-454f-9864-9df384859f24",
+     "command_seq": 1,
+     "type": "PAUSE",
+     "state": "PERSISTED",
+     "reject_reason_code": null,
+     "created_at": "2026-12-02T11:36:42.190414+00:00",
+     "delivered_at": null,
+     "resolved_at": null,
+     "delivery": "PENDING",
+     "links": {
+      "run": {
+       "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+      }
+     }
+    }
+   ],
+   "next_cursor": null
+  }
+ },
+ {
+  "label": "cancel",
+  "status": 202,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "command_id": "4d094ae1-703a-41b5-9fb1-301b1ee8d0db",
+   "command_seq": 2,
+   "type": "CANCEL",
+   "state": "PERSISTED",
+   "reject_reason_code": null,
+   "created_at": "2026-12-02T11:36:42.225182+00:00",
+   "delivered_at": null,
+   "resolved_at": null,
+   "delivery": "PENDING",
+   "links": {
+    "run": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+    }
+   }
+  }
+ },
+ {
+  "label": "get_run_after_cancel",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "etag": "\"1\"",
+   "content-type": "application/json"
+  },
+  "body": {
+   "id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+   "contract_revision_id": "45f849e4-b44c-4b61-98c7-ee52569587c3",
+   "mode": "shadow",
+   "status": "QUEUED",
+   "status_reason": null,
+   "pause_requested": true,
+   "pause_reason": null,
+   "goal": "reconcile the synthetic ledger",
+   "goal_revision": 1,
+   "current_plan_revision": null,
+   "active_step_id": null,
+   "pending_command_count": 2,
+   "unresolved_effect_count": 0,
+   "applied_command_seq": 0,
+   "last_event_sequence": 3,
+   "revision": 1,
+   "budgets": [],
+   "created_at": "2026-12-02T11:36:42.141735+00:00",
+   "updated_at": "2026-12-02T11:36:42.225182+00:00",
+   "terminal_at": null,
+   "projected_at": "2026-12-02T11:36:42.238774+00:00",
+   "links": {
+    "self": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+    },
+    "events": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+    },
+    "actions": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/actions"
+    },
+    "context": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/context"
+    },
+    "artifacts": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/artifacts"
+    },
+    "commands": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/commands"
+    }
+   }
+  }
+ },
+ {
+  "label": "get_run_missing",
+  "status": 404,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "code": "NOT_FOUND",
+   "message": "The run was not found.",
+   "request_id": "199bad2d75594053b14d418300f33501",
+   "retryable": false
+  }
+ },
+ {
+  "label": "get_run_after_events",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "etag": "\"1\"",
+   "content-type": "application/json"
+  },
+  "body": {
+   "id": "c208c53d-7b7f-4729-a52a-69dbb304262b",
+   "contract_revision_id": "45f849e4-b44c-4b61-98c7-ee52569587c3",
+   "mode": "shadow",
+   "status": "QUEUED",
+   "status_reason": null,
+   "pause_requested": true,
+   "pause_reason": null,
+   "goal": "reconcile the synthetic ledger",
+   "goal_revision": 1,
+   "current_plan_revision": null,
+   "active_step_id": null,
+   "pending_command_count": 2,
+   "unresolved_effect_count": 0,
+   "applied_command_seq": 0,
+   "last_event_sequence": 5,
+   "revision": 1,
+   "budgets": [],
+   "created_at": "2026-12-02T11:36:42.141735+00:00",
+   "updated_at": "2026-12-02T11:36:42.225182+00:00",
+   "terminal_at": null,
+   "projected_at": "2026-12-02T11:36:42.270958+00:00",
+   "links": {
+    "self": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b"
+    },
+    "events": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/events"
+    },
+    "actions": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/actions"
+    },
+    "context": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/context"
+    },
+    "artifacts": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/artifacts"
+    },
+    "commands": {
+     "href": "/v1/runs/c208c53d-7b7f-4729-a52a-69dbb304262b/commands"
+    }
+   }
+  }
+ },
+ {
+  "label": "sse_from_0",
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "text/event-stream; charset=utf-8"
+  },
+  "raw": "retry: 3000\n\nid: 1\nevent: run.created\ndata: {\"event_id\":\"b4304560-58ab-400a-bbf3-f3bc3484b3dd\",\"run_id\":\"c208c53d-7b7f-4729-a52a-69dbb304262b\",\"sequence\":1,\"type\":\"run.created\",\"occurred_at\":\"2026-12-02T11:36:42.141735+00:00\",\"control_revision\":1,\"data\":{\"mode\":\"shadow\",\"status\":\"QUEUED\",\"contract_revision_id\":\"45f849e4-b44c-4b61-98c7-ee52569587c3\"}}\n\nid: 2\nevent: command.accepted\ndata: {\"event_id\":\"4c3d9f55-7ca8-4732-85f5-eee2c1235127\",\"run_id\":\"c208c53d-7b7f-4729-a52a-69dbb304262b\",\"sequence\":2,\"type\":\"command.accepted\",\"occurred_at\":\"2026-12-02T11:36:42.190414+00:00\",\"control_revision\":1,\"data\":{\"type\":\"PAUSE\",\"command_id\":\"fa6425a4-9962-454f-9864-9df384859f24\",\"command_seq\":1}}\n\nid: 3\nevent: command.accepted\ndata: {\"event_id\":\"7db078f9-1c8a-4ac4-9bc7-c4cf4cbb582b\",\"run_id\":\"c208c53d-7b7f-4729-a52a-69dbb304262b\",\"sequence\":3,\"type\":\"command.accepted\",\"occurred_at\":\"2026-12-02T11:36:42.225182+00:00\",\"control_revision\":1,\"data\":{\"type\":\"CANCEL\",\"command_id\":\"4d094ae1-703a-41b5-9fb1-301b1ee8d0db\",\"command_seq\":2}}\n\nid: 4\nevent: run.status_changed\ndata: {\"event_id\":\"6e1ad4ec-e501-42e7-954d-aa13cb216400\",\"run_id\":\"c208c53d-7b7f-4729-a52a-69dbb304262b\",\"sequence\":4,\"type\":\"run.status_changed\",\"occurred_at\":\"2026-12-02T11:36:42.249253+00:00\",\"control_revision\":1,\"data\":{\"to\":\"PLANNING\",\"from\":\"QUEUED\"}}\n\nid: 5\nevent: plan.revised\ndata: {\"event_id\":\"42f6a78d-e5a4-4bd6-b97d-0eb7fbfe4eef\",\"run_id\":\"c208c53d-7b7f-4729-a52a-69dbb304262b\",\"sequence\":5,\"type\":\"plan.revised\",\"occurred_at\":\"2026-12-02T11:36:42.258543+00:00\",\"control_revision\":1,\"data\":{\"revision\":1}}\n\n: keepalive\n\n: keepalive\n\n: keepalive\n\n: keepalive\n\n: keepalive\n\n"
+ },
+ {
+  "label": "sse_cursor_ahead",
+  "status": 409,
+  "headers": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "body": {
+   "code": "STREAM_CURSOR_AHEAD",
+   "message": "The cursor is ahead of the last committed event.",
+   "request_id": "07c23daf9148410799d7e000d345de39",
+   "retryable": true
+  }
+ }
+]

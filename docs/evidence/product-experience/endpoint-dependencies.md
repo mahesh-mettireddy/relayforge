@@ -1,6 +1,6 @@
 # Endpoint dependencies and contract discrepancies
 
-Status of every row: frontend code exists and passes fixture-based unit tests; **end-to-end verification against a real backend has not been done** (FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED). "Missing verification" below therefore always includes a real-server run (T27 `ci-browser` / Compose) in addition to the item named.
+Integration SHA: **b690bdd**. Status of every row: frontend code exists and passes fixture-based unit tests; **no browser run against a real backend has been done** (FRONTEND_CODE_COMPLETE_INTEGRATION_UNVERIFIED). The run endpoint group (api_040 to api_045, api_049) and api_002 additionally have HTTP-level evidence from the real API, replayed in `frontend/src/testing/realBackend/realBackendContract.test.ts` (see `real-backend-contract-capture.md`). "Missing verification" below therefore always includes a real-server run (T27 `ci-browser` / Compose) in addition to the item named.
 
 ## Cross-cutting
 
@@ -45,3 +45,13 @@ Status of every row: frontend code exists and passes fixture-based unit tests; *
 12. `GET /v1/workspaces` is in the contract but no backend route serves it, and `GET /v1/me` returns a narrower principal than `Me`. See `pr28-contract-gap-comments.md`.
 13. The full per-operation list with backend and frontend status is `endpoint-coverage-matrix.md`. Drafted PR #28 comments with source references are in `pr28-contract-gap-comments.md`.
 14. `raw()` was removed. All reads and writes go through the generated client, and list or by-id reads go through `src/api/operations.ts`, which switches over literal contract paths. A path that is not in the contract does not compile.
+
+## Added after integration at b690bdd (FEAT-004)
+
+15. Served and recorded: api_040 `POST /v1/runs` answers 202 `{run_id, status, status_link, events_link, revision}` and an idempotent replay adds `Idempotent-Replayed: true`. Studio reads `run_id`. No request preflight exists, so Studio gating stays derived from published revision, mode and permission.
+16. Served and recorded: `GET /v1/runs/{id}` returns the `Run` shape with an ETag, `budgets` as an array of `RunBudget`, and `last_event_sequence`, which the stream uses as its resume watermark.
+17. Served and recorded: command and cancel acceptance returns `state: PERSISTED, delivery: PENDING`. With no worker, the run `status` stays unchanged while `pause_requested` is true and `pending_command_count` rises. The console shows these as stored, not applied.
+18. Served and recorded: `GET /v1/runs/{id}/events` sends `retry: 3000`, frames `id/event/data`, `: keepalive` comments, `stream.snapshot_required` and `stream.closing`. A cursor past the head answers 409 `STREAM_CURSOR_AHEAD`, an expired cursor 410 `STREAM_CURSOR_EXPIRED`. The client resyncs on both.
+19. `GET /health/ready` answers 503 with an ErrorEnvelope (`SERVICE_UNAVAILABLE`), not `{status: "not_ready"}`. The Operations page now treats any 503 from readiness as "Not ready". `GET /health/live` stays unused: it is a process probe with no console meaning.
+20. Still not served, so these views show UNAVAILABLE and nothing else: `GET /v1/runs/{id}/actions` (api_046, Mission Control graph nodes beyond Plan and Context, Evidence tab), `GET /v1/runs/{id}/context` (api_047, Context Inspector), `GET /v1/runs/{id}/artifacts` (api_048), every approval, connector, contract, policy, evaluation, governance, settings, audit and operations endpoint, `GET /v1/workspaces`.
+21. The recorded run events carry `data` payloads with run internals (for example `plan.revised {revision}`). The console reads `data` only for `clarification.requested.clarification_id` and never renders event data.

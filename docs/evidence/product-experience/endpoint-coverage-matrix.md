@@ -1,6 +1,8 @@
 # Endpoint coverage matrix
 
-Source of truth: `contracts/openapi.json` (every operation). Frontend status is computed from `frontend/src` (non-test files) by searching for the literal path. Browser test evidence means a vitest/jsdom test that calls the path through the fake backend; **no Playwright run against a real backend exists** (no Docker or Postgres in this environment). Backend status was read from `backend/src/relayforge/api/**` on this branch and from `origin/feat/task-20-api`, `origin/feat/task-33-run-workflow`, `origin/feat/task-44-mcp-demo` and `origin/feat/task-27-shadow` (only task-20-api adds `/v1` and `/health` routes beyond `/v1/me`).
+Source of truth: `contracts/openapi.json` (every operation). Frontend status is computed from `frontend/src` (non-test files) by searching for the literal path. Browser test evidence means a vitest/jsdom test that calls the path through the fake backend. **Integration SHA: b690bdd** (`origin/chore/ci-strategy`, merged into `feat/product-experience`). Backend status was read from `backend/src/relayforge/api/**` at that SHA. Routes served there: `GET /v1/me`, `GET /health/live`, `GET /health/ready`, `POST /v1/runs`, `GET /v1/runs`, `GET /v1/runs/{id}`, `POST /v1/runs/{id}/commands`, `POST /v1/runs/{id}/cancel`, `GET /v1/runs/{id}/commands`, `GET /v1/runs/{id}/events`. Every other contract operation is still NOT SERVED.
+
+**Real-backend evidence.** The run group (api_040 to api_045, api_049) and api_002 were exercised against the real API over HTTP (PostgreSQL 16 with Alembic 0001 to 0003, no Temporal) and the recorded responses are replayed through the frontend in `frontend/src/testing/realBackend/realBackendContract.test.ts`. This is contract evidence at the HTTP layer. No browser ran against a real backend (no OIDC provider), so no menu is INTEGRATION_VERIFIED. See `real-backend-contract-capture.md` and `menu-status.md`.
 
 Typed binding: every USED operation is called through the generated openapi-fetch client (`client.GET/POST/PUT/PATCH`) or through `src/api/operations.ts`, which switches over literal contract paths. `raw()` was removed.
 
@@ -42,16 +44,16 @@ Typed binding: every USED operation is called through the generated openapi-fetc
 | Governance Center, Shell, Workflow Studio | api_035 | `POST /v1/policies` | PolicyCreate | 201 Policy | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
 | Governance Center, Shell, Workflow Studio | api_036 | `GET /v1/privacy-policies` | - | 200 Page_PrivacyPolicy | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
 | Governance Center, Shell, Workflow Studio | api_037 | `POST /v1/privacy-policies` | PrivacyPolicyCreate | 201 PrivacyPolicy | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
-| Mission Control, Run Explorer, Shell | api_042 | `GET /v1/runs/{id}` | - | 200 Run | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:290 | USED | 8 files |
+| Mission Control, Run Explorer, Shell | api_042 | `GET /v1/runs/{id}` | - | 200 Run | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:290 | USED | 8 files |
 | Mission Control, Run Explorer, Shell | api_046 | `GET /v1/runs/{id}/actions` | - | 200 Page_ActionView | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 8 files |
-| Mission Control | api_044 | `POST /v1/runs/{id}/cancel` | inline | 202 Command | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:332 | USED | 5 files |
-| Mission Control, Run Explorer, Shell | api_049 | `GET /v1/runs/{id}/commands` | - | 200 Page_Command | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:360 | USED | 8 files |
-| Mission Control, Run Explorer, Shell | api_043 | `POST /v1/runs/{id}/commands` | CommandCreate | 202 Command | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:304 | USED | 5 files |
+| Mission Control | api_044 | `POST /v1/runs/{id}/cancel` | inline | 202 Command | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:332 | USED | 5 files |
+| Mission Control, Run Explorer, Shell | api_049 | `GET /v1/runs/{id}/commands` | - | 200 Page_Command | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:360 | USED | 8 files |
+| Mission Control, Run Explorer, Shell | api_043 | `POST /v1/runs/{id}/commands` | CommandCreate | 202 Command | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:304 | USED | 5 files |
 | Operations | api_003 | `GET /health/detail` | - | 200 inline | public | NOT SERVED (no route in any inspected backend branch) | - | USED | 1 files |
-| Operations | api_002 | `GET /health/ready` | - | 200 inline | public | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/health.py:19 | USED | 1 files |
+| Operations | api_002 | `GET /health/ready` | - | 200 inline | public | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/health.py:19 | USED | 1 files |
 | Operations, Overview, Shell | api_093 | `GET /v1/operations` | - | 200 Operations | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
-| Overview, Run Explorer, Shell, Workflow Studio | api_041 | `GET /v1/runs` | - | 200 Page_Run | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:246 | USED | 8 files |
-| Overview, Run Explorer, Shell, Workflow Studio | api_040 | `POST /v1/runs` | RunCreate | 202 inline | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:228 | USED | 5 files |
+| Overview, Run Explorer, Shell, Workflow Studio | api_041 | `GET /v1/runs` | - | 200 Page_Run | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:246 | USED | 8 files |
+| Overview, Run Explorer, Shell, Workflow Studio | api_040 | `POST /v1/runs` | RunCreate | 202 inline | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:228 | USED | 5 files |
 | Run Explorer | api_055 | `POST /v1/actions/{id}/reconcile` | ReconcileRequest | 202 Reconciliation | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 1 files |
 | Run Explorer | api_090 | `GET /v1/audit` | - | 200 Page_AuditEvent | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
 | Run Explorer, Settings | api_091 | `POST /v1/audit/exports` | inline | 202 AuditExport | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 2 files |
@@ -68,10 +70,10 @@ Typed binding: every USED operation is called through the generated openapi-fetc
 | Shell, Shell/session | api_005 | `GET /v1/workspaces` | - | 200 Page_Workspace | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 1 files |
 | Workflow Studio | api_022 | `PUT /v1/contracts/{id}/draft` | ContractDraft | 200 ContractRevision | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 1 files |
 | Workflow Studio | api_026 | `POST /v1/contracts/{id}/publish` | inline | 201 ContractRevision | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | USED | 1 files |
-| - | api_001 | `GET /health/live` | - | 200 inline | public | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/health.py:14 | UNUSED | 0 files |
+| - | api_001 | `GET /health/live` | - | 200 inline | public | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/health.py:14 | UNUSED | 0 files |
 | - | api_101 | `POST /v1/artifacts` | - | 201 Artifact | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | UNUSED | 1 files |
 | Run Explorer | api_100 | `GET /v1/artifacts/{id}` | - | 200 Artifact | session cookie (CSRF on unsafe) | NOT SERVED (no route in any inspected backend branch) | - | LINK ONLY (download href in `src/pages/runs/runModel.tsx:167`, no fetch) | 2 files |
-| Mission Control | api_045 | `GET /v1/runs/{id}/events` | - | 200 text/event-stream | session cookie (CSRF on unsafe) | NOT SERVED on this branch; served on origin/feat/task-20-api | origin/feat/task-20-api:backend/src/relayforge/api/runs.py:389 | STREAM (`src/sse/runStream.ts`, URL in `src/pages/mission/index.tsx`) | 8 files |
+| Mission Control | api_045 | `GET /v1/runs/{id}/events` | - | 200 text/event-stream | session cookie (CSRF on unsafe) | SERVED here (integration SHA b690bdd) | backend/src/relayforge/api/runs.py:389 | STREAM (`src/sse/runStream.ts`, URL in `src/pages/mission/index.tsx`) | 8 files |
 
 ## Non-contract routes used by the frontend
 
@@ -79,7 +81,7 @@ Typed binding: every USED operation is called through the generated openapi-fetc
 |---|---|---|---|
 | `POST /auth/logout` | Sign out (204, CSRF header required, cookies cleared). Not in `contracts/openapi.json`. | SERVED here | `backend/src/relayforge/api/auth/router.py:130` |
 | `GET /auth/login` | Sign-in redirect (browser navigation). | SERVED here | `backend/src/relayforge/api/auth/router.py:97` |
-| `GET /v1/runs/{id}/events` (SSE) | Read with `fetch`, not openapi-fetch, because the body is a stream. Path is in the contract. | task-20-api only | `origin/feat/task-20-api:backend/src/relayforge/api/runs.py:389` |
+| `GET /v1/runs/{id}/events` (SSE) | Read with `fetch`, not openapi-fetch, because the body is a stream. Path is in the contract. | SERVED here (b690bdd) | `backend/src/relayforge/api/runs.py:389` |
 
 ## Operations not used by the frontend
 

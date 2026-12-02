@@ -75,6 +75,16 @@ describe("Operations", () => {
     expect(await screen.findByText("Not ready")).toBeInTheDocument();
   });
 
+  it("shows not ready when the served route answers 503 with an error envelope", async () => {
+    renderPage({
+      routes: {
+        "GET /v1/operations": () => json(ops),
+        "GET /health/ready": () => json({ code: "SERVICE_UNAVAILABLE", message: "The service is not ready.", request_id: "r-1", retryable: true }, 503),
+      },
+    });
+    expect(await screen.findByText("Not ready")).toBeInTheDocument();
+  });
+
   it("renders the unavailable state when operations is not served", async () => {
     renderPage({ routes: { "GET /health/ready": () => json({ status: "ready" }) } });
     expect(await screen.findByText("GET /v1/operations")).toBeInTheDocument();
