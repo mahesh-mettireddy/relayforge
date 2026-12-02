@@ -177,6 +177,8 @@ jobs:
           print(f"tests={tests} skipped={skipped}")
           sys.exit(0 if tests > 0 and skipped == 0 else 1)
           PY
+      - name: Build production images that the demo profile does not build (api, worker)
+        run: docker compose --profile app build api worker
       - name: Image content scan (no tests, evals or examples in production images)
         run: python scripts/ci/check_image_contents.py
       - if: failure()
