@@ -1,0 +1,16 @@
+{
+  "suites": [
+    {
+      "name": "operations",
+      "junit": "operations-junit.xml",
+      "classname_prefix": "tests.operations",
+      "min_tests": 200,
+      "required_identities": [
+        "tests.operations.test_backup_guards::test_refuses_temporal_user_that_is_owner",
+        "tests.operations.test_check_runbooks::test_real_runbooks_pass",
+        "tests.operations.test_release_gate_extension::test_passes_with_proven_suite",
+        "tests.operations.test_restore_guards::test_requires_destructive_flag"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+"""Gate on a Playwright JUnit file, then write a sanitized copy.
+
+Fails when zero tests ran, when any test was skipped, when a required project has no executed test, or
+when a test failed. Secret values named by --scrub-env are removed from the sanitized copy, which is the
+only JUnit file that may be uploaded.
+"""
+import argparse
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+
+def project_of(classname: str, name: str) -> str | None:
+    """Playwright prefixes the title with the project, for example `[stack] › anonymous.spec.ts`."""
+    for text in (classname, name):
+        m = re.match(r"\s*\[([^\]]+)\]", text or "")
+        if m:
+            return m.group(1)
+    return None
+
+
+def evaluate(root: ET.Element, required: list[str]) -> list[str]:
+    cases = list(root.iter("testcase"))
+    findings: list[str] = []
+    if not cases:
+        return ["zero tests ran"]
+    executed: dict[str, int] = {}
+    for tc in cases:
+        project = project_of(tc.get("classname", ""), tc.get("name", "")) or ""
+        label = f"{tc.get('classname', '')}::{tc.get('name', '')}"
+        if tc.find("skipped") is not None:
+            findings.append(f"skipped: {label}")
+            continue
+        if tc.find("failure") is not None or tc.find("error") is not None:
+            findings.append(f"failed: {label}")
+        executed[project] = executed.get(project, 0) + 1
+    for project in required:
+        if executed.get(project, 0) == 0:
+            findings.append(f"required Playwright project '{project}' executed no tests")
+    return findings
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("junit")
+    ap.add_argument("--require-project", action="append", default=[])
+    ap.add_argument("--scrub-env", action="append", default=[])
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    with open(args.junit, encoding="utf-8") as fh:
+        raw = fh.read()
+    for var in args.scrub_env:
+        value = os.environ.get(var, "")
+        if value:
+            raw = raw.replace(value, "[REDACTED]")
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        fh.write(raw)
+    findings = evaluate(ET.fromstring(raw), args.require_project)
+    for f in findings:
+        print(f"::error::{f}")
+    if findings:
+        return 1
+    print("playwright junit ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

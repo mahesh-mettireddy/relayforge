@@ -22,10 +22,14 @@ jobs:
       has_e2e: ${{ steps.d.outputs.has_e2e }}
       has_compose: ${{ steps.d.outputs.has_compose }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - id: d
+        # The full-stack browser suite is mandatory. A missing Compose file or Playwright config fails here
+        # instead of skipping the e2e job.
+        env:
+          RF_REQUIRE: has_e2e has_compose
         run: bash scripts/ci/detect.sh
 
   shell:
@@ -36,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -64,104 +68,85 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
-    # Stack health always. The demo profile starts every service that has a real entrypoint today
-    # (postgres, temporal, egress-proxy, gateway, dex, caddy). Playwright scenarios against the real stack
-    # (frontend/e2e/stack) run only when both api and frontend are running in the profile. Until then they
-    # are recorded as NOT_STARTED, never as skipped green.
+    # Mandatory full-stack run. COMPOSE_PROFILES=app,demo starts every service (postgres, temporal, migrate, api,
+    # relay, worker, gateway, egress-proxy, dex, caddy, frontend). The job fails when any required service is
+    # missing or unhealthy, when the throwaway Dex identity cannot be created, or when the Playwright JUnit shows
+    # zero tests or a skipped or missing required project (stack, stack-auth). There is no path that succeeds
+    # without running both projects. The example services run in ci-integration/examples.
     needs: detect
-    if: needs.detect.outputs.has_e2e == 'true' && needs.detect.outputs.has_compose == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: demo
+      COMPOSE_PROFILES: app,demo
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Generate throwaway CI secrets
+      - name: Generate throwaway CI secrets and the Dex test identity
         run: |
           bash scripts/ci/make_ci_secrets.sh
+          # Random password, masked, handed to later steps through GITHUB_ENV only.
+          python3 scripts/ci/make_dex_identity.py --config .ci-secrets/dex_config.yaml
           # Throwaway files on an ephemeral runner. Containers run as non-root uids and must read them.
           chmod -R a+rX .ci-secrets
-      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
-      - name: Verify stack health
+      - name: Start the stack (every required service must be defined)
+        run: python3 scripts/ci/compose_up.py --wait-timeout 600 --require postgres temporal temporal-schema temporal-namespace migrate api relay worker gateway egress-proxy dex caddy frontend
+      - name: Verify every required service is running, healthy or exited 0
         run: |
-          docker compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Health}}'
+          python3 scripts/ci/verify_stack.py \
+            --running postgres temporal api relay worker gateway egress-proxy dex caddy frontend \
+            --oneshot temporal-schema temporal-namespace migrate
+          docker compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.ExitCode}}'
           curl -fsS http://localhost:8080/dex/.well-known/openid-configuration | python3 -c \
             'import json,sys; d=json.load(sys.stdin); assert d["issuer"]=="http://localhost:8080/dex", d["issuer"]'
-          for s in postgres temporal egress-proxy gateway caddy; do
-            h=$(docker compose ps --format '{{.Health}}' "$s")
-            [ "$h" = healthy ] || { echo "$s is not healthy: $h"; exit 1; }
-          done
+          curl -fsS http://localhost:8080/healthz
+          curl -fsS http://localhost:8080/health/ready
           # Temporal must answer a real gRPC health RPC over the control network, not only accept TCP.
           docker run --rm --network relayforge_control --entrypoint temporal temporalio/admin-tools:1.26.2 \
             operator cluster health --address temporal:7233
-          curl -fsS http://localhost:8080/healthz
-          docker compose ps --status running --services | grep -qx dex
-      - name: Detect app services in the Compose profile
-        id: app
-        run: |
-          running=$(docker compose ps --status running --services)
-          if grep -qx api <<<"$running" && grep -qx frontend <<<"$running"; then
-            echo ready=true >>"$GITHUB_OUTPUT"
-          else
-            echo ready=false >>"$GITHUB_OUTPUT"
-          fi
-      - if: steps.app.outputs.ready == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
+        # Fails closed. No provisioning entry point exists yet (docs/operations/INTEGRATION_FINDINGS.md), so this
+        # step fails until the backend owner provides one. It is never skipped and never softened.
+        run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Playwright (real stack)
-        if: steps.app.outputs.ready == 'true'
+      - name: Playwright (projects stack and stack-auth, real stack)
         working-directory: frontend
         env:
           CI: "true"
           E2E_BASE_URL: http://localhost:8080
-          # Seeded identity-provider user for the stack-auth project. When absent that project is not created.
-          E2E_USER: ${{ vars.E2E_USER }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          # E2E_USER and E2E_PASSWORD come from GITHUB_ENV (make_dex_identity.py). A missing value is a hard error.
         run: |
+          : "${E2E_USER:?the throwaway Dex identity was not created}"
+          : "${E2E_PASSWORD:?the throwaway Dex identity was not created}"
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
-          npx playwright test
-      - name: Record e2e status
+          # Traces and screenshots would capture the typed password, so they are off for this run.
+          npx playwright test --trace off --screenshot off
+      - name: Gate on the Playwright JUnit and write the sanitized copy
         if: always()
-        env:
-          APP_READY: ${{ steps.app.outputs.ready }}
-          HAS_LOGIN: ${{ vars.E2E_USER != '' && secrets.E2E_PASSWORD != '' }}
         run: |
-          {
-            echo '## e2e'
-            echo 'Compose stack health: VERIFIED (postgres, temporal, egress-proxy, gateway, dex, caddy).'
-            if [ "$APP_READY" != true ]; then
-              echo 'App-dependent Playwright scenarios: NOT_STARTED (api and frontend are not both running in the Compose profile yet).'
-            else
-              echo 'Playwright project stack (anonymous, real API): RAN. See the Playwright step for pass or fail.'
-              if [ "$HAS_LOGIN" = true ]; then
-                echo 'Playwright project stack-auth (login, runs, Mission Control): RAN.'
-              else
-                echo 'Playwright project stack-auth (login, runs, Mission Control): NOT_STARTED (no seeded identity-provider user: set E2E_USER and E2E_PASSWORD).'
-              fi
-            fi
-          } | tee e2e-status.txt >>"$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml \
+            --require-project stack --require-project stack-auth \
+            --scrub-env E2E_PASSWORD --out browser-evidence/browser-junit.xml
+          python3 scripts/ci/redact_logs.py browser-evidence
       - name: Collect sanitized logs on failure
         if: failure()
         run: |
           mkdir -p ci-logs
-          for s in $(docker compose ps --services); do docker compose logs --no-color --tail 500 "$s" >"ci-logs/$s.log" || true; done
+          for s in $(docker compose ps --all --services); do docker compose logs --no-color "$s" >"ci-logs/$s.log" || true; done
           python3 scripts/ci/redact_logs.py ci-logs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: browser-evidence
           path: |
-            e2e-status.txt
+            browser-evidence/
             ci-logs/
-            frontend/playwright-report/
-            frontend/test-results/
           retention-days: 7
           if-no-files-found: ignore
       - if: always()

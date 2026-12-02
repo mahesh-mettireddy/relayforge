@@ -23,11 +23,36 @@ jobs:
       has_compose: ${{ steps.d.outputs.has_compose }}
       has_integration: ${{ steps.d.outputs.has_integration }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - id: d
         run: bash scripts/ci/detect.sh
+
+  # Mandatory gate: unlike the jobs below this one has no `if:` and fails when the compose stack suite is absent
+  # or collects zero tests. A skipped integration job can no longer pass as a green run.
+  integration-gate:
+    needs: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Compose stack suite must exist (mandatory, not optional)
+        env:
+          RF_REQUIRE: has_compose has_integration
+        run: bash scripts/ci/detect.sh >/dev/null
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Suite must collect at least one test
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          # pytest exits 5 when nothing is collected and 4 when the path does not exist; both fail this step.
+          uv run pytest ../tests/integration/stack --collect-only -q -m "not live_provider"
 
   compose-config:
     needs: detect
@@ -37,7 +62,7 @@ jobs:
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Generate throwaway CI secrets
@@ -53,18 +78,21 @@ jobs:
         run: docker compose --profile app build
 
   integration:
+    # The real stack with the app profile (api, relay, worker, migrate) plus demo (dex, caddy). The suite in
+    # tests/integration/stack fails, never skips, when the stack is absent because RF_REQUIRE is set.
     needs: detect
     if: needs.detect.outputs.has_compose == 'true' && needs.detect.outputs.has_integration == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: test
+      COMPOSE_PROFILES: app,demo
+      RF_REQUIRE: has_compose has_integration
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -75,27 +103,37 @@ jobs:
         # Random per run, written to a gitignored directory. Never committed, never reused.
         run: |
           bash scripts/ci/make_ci_secrets.sh
+          # Random password, masked, handed to later steps through GITHUB_ENV only.
+          python3 scripts/ci/make_dex_identity.py --config .ci-secrets/dex_config.yaml
           # Throwaway files on an ephemeral runner. Containers run as non-root uids and must read them.
           chmod -R a+rX .ci-secrets
       - name: Start stack
         run: |
           start=$(date +%s)
-          python3 scripts/ci/compose_up.py --wait-timeout 600
+          python3 scripts/ci/compose_up.py --wait-timeout 600 --require postgres temporal temporal-schema temporal-namespace migrate api relay worker gateway egress-proxy dex caddy
           echo "stack_ready_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify every required service is running, healthy or exited 0
+        run: |
+          python3 scripts/ci/verify_stack.py \
+            --running postgres temporal api relay worker gateway egress-proxy dex caddy \
+            --oneshot temporal-schema temporal-namespace migrate
+      - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
+        # Fails closed. No provisioning entry point exists yet (docs/operations/INTEGRATION_FINDINGS.md), so this
+        # step fails until the backend owner provides one. It is never skipped and never softened.
+        run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080
       - name: Stack resource snapshot
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' | tee stats.txt
-      - name: Integration tests (no provider key)
+      - name: Stack integration tests (no provider key)
         working-directory: backend
         run: |
           uv sync --frozen
-          uv run pytest ../tests/integration ../tests/contract -m "not live_provider" -q \
-            --junitxml=../integration-junit.xml
+          uv run pytest ../tests/integration/stack -m "not live_provider" -q --junitxml=../integration-junit.xml
       - name: Collect sanitized logs on failure
         if: failure()
         run: |
           mkdir -p ci-logs
-          for s in $(docker compose ps --services); do docker compose logs --no-color --tail 500 "$s" >"ci-logs/$s.log" || true; done
-          python scripts/ci/redact_logs.py ci-logs
+          for s in $(docker compose ps --all --services); do docker compose logs --no-color "$s" >"ci-logs/$s.log" || true; done
+          python3 scripts/ci/redact_logs.py ci-logs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -120,7 +158,7 @@ jobs:
       COMPOSE_FILE: deploy/compose/compose.yml:examples/compose.demo.yml
       COMPOSE_PROFILES: test
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -177,10 +215,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -233,10 +271,10 @@ jobs:
     env:
       SPACY_MODEL_WHEEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -307,10 +345,10 @@ jobs:
     env:
       SPACY_MODEL_WHEEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -368,10 +406,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -423,10 +461,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock

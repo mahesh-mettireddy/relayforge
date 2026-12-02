@@ -1,7 +1,7 @@
 # RelayForge Compose skeleton (TASK-16). See docs/DEPLOYMENT.md sections 1 to 7.
 # Profiles: dev, test, demo, production. Services with no profile always start.
-# The `app` profile (api, relay, worker, migrate) is NOT part of dev/test/demo yet: their entry points
-# are empty composition roots until TASK-19, TASK-20 and TASK-21 (migrate is real since TASK-18).
+# The `app` profile (api, relay, worker, migrate) is combined with demo in CI. api, relay and migrate share the
+# backend `api` build target; the worker uses the `worker` target (worker extra and spaCy model).
 # Memory and CPU limits are PROVISIONAL placeholders until the TASK-13 (SPK-08) measurement.
 # Run from the repository root: docker compose -f deploy/compose/compose.yml --profile test up --build --wait
 name: relayforge
@@ -248,6 +248,7 @@ services:
     build: &backend_build
       context: ../..
       dockerfile: deploy/docker/backend.Dockerfile
+      target: api
     profiles: [app]
     # The entry point needs RELAYFORGE_MIGRATE_DSN (exit 2 without it). The wrapper builds the DSN from the
     # pg_admin secret file so the password is never in the Compose model. Secrets are alphanumeric.
@@ -304,6 +305,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # Static production build served by nginx-unprivileged. No dev server, no secrets, no database or Temporal access:
+  # the only network is `app`, shared with caddy and the api.
+  frontend:
+    <<: *hardened
+    image: relayforge-frontend
+    build:
+      context: ../..
+      dockerfile: deploy/docker/frontend.Dockerfile
+    profiles: [app]
+    tmpfs: ["/tmp:uid=101,gid=101,mode=0700"]
+    networks: [app]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/frontend-healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
   relay:
     <<: *hardened
     image: relayforge-api
@@ -328,7 +349,11 @@ services:
   worker:
     <<: *hardened
     image: relayforge-worker
-    build: *backend_build
+    # The worker target adds the worker extra and the spaCy model; the api, relay and migrate image has neither.
+    build:
+      context: ../..
+      dockerfile: deploy/docker/backend.Dockerfile
+      target: worker
     profiles: [app]
     command: ["python", "-m", "relayforge.entrypoints.worker"]
     environment:
