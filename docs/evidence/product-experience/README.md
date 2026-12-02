@@ -13,6 +13,70 @@ Scope: the 13 approved menus of the RelayForge console in `frontend/`, plus this
 
 None of these is VERIFIED. Every test in this record runs against synthetic fixtures (Vitest fake backend under `src/testing`, Playwright route interception under `e2e/fixtures.ts`). No run against a real backend, the Compose stack, `ci-browser` or `ci-release` has happened. See [endpoint-dependencies.md](endpoint-dependencies.md).
 
+## Verification status (FEAT-003 of task-product-experience-2)
+
+Measured in a local sandbox run, Node 22.23.4, branch `feat/product-experience`. Nothing below ran against a real backend.
+
+### Status vocabulary
+
+- IMPLEMENTED: code exists and passes fixture-based tests. Not run against a backend.
+- INTEGRATION_VERIFIED: exercised against a real backend or the Compose stack. No menu has this status.
+- REVIEW_PENDING: waiting for an independent review. All menus.
+- BLOCKED: cannot proceed in this sandbox. Applies to real-backend verification.
+
+### Per-menu status
+
+All 13 menus: IMPLEMENTED (fixture tests), not INTEGRATION_VERIFIED, REVIEW_PENDING (Independent Goldfish/EGM review: PENDING_INDEPENDENT_REVIEW). Real-backend verification: BLOCKED (see below).
+
+| Menu | Status | Evidence |
+| --- | --- | --- |
+| UI-M01 Overview | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `overview.test.tsx`; axe 0 violations light and dark; 4 screenshots |
+| UI-M02 Mission Control | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `mission.test.tsx`, `src/sse/sse.test.ts`; axe; screenshots |
+| UI-M03 Workflow Studio | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `studio.test.tsx` (20 tests incl. run gating); axe; screenshots |
+| UI-M04 Forge Registry | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `registry.test.tsx`; axe; screenshots |
+| UI-M05 Agent Profiles | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `agents.test.tsx`; axe; screenshots |
+| UI-M06 Governance Center | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `governance.test.tsx`; axe; screenshots |
+| UI-M07 Approval Inbox | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `approvals.test.tsx`; axe; screenshots |
+| UI-M08 Run Explorer | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `runs.test.tsx`; axe; screenshots |
+| UI-M09 Context Inspector | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `context.test.tsx`; axe; screenshots |
+| UI-M10 Evaluation Lab | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `evaluations/index.test.tsx`; axe; screenshots |
+| UI-M11 Operations | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `operations/index.test.tsx`; axe; screenshots |
+| UI-M12 Documentation | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `docs/index.test.tsx` (no raw HTML, only http(s) links); axe; screenshots |
+| UI-M13 Settings | IMPLEMENTED, REVIEW_PENDING, real backend BLOCKED | `settings/index.test.tsx`, `session/signout.test.tsx`; axe; screenshots |
+
+### Commands run and results
+
+| Command | Result |
+| --- | --- |
+| `npm run gen:api` | no diff in `src/api/generated` |
+| `npm run typecheck`, `npm run lint` | pass |
+| `npx vitest run` | 26 files, 309 tests passed |
+| `npm run build` | pass, `check-dist.mjs`: "dist is free of test fixtures" |
+| `npm run e2e` (project `chromium`, `e2e/shell.spec.ts`) | 35 passed in 36.4 s |
+| `SCREENSHOTS=1` run of `e2e/screenshots.spec.ts` (needs a temporary Playwright config, because `playwright.config.ts` only matches `shell.spec.ts`) | 52 passed, 52 PNGs rewritten in `screenshots/` |
+
+Mocked-network flows: every Playwright test here (`shell.spec.ts`, `screenshots.spec.ts`) uses route-interception fixtures from `e2e/fixtures.ts`. They are fixture-based browser checks of the shell, themes and axe, not end-to-end tests. The `stack` and `stack-auth` Playwright projects in `e2e/stack/` need `E2E_BASE_URL` (Compose) and were not run (NOT_STARTED).
+
+Axe (wcag2a, wcag2aa, wcag21aa, wcag22aa): 0 violations on all 13 menus in light and dark, plus the command palette and help dialog in both themes (part of the 35 passed). Scanned with empty or 501 fixture data only, so populated states were not scanned.
+
+Targeted tests present in Vitest: SSE duplicate, older and other-run events ignored (`sse.test.ts` "ignores duplicates, older events and events of another run"), out-of-order events buffered then applied in order ("buffers a short gap"), gap timeout resync, gap overflow snapshot, `snapshot_required` resync. Tenant isolation: `layout/crossApp.test.tsx` and `session/session.test.tsx` (workspace switch purges cache, aborts in-flight requests). Expired session: `session.test.tsx` "reports unauthenticated on 401", `sse.test.ts` 401 stops the stream. XSS and URL handling: `docs/index.test.tsx` (no script elements, only http(s) hrefs), `api/client.test.ts` (field error text dropped), artifact links use `encodeURIComponent`. Workflow Studio run gating, added in this feature: `studio.test.tsx` "never posts a live run for an unactivated or stale workflow" asserts the live button is disabled and `POST /v1/runs` is not called. The UI gates only live runs on an ACTIVE activation for the published revision. Dry run and shadow need only a published revision and `run:create`. The server re-checks every start.
+
+### Bundle secret scan
+
+Scanned `frontend/dist` (41 files, 1,626,562 bytes) with grep patterns for AWS access keys, PEM private keys, JWT-shaped strings, GitHub tokens, `sk-` keys, Slack tokens, Google API keys, `client_secret` and `VITE_*(SECRET|KEY|TOKEN)` names. No matches. This is a pattern grep, not gitleaks (gitleaks is not installed here; CI `ci-security` runs it).
+
+### Real backend feasibility: BLOCKED
+
+Checked in this sandbox: `docker` and `podman` exist but fail with "could not find a working conmon binary". `psql`, `postgres`, `initdb`, `pg_config` and `temporal` are not installed, and there is no `apt-get`. Python 3.11.15 exists but `fastapi` is not installed (backend needs fastapi, sqlalchemy, psycopg, temporalio 1.9.0). PyPI is reachable (a `pip download` succeeded), so Python packages could be installed, but the backend also needs a Postgres server with RLS roles and a Temporal server, and neither can run here. No attempt was made to download server binaries. Real-backend verification, the Compose-stack e2e and `ci-browser` are therefore BLOCKED and must run in CI or on a machine with Docker.
+
+### Independent review
+
+EGM (Goldfish) independent review: PENDING_INDEPENDENT_REVIEW. No reviewer has been assigned or has reported. Review files `.agents/tasks/task-product-experience/2026-12-02-review-v*.md` are the implementing process's own notes, not an independent review.
+
+### Performance
+
+Only bundle sizes (below, from the earlier build) are measured. Latest build entry chunk: `index-*.js` 388.96 kB (123.53 kB gzip), `operations-*.js` 406.82 kB, `mission-*.js` 265.86 kB, `docs-*.js` 123.63 kB; `dist/` is 1,626,562 bytes. No runtime, Lighthouse or load numbers were measured, so none are claimed.
+
 ## Execution plan
 
 | Wave | Feature | Owner scope (files) | Commits |
@@ -87,7 +151,7 @@ All run in `frontend/` on Node 22.23.4.
 | `npm run gen:api && git diff --exit-code src/api/generated` | no drift |
 | `npm run typecheck` | pass |
 | `npm run lint` | pass |
-| `npx vitest run` | 24 files, 296 tests passed |
+| `npx vitest run` | 24 files, 296 tests passed (at FEAT-005 time; see the newer results above) |
 | `npm run build` (tsc, vite build, `scripts/check-dist.mjs`) | pass, "dist is free of test fixtures" |
 | `npx playwright install chromium` | succeeded (chrome headless shell 159.0.8154.6) |
 | `npx playwright test e2e/shell.spec.ts` | 35 passed |

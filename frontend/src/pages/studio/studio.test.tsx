@@ -238,6 +238,22 @@ describe("Workflow Studio detail", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
   });
 
+  it("never posts a live run for an unactivated or stale workflow, even when the disabled button is clicked", async () => {
+    const user = userEvent.setup();
+    const posts: unknown[] = [];
+    detail(WRITE, {
+      "POST /v1/runs": () => (posts.push(1), json({ run_id: "r-1" }, 202)),
+      "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "STALE", status: "ACTIVE", contract_revision_id: "rev-p" }, { id: "ac-2", effective_status: "ACTIVE", contract_revision_id: "rev-other" }])),
+    });
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    const live = await screen.findByRole("button", { name: "Start live run" });
+    await screen.findByText(/No ACTIVE activation covers the published revision/);
+    expect(live).toBeDisabled();
+    await user.click(live);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts).toHaveLength(0);
+  });
+
   it("shows a stale activation as not eligible", async () => {
     const user = userEvent.setup();
     detail(WRITE, { "GET /v1/activations": () => json(page([{ id: "ac-1", effective_status: "STALE", status: "ACTIVE", contract_revision_id: "rev-p" }])) });
