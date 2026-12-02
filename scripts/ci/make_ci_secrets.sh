@@ -33,4 +33,7 @@ staticClients:
     redirectURIs:
       - http://localhost:8080/auth/callback
 YAML
+# Containers run as non-root users (backend UID 10001, Dex, Gateway) and read these bind-mounted files, so the
+# files must be world-readable. The 0700 directory still keeps other host users out.
+chmod 0644 "$d"/*
 echo "created $(ls "$d" | wc -l) throwaway secret files"

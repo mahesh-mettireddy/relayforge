@@ -1,4 +1,5 @@
-# Backend image for api, relay, worker and migrate (one image per role through the entry point).
+# Backend images. Targets: `api` (default, also used by relay and migrate) and `worker` (adds the worker extra and
+# the spaCy model that the privacy filter requires at startup, ADR-18).
 # Build context: repository root. Tests, docs, examples, evals and spikes are excluded by .dockerignore.
 FROM python:3.12-slim-bookworm AS build
 COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
@@ -9,14 +10,31 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim-bookworm
+# Worker only: the worker extra (spacy, presidio-analyzer, mcp, typer, click) from uv.lock, then the spaCy model from
+# a pinned wheel verified by sha256 (deploy/docker/spacy-model.txt). Nothing is downloaded at runtime.
+FROM build AS build-worker
+COPY deploy/docker/spacy-model.txt /tmp/spacy-model.txt
+RUN uv sync --frozen --no-dev --no-editable --extra worker \
+ && uv pip install --python /app/.venv/bin/python --require-hashes --no-deps -r /tmp/spacy-model.txt
+
+FROM python:3.12-slim-bookworm AS runtime
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin relayforge
-COPY --from=build /app/.venv /app/.venv
 # The non-editable install puts the package in site-packages, so the migration job finds alembic.ini and the
 # revisions through RELAYFORGE_BACKEND_DIR (infrastructure/db/migrate.py).
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY backend/migrations /app/backend/migrations
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RELAYFORGE_BACKEND_DIR=/app/backend
+
+FROM runtime AS worker
+COPY --from=build-worker /app/.venv /app/.venv
+USER 10001
+WORKDIR /tmp
+# Compose sets the command: python -m relayforge.entrypoints.<api|relay|worker|migrate>
+CMD ["python", "-m", "relayforge.entrypoints.worker"]
+
+# Last stage, so a build without --target (api, relay, migrate) produces the image without the worker extra.
+FROM runtime AS api
+COPY --from=build /app/.venv /app/.venv
 USER 10001
 WORKDIR /tmp
 # Compose sets the command: python -m relayforge.entrypoints.<api|relay|worker|migrate>
