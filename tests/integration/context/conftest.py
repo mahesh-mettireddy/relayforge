@@ -29,6 +29,8 @@ sys.path.insert(0, str(SECURITY))
 
 from dbseed import h, ins, seed_tenant, u  # noqa: E402
 
+from relayforge.application.context.tokens import STRATEGY_BYTES_DIV3  # noqa: E402
+
 # Reuse the production-schema database fixture of the security suite instead of copying it.
 _spec = importlib.util.spec_from_file_location("security_conftest", SECURITY / "conftest.py")
 assert _spec and _spec.loader
@@ -123,7 +125,7 @@ def scenario(env):  # type: ignore[no-untyped-def]
             ver = dict(tenant_id=t, name="ctx", version_no=1, author=s.maker, lifecycle="APPROVED")
             ins(c, "prompt_versions", id=prompt, fingerprint=h(), template_ref=template, variables_schema={}, **ver)
             ins(c, "model_profiles", id=profile, fingerprint=h(), provider="none", model_id="none", capabilities={},
-                context_limit_tokens=limit, max_output_tokens=2048, tokenizer_strategy="RF_UTF8_BYTES_DIV3_V1",
+                context_limit_tokens=limit, max_output_tokens=2048, tokenizer_strategy=STRATEGY_BYTES_DIV3,
                 cost_state="UNKNOWN", allowed_destination_class=destination, secret_ref={"provider": "none"}, **ver)
             ins(c, "policy_versions", id=policy, fingerprint=h(), rules={}, **ver)
             ins(c, "privacy_versions", id=privacy_v, fingerprint=h(), classification_rules={}, recognizer_config={},
