@@ -50,7 +50,7 @@ def test_every_table_is_in_the_tier_catalog_and_nothing_else(env):
     rows = _admin(env, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     actual = {r[0] for r in rows}
     assert actual - {"alembic_version"} == set(TABLE_TIERS)
-    assert len(TABLE_TIERS) == 60  # DATA-T01..T60
+    assert len(TABLE_TIERS) == 61  # DATA-T01..T60 and budget_reservations (T61, revision 0004)
     assert all(t in {"L1", "L2", "L3", "P1", "P2"} for t in TABLE_TIERS.values())
 
 
@@ -243,7 +243,7 @@ def test_retention_jobs_and_security_audit_events_are_not_readable_by_service_ro
 
 def test_service_roles_can_read_the_schema_version_but_not_change_it(env):
     for role in SERVICE_ROLES:
-        assert q(env.dsn[role], "SELECT version_num FROM alembic_version")[0][0] == "0003_rls_roles_grants"
+        assert q(env.dsn[role], "SELECT version_num FROM alembic_version")[0][0] == "0004_hardening"
         assert _admin(env, "SELECT has_table_privilege(%s, 'alembic_version', 'UPDATE')", (role,))[0][0] is False
 
 

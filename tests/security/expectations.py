@@ -25,10 +25,10 @@ TABLE_TIERS: dict[str, str] = {
     "activation_capabilities": "L2", "run_events": "L1", "audit_events": "L1", "feedback": "L3",
     "retention_jobs": "L3", "audit_exports": "L3", "run_clarifications": "L1", "transition_keys": "L1",
     "context_envelopes": "L1", "run_capability_revocations": "L1", "tenant_events": "L1", "reconcile_queue": "L1",
-    "security_audit_events": "L1",
+    "security_audit_events": "L1", "budget_reservations": "L1",
 }
 TABLES_WITHOUT_RLS = {"security_audit_events", "alembic_version"}  # DATA-RLS-01
-TENANT_TABLES = sorted(t for t in TABLE_TIERS if t != "security_audit_events")  # 59, includes tenants
+TENANT_TABLES = sorted(t for t in TABLE_TIERS if t != "security_audit_events")  # 60, includes tenants
 
 SERVICE_ROLES = ("rf_api", "rf_worker", "rf_relay", "rf_grader")
 
@@ -79,6 +79,9 @@ _RULES: list[tuple[str, list[str], Any, bool, Any]] = [
       "cached_tokens", "reasoning_tokens", "cost_amount", "cost_currency", "cost_state", "latency_ms", "finished_at"]),
     ("rf_api", ["run_budgets"], "ALL", True, None),
     ("rf_worker", ["run_budgets"], "ALL", False, "MUTABLE"),
+    # RF-B01: the reservation ledger. The worker writes it, the API reads it, nobody deletes.
+    ("rf_api", ["budget_reservations"], "ALL", False, None),
+    ("rf_worker", ["budget_reservations"], "ALL", True, ["state", "charged", "unknown_usage", "settled_at", "updated_at"]),
     ("rf_api", ["run_clarifications"], "ALL", False, None),
     ("rf_worker", ["run_clarifications"], "ALL", True, "MUTABLE"),
     ("rf_api", ["run_capability_revocations"], "ALL", True, None),
@@ -103,7 +106,9 @@ _RULES: list[tuple[str, list[str], Any, bool, Any]] = [
     ("rf_api", ACTION_GROUP, "ALL", False, None),
     ("rf_worker", ACTION_GROUP, "ALL", True, "MUTABLE"),
     ("rf_api", ["approvals"], "ALL", False, ["status", "reason_code", "revision", "updated_at"]),
-    ("rf_worker", ["approvals"], "ALL", True, "MUTABLE"),
+    # V2-N01: the worker moves the status and consumes, it never rewrites what an approval is bound to.
+    ("rf_worker", ["approvals"], "ALL", True,
+     ["status", "reason_code", "consumed_logical_action_id", "consumed_at", "revision", "updated_at"]),
     ("rf_api", ["approval_decisions"], "ALL", True, None),
     ("rf_worker", ["approval_decisions"], "ALL", True, None),
     ("rf_api", ["artifacts", "artifact_blobs"], "ALL", True, None),

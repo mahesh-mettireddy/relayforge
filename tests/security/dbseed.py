@@ -126,6 +126,8 @@ def seed_tenant(conn: psycopg.Connection, label: str) -> SimpleNamespace:
         ins(conn, "steps", tenant_id=t, id=sid, run_id=s.run, plan_revision_no=1, step_no=no, kind="WRITE", state="PENDING")
     ins(conn, "step_dependencies", tenant_id=t, step_id=s.step2, depends_on_step_id=s.step)
     ins(conn, "run_budgets", tenant_id=t, run_id=s.run, kind="TOKENS", limit_value=1000)
+    ins(conn, "budget_reservations", tenant_id=t, run_id=s.run, reservation_key=f"seed-{label}", kind="TOKENS", amount=10,
+        state="SETTLED", charged=10, settled_at=now)
     s.envelope = u()
     ins(conn, "context_envelopes", tenant_id=t, id=s.envelope, run_id=s.run, plan_revision_no=1, envelope_hash=h(),
         dependency_vector={}, dependency_vector_hash=h(), composition={}, token_budget=100, estimated_input_tokens=10, input_tokens=10)

@@ -41,10 +41,114 @@ TARGETS: dict[str, Target] = {
     for t in (
         Target("run_events", "ret:operational", "ret:operational"),
         Target("tenant_events", "ret:operational", "ret:operational"),
+        Target("outbox", "ret:operational", "ret:operational"),
+        Target("idempotency_keys", "ret:operational", "ret:operational"),
+        Target("sessions", "ret:ephemeral", "ret:ephemeral"),
         Target("artifacts", "ret:artifact", None),
         Target("audit_events", "ret:audit", "ret:audit"),
-        Target("artifacts_erasure", "ret:artifact", None, erasure=True),
+        Target("tenant_erasure", "ret:business", None, erasure=True),
     )
+}
+
+# ------------------------------------------------------- erasure scope (DATA-RET-04, RET-05, RET-06, RET-12)
+# The erasure job reports on exactly this manifest. A table is either purged by a step of the job, or
+# retained with a reason. Nothing is silently skipped, and a test compares the manifest with the live tables.
+# Order matters: children before the tables they reference.
+ERASURE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("outbox", ("outbox",)),
+    ("sessions", ("sessions",)),
+    ("idempotency_keys", ("idempotency_keys",)),
+    ("commands", ("run_capability_revocations", "commands")),
+    ("feedback", ("feedback",)),
+    ("run_clarifications", ("run_clarifications",)),
+    ("model_calls", ("model_calls",)),
+    ("context_envelopes", ("context_envelopes",)),
+    ("run_events", ("run_events",)),
+    ("tenant_events", ("tenant_events",)),
+    ("entities", ("entity_revisions", "entities")),
+    ("artifacts", ("artifact_blobs",)),  # blob bytes go, the metadata row stays as DELETED (DATA-ART-05)
+)
+ERASURE_PURGED: tuple[str, ...] = tuple(t for _, tables in ERASURE_STEPS for t in tables)
+
+_AUDIT = "Mandatory audit evidence (RET-06). Minimised to IDs and codes. Removed only by the audit purge."
+_FK_DECISIONS = (
+    "Referenced by approval_decisions (ret:audit), which RET-06 keeps. Needs a scrub design (open item)."
+)
+_IDENTITY = "Principal identifiers are the actor references of the retained audit rows. Kept with them."
+_CONFIG = "Versioned configuration, no customer content. Kept while referenced, then per policy (ret:config)."
+_EVIDENCE = (
+    "Evaluation and activation evidence (ret:evidence). Reviewed and sanitised before storage (RET-17)."
+)
+_RUN = "Run, plan and budget records are referenced by retained approvals and audit. Goals stay (open item)."
+
+ERASURE_RETAINED: dict[str, str] = {
+    "tenants": "The tenant record, in DELETING state, proves that erasure ran. Removed separately.",
+    "audit_events": _AUDIT,
+    "approval_decisions": _AUDIT,
+    "retention_jobs": "The record of this and every other purge.",
+    "audit_exports": "Export metadata. The export artifact outlives the erasure it was made for.",
+    "security_audit_events": "Platform audit without a tenant ID (DATA-T60).",
+    "principals": _IDENTITY,
+    "memberships": _IDENTITY,
+    "grants": _IDENTITY,
+    "workspace_settings": _IDENTITY,
+    "approvals": _FK_DECISIONS,
+    "action_proposals": _FK_DECISIONS + " Holds action arguments (RESTRICTED): NOT erased.",
+    "action_intents": _FK_DECISIONS,
+    "action_attempts": _FK_DECISIONS,
+    "receipts": _FK_DECISIONS,
+    "resource_reservations": _FK_DECISIONS,
+    "reconciliations": _FK_DECISIONS,
+    "reconcile_queue": "IDs and due times only.",
+    "runs": _RUN,
+    "plan_revisions": _RUN,
+    "steps": _RUN,
+    "step_dependencies": _RUN,
+    "run_budgets": _RUN,
+    "budget_reservations": _RUN,
+    "transition_keys": "Immutable IDs and event keys, referenced by retained runs.",
+    "artifacts": "Metadata row kept as DELETED once the blob is erased (DATA-ART-05). Held ones stay ACTIVE.",
+    "tenant_storage_usage": "Counters only.",
+    "connector_instances": _CONFIG,
+    "connector_revisions": _CONFIG,
+    "connector_health": _CONFIG,
+    "capabilities": _CONFIG,
+    "validation_reports": _CONFIG,
+    "contracts": _CONFIG,
+    "contract_revisions": _CONFIG,
+    "contract_revision_capabilities": _CONFIG,
+    "prompt_versions": _CONFIG,
+    "model_profiles": _CONFIG,
+    "policy_versions": _CONFIG,
+    "privacy_versions": _CONFIG,
+    "dependency_versions": _CONFIG,
+    "invalidation_log": _CONFIG,
+    "eval_datasets": _EVIDENCE,
+    "eval_cases": _EVIDENCE,
+    "eval_runs": _EVIDENCE,
+    "eval_results": _EVIDENCE,
+    "activations": _EVIDENCE,
+    "activation_capabilities": _EVIDENCE,
+}
+
+# Stores the database job cannot reach. They are named in every erasure outcome, so it is never read as
+# complete (RET-08, RET-11, RET-12, RET-16, CONTEXT_ENGINE section 11.2).
+EXTERNAL_LIMITS: dict[str, str] = {
+    "temporal_history": (
+        "Workflow history and visibility hold IDs and codes only (RET-11). They expire with the namespace "
+        "retention, or by the procedure in DATA_MODEL.md DATA-RET-06 (RET-12). Not deleted by this job."
+    ),
+    "backups": (
+        "Erased data stays in backups until they expire (RET-08). A restore can bring it back until the "
+        "erasure is re-run (RET-10, DEPLOYMENT DEP-RB-03)."
+    ),
+    "logs_and_telemetry": "Retention is an operational setting, content is never logged (RET-16).",
+    "context_summaries_caches_indexes": (
+        "The schema has no summary, cache or index table. Context envelopes (purged here) hold metadata. "
+        "An external retrieval index or cache is not deployed in P0. One that is added must add a step to "
+        "ERASURE_STEPS, or this outcome stays PARTIAL for it."
+    ),
+    "model_provider": "Provider-side retention follows the provider terms. Only sanitised content goes out.",
 }
 
 
@@ -86,6 +190,13 @@ def parse_days(settings: Mapping[str, Any], key: str) -> int | None:
     return raw
 
 
+def unset_retention_classes(settings: Mapping[str, Any]) -> list[str]:
+    """Retention classes with a scheduled purge target and no configured duration (RET-01). Reported by the
+    caller, because a class that is silently kept forever is a defect."""
+    keys = sorted({t.days_key for t in TARGETS.values() if t.days_key is not None and not t.erasure})
+    return [k for k in keys if parse_days(settings, k) is None]
+
+
 def plan_scheduled_jobs(tenant_id: UUID, settings: Mapping[str, Any], now: datetime) -> list[JobSpec]:
     """Jobs one tenant needs at `now`. Expired artifacts are always eligible (per artifact TTL, DATA-RET-01).
 
@@ -116,8 +227,8 @@ def plan_scheduled_jobs(tenant_id: UUID, settings: Mapping[str, Any], now: datet
 
 
 def erasure_spec(tenant_id: UUID, export_id: UUID) -> JobSpec:
-    """Erasure of every artifact blob of a tenant that is in DELETING state. Needs a READY export first."""
-    target = TARGETS["artifacts_erasure"]
+    """Erasure of the tenant content in ERASURE_STEPS, for a DELETING tenant. Needs a READY export."""
+    target = TARGETS["tenant_erasure"]
     return JobSpec(
         tenant_id=tenant_id,
         job_id=job_id_for(tenant_id, target.name, str(export_id)),
@@ -125,6 +236,16 @@ def erasure_spec(tenant_id: UUID, export_id: UUID) -> JobSpec:
         retention_class=target.retention_class,
         criteria={"basis": "ERASURE", "export_id": str(export_id)},
     )
+
+
+def erasure_scope() -> dict[str, Any]:
+    """Names only (an audit row is size-bounded). The reasons are in ERASURE_RETAINED and EXTERNAL_LIMITS."""
+    return {
+        "scope": "DATABASE_CONTENT",
+        "purged": list(ERASURE_PURGED),
+        "retained": sorted(ERASURE_RETAINED),
+        "external_not_covered": sorted(EXTERNAL_LIMITS),
+    }
 
 
 def validate_criteria(target_type: str, retention_class: str, criteria: Mapping[str, Any]) -> Target:

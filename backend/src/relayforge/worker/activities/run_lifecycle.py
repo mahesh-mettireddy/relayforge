@@ -101,11 +101,12 @@ class _Refused(Exception):
         self.kind = kind
 
 
-def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]]) -> str | None:
+def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]], key: str) -> str | None:
+    """Reserve under the logical key (`step:<id>`, `retry:<id>`). A repeat reserves nothing more."""
     try:
         with conn.transaction():  # savepoint: a refusal rolls back the kinds reserved before it
             for kind, amount in wanted:
-                if not run_db.reserve_budget(conn, row.tenant_id, row.id, kind, amount):
+                if not run_db.reserve_budget(conn, row.tenant_id, row.id, kind, amount, key):
                     raise _Refused(kind)
     except _Refused as refused:
         return refused.kind
@@ -269,7 +270,7 @@ class RunActivities:
                 return run_db.fail(conn, row, "UNSUPPORTED_STEP_KIND", f"step_failed:{sid}").snapshot(), None
             if state == "PENDING":
                 wanted = [("STEPS", 1)] + ([("TOOL_CALLS", 1)] if kind == "READ" else [])
-                if _try_reserve(conn, row, wanted) is not None:
+                if _try_reserve(conn, row, wanted, f"step:{sid}") is not None:
                     self._mark(conn, tid, sid, "FAILED")
                     return run_db.fail(
                         conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:{sid}"
@@ -295,11 +296,11 @@ class RunActivities:
             ).fetchone()
             if step is None or step[0] != "ACTIVE":
                 return row.snapshot()  # a retry after the result was recorded
-            run_db.settle_budget(conn, tid, rid, "STEPS", 1, 1)
+            run_db.settle_budget(conn, tid, rid, "STEPS", f"step:{sid}", 1)
             if kind == "READ":
-                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", 1, 1)
+                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", f"step:{sid}", 1)
                 if result.output_bytes:
-                    run_db.settle_budget(conn, tid, rid, "OUTPUT_BYTES", 0, result.output_bytes)
+                    run_db.settle_budget(conn, tid, rid, "OUTPUT_BYTES", f"step:{sid}", result.output_bytes)
             self._mark(conn, tid, sid, "DONE" if result.ok else "FAILED")
             run_db.append_event(
                 conn, tid, rid, row.control_revision, "step.finished",
@@ -340,13 +341,13 @@ class RunActivities:
             ).fetchone()
             if existing:  # a retry or a restarted worker: the reservation was made with the step
                 return PlanBegin(row.snapshot(), str(existing[0]))
-            if _try_reserve(conn, row, [("STEPS", 1), ("MODEL_CALLS", 1)]) is not None:
+            step_id = uuid.uuid4()
+            if _try_reserve(conn, row, [("STEPS", 1), ("MODEL_CALLS", 1)], f"step:{step_id}") is not None:
                 return PlanBegin(
                     run_db.fail(
                         conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:plan:{row.control_revision}"
                     ).snapshot()
                 )
-            step_id = uuid.uuid4()
             conn.execute(
                 "INSERT INTO steps (tenant_id, id, run_id, plan_revision_no, step_no, kind, state) "
                 "SELECT %s, %s, %s, %s, COALESCE(max(step_no), 0) + 1, 'PLAN', 'ACTIVE' FROM steps "
@@ -394,7 +395,7 @@ class RunActivities:
             if step is None or step[0] != "ACTIVE" or row.status is not RunStatus.PLANNING:
                 # a retry after this result was recorded, or a command moved the run: decide again
                 return PlanDecision(action or TERMINAL_ACTION, row.snapshot(), backoff)
-            self._settle_plan(conn, tid, rid, out)
+            self._settle_plan(conn, tid, rid, sid, out)
             self._mark(conn, tid, sid, "DONE" if action == FINISH_RUN else "FAILED")
             run_db.append_event(
                 conn, tid, rid, row.control_revision, "step.finished",
@@ -406,10 +407,10 @@ class RunActivities:
                 failed = run_db.fail(conn, row, _reason(out.outcome), f"plan_failed:{sid}")
                 return PlanDecision(TERMINAL_ACTION, failed.snapshot())
             if action in (RETRY, REPLAN):
-                if _try_reserve(conn, row, [("RETRIES", 1)]) is not None:
+                if _try_reserve(conn, row, [("RETRIES", 1)], f"retry:{sid}") is not None:
                     failed = run_db.fail(conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:retry:{sid}")
                     return PlanDecision(TERMINAL_ACTION, failed.snapshot())
-                run_db.settle_budget(conn, tid, rid, "RETRIES", 1, 1)
+                run_db.settle_budget(conn, tid, rid, "RETRIES", f"retry:{sid}", 1)
             return PlanDecision(action, row.snapshot(), backoff)
 
         return await self._tx(out.tenant_id, work)
@@ -423,8 +424,9 @@ class RunActivities:
         return 0 if row is None else min(int(row[0]), 16)
 
     @staticmethod
-    def _settle_plan(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, out: PlanOutcome) -> None:
-        run_db.settle_budget(conn, tid, rid, "STEPS", 1, 1)
+    def _settle_plan(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, sid: uuid.UUID, out: PlanOutcome) -> None:
+        key = f"step:{sid}"
+        run_db.settle_budget(conn, tid, rid, "STEPS", key, 1)
         call = None
         if out.model_call_id:
             call = conn.execute(
@@ -434,14 +436,14 @@ class RunActivities:
                 (tid, rid, uuid.UUID(out.model_call_id)),
             ).fetchone()
         if call is None:  # no call was made (context or privacy stopped it): release, charge nothing
-            run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", 1, 0)
+            run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 0)
             return
-        run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", 1, 1)
+        run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 1)
         reserved, in_tokens, in_state, out_tokens, out_state = call
         if in_state == "ACTUAL" and out_state == "ACTUAL":
-            run_db.settle_budget(conn, tid, rid, "TOKENS", 0, int(in_tokens or 0) + int(out_tokens or 0))
+            run_db.settle_budget(conn, tid, rid, "TOKENS", key, int(in_tokens or 0) + int(out_tokens or 0))
         else:  # unknown usage settles at the reserved amount, never at zero (DSP-13)
-            run_db.settle_budget(conn, tid, rid, "TOKENS", 0, int(reserved), unknown=True)
+            run_db.settle_budget(conn, tid, rid, "TOKENS", key, int(reserved), unknown=True)
 
     # ---------------------------------------------------------------- completion
     @activity.defn(name=FINISH)

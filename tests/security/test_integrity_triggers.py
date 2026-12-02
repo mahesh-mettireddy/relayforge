@@ -31,12 +31,12 @@ def new_run(c, s, status="EXECUTING", mode="live"):
     return run, step
 
 
-def new_action(c, s, run, step, status="PROPOSED", effect="WRITE", cap=None):
+def new_action(c, s, run, step, status="PROPOSED", effect="WRITE", cap=None, canonical_hash=None):
     action = u()
     ins(c, "action_proposals", tenant_id=s.tenant, id=action, run_id=run, plan_revision_no=1, step_id=step, proposal_id=u(),
         capability_id=cap or (s.write_cap if effect == "WRITE" else s.read_cap), effect_class=effect, status=status,
         resolution_basis="VERIFIED" if status in ("VERIFIED_SUCCESS", "VERIFIED_NO_EFFECT", "FAILED") else None,
-        arguments={}, arguments_classification="INTERNAL", canonical_hash=h(), hash_version=1, resource_key=f"r-{action}",
+        arguments={}, arguments_classification="INTERNAL", canonical_hash=canonical_hash or h(), hash_version=1, resource_key=f"r-{action}",
         desired_outcome="x", justification="y", risk_class="LOW", dependency_vector_hash=h(), idempotency_key=f"ik-{action}")
     return action
 
@@ -243,12 +243,16 @@ def test_self_approval_is_rejected_and_an_approval_is_consumed_for_one_action_on
                 actor_kind="HUMAN", actor_principal_id=fresh.maker, maker_principal_id=fresh.maker,
                 expected_approval_revision=1, bound_action_hash=h())
     with adm(env) as c:
+        bound = c.execute("SELECT action_hash FROM approvals WHERE id = %s", (fresh.approval,)).fetchone()[0]
         ins(c, "approval_decisions", tenant_id=fresh.tenant, id=u(), approval_id=fresh.approval, decision="APPROVE",
             actor_kind="HUMAN", actor_principal_id=fresh.checker, maker_principal_id=fresh.maker,
-            expected_approval_revision=1, bound_action_hash=h())
+            expected_approval_revision=1, bound_action_hash=bound)
+    with adm(env) as c:
         with pytest.raises(errors.CheckViolation):  # SYSTEM decisions carry no principal, HUMAN ones must
             ins(c, "approval_decisions", tenant_id=fresh.tenant, id=u(), approval_id=fresh.approval, decision="EXPIRE",
                 actor_kind="HUMAN", maker_principal_id=fresh.maker, expected_approval_revision=1, bound_action_hash=h())
+    with adm(env) as c:  # PENDING to APPROVED is proven by the APPROVE decision row above, committed at the end
+        c.execute("UPDATE approvals SET status = 'APPROVED', revision = revision + 1 WHERE id = %s", (fresh.approval,))
     with adm(env) as c:
         with pytest.raises(errors.CheckViolation):  # CONSUMED needs the consumed action id
             c.execute("UPDATE approvals SET status = 'CONSUMED' WHERE id = %s", (fresh.approval,))
@@ -271,9 +275,8 @@ def test_self_approval_is_rejected_and_an_approval_is_consumed_for_one_action_on
 def test_action_hash_columns_must_be_32_bytes(env, fresh):
     with adm(env) as c:
         run, step = new_run(c, fresh)
-        action = new_action(c, fresh, run, step)
-        with pytest.raises(errors.CheckViolation):
-            c.execute("UPDATE action_proposals SET canonical_hash = %s WHERE id = %s", (b"short", action))
+        with pytest.raises(errors.CheckViolation):  # the hash is also frozen after insert (V2-N02), so this is an INSERT
+            new_action(c, fresh, run, step, canonical_hash=b"short")
 
 
 # ---------------------------------------------------------------- reconciliation attestation (A2-18)

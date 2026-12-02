@@ -197,6 +197,7 @@ def transition(
          **(detail or {})},
     )  # fmt: skip
     if terminal:
+        settle_open_reservations(conn, row.tenant_id, row.id)
         audit(
             conn, row.tenant_id, row.id, f"run.{new.status.value.lower()}", reason, {"from": row.status.value}
         )
@@ -216,14 +217,49 @@ def fail(conn: Conn, row: RunRow, reason: str, key: str) -> RunRow:
 
 
 # ---------------------------------------------------------------- budgets (DSP-13)
-def reserve_budget(conn: Conn, tenant_id: uuid.UUID, run_id: uuid.UUID, kind: str, amount: int) -> bool:
-    """False when the reservation is refused. A budget row that does not exist refuses (fail closed)."""
-    cur = conn.execute(
-        "UPDATE run_budgets SET reserved = reserved + %s, updated_at = now(), revision = revision + 1 "
-        "WHERE tenant_id = %s AND run_id = %s AND kind = %s AND reserved + consumed + %s <= limit_value",
-        (amount, tenant_id, run_id, kind, amount),
+# Every reservation and every unreserved charge carries a stable logical key (for example `step:<step id>`),
+# kept in `budget_reservations` with the primary key (tenant, run, key, kind). A retried or duplicated
+# activity presents the same key and changes the budget once. The run_budgets row is locked first, so two
+# workers presenting the same key are serialized and the second sees the first one's row.
+_BUDGET_ROW = (
+    "SELECT reserved, consumed, limit_value FROM run_budgets "
+    "WHERE tenant_id = %s AND run_id = %s AND kind = %s FOR UPDATE"
+)
+_RESERVATION_ROW = (
+    "SELECT amount, state FROM budget_reservations "
+    "WHERE tenant_id = %s AND run_id = %s AND reservation_key = %s AND kind = %s"
+)
+
+
+def reserve_budget(
+    conn: Conn, tenant_id: uuid.UUID, run_id: uuid.UUID, kind: str, amount: int, key: str
+) -> bool:
+    """False when the reservation is refused. A budget row that does not exist refuses (fail closed).
+
+    The same key again returns True and changes nothing, also after the reservation was settled. A key that
+    comes back with another amount is a caller defect and raises."""
+    budget = conn.execute(_BUDGET_ROW, (tenant_id, run_id, kind)).fetchone()
+    if budget is None:
+        return False
+    held = conn.execute(_RESERVATION_ROW, (tenant_id, run_id, key, kind)).fetchone()
+    if held is not None:
+        if Decimal(held[0]) != Decimal(amount):
+            raise StateConflict("reservation key reused with another amount")
+        return True
+    reserved, consumed, limit_value = (Decimal(v) for v in budget)
+    if reserved + consumed + amount > limit_value:
+        return False
+    conn.execute(
+        "INSERT INTO budget_reservations (tenant_id, run_id, reservation_key, kind, amount, state) "
+        "VALUES (%s, %s, %s, %s, %s, 'RESERVED')",
+        (tenant_id, run_id, key, kind, amount),
     )
-    return bool(cur.rowcount == 1)
+    conn.execute(
+        "UPDATE run_budgets SET reserved = reserved + %s, updated_at = now(), revision = revision + 1 "
+        "WHERE tenant_id = %s AND run_id = %s AND kind = %s",
+        (amount, tenant_id, run_id, kind),
+    )
+    return True
 
 
 def settle_budget(
@@ -231,20 +267,56 @@ def settle_budget(
     tenant_id: uuid.UUID,
     run_id: uuid.UUID,
     kind: str,
-    reserved: int,
+    key: str,
     actual: int,
     *,
     unknown: bool = False,
 ) -> None:
-    """Replace a reservation by usage. The caller passes the reserved amount as `actual` when usage is unknown
-    (DSP-13: never zero), and `unknown=True` records it in `unknown_usage_charged`."""
-    charged = actual
+    """Replace the reservation `key` by usage, once. A second call with the same key changes nothing.
+
+    Without a reservation under the key (usage that was never reserved, such as output bytes) the usage is
+    charged under that key, also once. With `unknown=True` the usage is not known: the charge is the larger of
+    `actual` and the reserved amount, never zero (DSP-13), and it is recorded in `unknown_usage_charged`."""
+    if conn.execute(_BUDGET_ROW, (tenant_id, run_id, kind)).fetchone() is None:
+        return
+    held = conn.execute(_RESERVATION_ROW, (tenant_id, run_id, key, kind)).fetchone()
+    if held is not None and held[1] == "SETTLED":
+        return
+    reserved = Decimal(held[0]) if held is not None else Decimal(0)
+    charged = max(Decimal(actual), reserved) if unknown else Decimal(actual)
+    if held is None:
+        conn.execute(
+            "INSERT INTO budget_reservations (tenant_id, run_id, reservation_key, kind, amount, state, "
+            "charged, unknown_usage, settled_at) VALUES (%s, %s, %s, %s, 0, 'SETTLED', %s, %s, now())",
+            (tenant_id, run_id, key, kind, charged, unknown),
+        )
+    else:
+        conn.execute(
+            "UPDATE budget_reservations SET state = 'SETTLED', charged = %s, unknown_usage = %s, "
+            "settled_at = now(), updated_at = now() "
+            "WHERE tenant_id = %s AND run_id = %s AND reservation_key = %s AND kind = %s",
+            (charged, unknown, tenant_id, run_id, key, kind),
+        )
     conn.execute(
         "UPDATE run_budgets SET reserved = GREATEST(reserved - %s, 0), consumed = consumed + %s, "
         "unknown_usage_charged = unknown_usage_charged + %s, updated_at = now(), revision = revision + 1 "
         "WHERE tenant_id = %s AND run_id = %s AND kind = %s",
         (reserved, charged, charged if unknown else 0, tenant_id, run_id, kind),
     )
+
+
+def settle_open_reservations(conn: Conn, tenant_id: uuid.UUID, run_id: uuid.UUID) -> int:
+    """Crash recovery. A worker that died between reserve and settle leaves a RESERVED row. When the run ends,
+    each such row is charged in full as unknown usage, so reserved returns to zero and the work that may have
+    happened is never counted as free. Returns the number of reservations settled."""
+    rows = conn.execute(
+        "SELECT reservation_key, kind, amount FROM budget_reservations "
+        "WHERE tenant_id = %s AND run_id = %s AND state = 'RESERVED' ORDER BY kind, reservation_key",
+        (tenant_id, run_id),
+    ).fetchall()
+    for key, kind, amount in rows:
+        settle_budget(conn, tenant_id, run_id, kind, key, int(amount), unknown=True)
+    return len(rows)
 
 
 def exhausted_kind(conn: Conn, tenant_id: uuid.UUID, run_id: uuid.UUID) -> str | None:
