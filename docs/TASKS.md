@@ -53,8 +53,8 @@ Customer workflow that sets the critical path: **Connect → Validate → Shadow
 | TASK-11 | SPK-06 SSE reconnect with `Last-Event-ID` through the pool | L1 | TASK-02 | `spk-06-sse` | NOT_STARTED |
 | TASK-12 | SPK-07 provider availability and actual token accounting | L1 | TASK-08 | `ci-eval` | BLOCKED until the key exists |
 | TASK-13 | SPK-08 stack footprint on a hosted runner | L1 | TASK-16 | `ci-integration` measurements | NOT_STARTED |
-| TASK-14 | Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy | L1 | none | `ci-fast` backend | NOT_STARTED |
-| TASK-15 | Gateway scaffold (Node, token verification, schema, no tools) | L1 | none | `ci-fast` gateway | NOT_STARTED |
+| TASK-14 | Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy | L1 | none | `ci-fast` backend | VERIFIED for scaffold: ruff, mypy strict, 7 import-linter contracts, 8 architecture and unit tests, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46804988969). The contracts analyse little code so far |
+| TASK-15 | Gateway scaffold (Node, token verification, schema, no tools) | L1 | none | `ci-fast` gateway | VERIFIED for scaffold: typecheck, build, 13 tests (auth, strict schema, typed MODEL_UNAVAILABLE, 501 with key but no provider code), [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46804988969). Pi provider call is TASK-08 |
 | TASK-16 | Compose skeleton: networks, egress proxy, secrets, profiles, health | L1 | TASK-14, TASK-15 | `ci-integration` | NOT_STARTED |
 
 ### W2 L1 Shadow
