@@ -11,11 +11,13 @@ dependencies = [
   "pydantic>=2.8,<3",
   "pyjwt[crypto]>=2.9",
   "sqlalchemy>=2.0",
+  "temporalio==1.9.0",
 ]
 
 [project.optional-dependencies]
 worker = [
     "click==8.2.1",
+    "mcp==1.30.0",
     "presidio-analyzer==2.2.358",
     "spacy==3.8.7",
     "typer==0.16.0",
@@ -23,12 +25,13 @@ worker = [
 
 [dependency-groups]
 dev = [
-  "pytest>=8.3",
+  "pytest>=9.0.3",
   "hypothesis>=6.112",
   "ruff>=0.6",
   "mypy>=1.11",
   "import-linter>=2.0",
   "psycopg-pool>=3.2",
+  "pytest-asyncio==1.5.0",
 ]
 
 [build-system]
@@ -127,7 +130,7 @@ type = "forbidden"
 source_modules = ["relayforge.api", "relayforge.entrypoints.api", "relayforge.entrypoints.relay"]
 forbidden_modules = [
   "relayforge.forge", "relayforge.worker", "relayforge.infrastructure.privacy",
-  "presidio_analyzer", "presidio_anonymizer", "spacy",
+  "relayforge.infrastructure.credentials", "presidio_analyzer", "presidio_anonymizer", "spacy", "mcp",
 ]
 allow_indirect_imports = true
 

@@ -1,6 +1,7 @@
 import { Command, HelpCircle, Menu as MenuIcon, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { SessionControl } from "../auth/SessionControl";
 import { MENUS, type MenuDef } from "../routes/menus";
 import { useTheme, type ThemePreference } from "../theme/theme";
 import { CommandPalette } from "./CommandPalette";
@@ -156,6 +157,7 @@ export function AppShell() {
           <span>Shortcuts</span>
         </button>
         <ConnectionStatus />
+        <SessionControl />
         <label className="flex items-center gap-1 text-xs">
           <span>Theme</span>
           <select
