@@ -12,7 +12,11 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM python:3.12-slim-bookworm
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin relayforge
 COPY --from=build /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# The non-editable install puts the package in site-packages, so the migration job finds alembic.ini and the
+# revisions through RELAYFORGE_BACKEND_DIR (infrastructure/db/migrate.py).
+COPY backend/alembic.ini /app/backend/alembic.ini
+COPY backend/migrations /app/backend/migrations
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RELAYFORGE_BACKEND_DIR=/app/backend
 USER 10001
 WORKDIR /tmp
 # Compose sets the command: python -m relayforge.entrypoints.<api|relay|worker|migrate>
