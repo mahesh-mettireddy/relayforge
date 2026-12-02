@@ -12,22 +12,22 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
   - Depends: none. Exit: `ci-fast`, `ci-release`. Status: IN_PROGRESS
 - [ ] TASK-04 Round A verification review (3 fresh-context reviewers)
   - Depends: TASK-01. Exit: REVIEWS.md. Status: BLOCKED (no independent reviewer available)
-- [ ] TASK-05 Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names. Provisional freeze on development branches while TASK-04 is pending (section 1)
-  - Depends: TASK-01. Exit: `ci-fast`. Status: IN_PROGRESS (provisional)
+- [x] TASK-05 Contract freeze: OpenAPI skeleton generated from API_CONTRACTS, ports, schema names. Provisional freeze on development branches while TASK-04 is pending (section 1)
+  - Depends: TASK-01. Exit: `ci-fast`. Status: VERIFIED for checks on a provisional freeze: `ci-fast` docs (including the OpenAPI drift check), backend (14 t
 - [ ] TASK-06 Bootstrap `main` from the verified baseline via pull request
   - Depends: TASK-01, TASK-02, TASK-03, TASK-04, TASK-05, TASK-56. Exit: branch protection and `ci-release`. Status: BLOCKED until TASK-04 (independent review) is DONE and TASK-56 closes A2
 - [ ] TASK-56 A2 closure: T06 passes on the production migrations and the independent review of DATA_MODEL, LLD relay sections and the grant matrix is recorded
   - Depends: TASK-18, TASK-04. Exit: `ci-security` (T06) and REVIEWS.md. Status: NOT_STARTED. A2 stays OPEN until this is VERIFIED
-- [ ] TASK-07 SPK-02 Temporal Python SDK: workflow, activity, approval signal, worker kill and resume, replay, start policy names (D-A18)
-  - Depends: none. Exit: `spk-02-temporal`. Status: NOT_STARTED
+- [x] TASK-07 SPK-02 Temporal Python SDK: workflow, activity, approval signal, worker kill and resume, replay, start policy names (D-A18)
+  - Depends: none. Exit: `spk-02-temporal`. Status: VERIFIED as a spike: 6 passed, 0 failed, 0 skipped on Python 3.11 and 3.12, on ca37ce5, [run](https://github.c
 - [ ] TASK-08 SPK-01 Pi `@earendil-works/pi-ai` strict structured proposal with usage
-  - Depends: none. Exit: `ci-eval` (needs key) else BLOCKED. Status: NOT_STARTED
-- [ ] TASK-09 SPK-04 Presidio and spaCy model: canary detection, fail closed when the model is absent
-  - Depends: none. Exit: `spk-04-presidio`. Status: NOT_STARTED
-- [ ] TASK-10 SPK-05 real SQL, file, REST (ticket service) and MCP read-only tool
-  - Depends: none. Exit: `spk-05-connectors`. Status: NOT_STARTED
-- [ ] TASK-11 SPK-06 SSE reconnect with `Last-Event-ID` through the pool
-  - Depends: TASK-02. Exit: `spk-06-sse`. Status: NOT_STARTED
+  - Depends: none. Exit: `ci-eval` (needs key) else BLOCKED. Status: BLOCKED (no `RELAYFORGE_MODEL_API_KEY` in the `model-eval` environment)
+- [x] TASK-09 SPK-04 Presidio and spaCy model: canary detection, fail closed when the model is absent
+  - Depends: none. Exit: `spk-04-presidio`. Status: VERIFIED as a spike: 5 passed, 0 failed, 0 skipped on 9e873e9, [run](https://github.com/mahesh-mettireddy/rela
+- [x] TASK-10 SPK-05 real SQL, file, REST (ticket service) and MCP read-only tool
+  - Depends: none. Exit: `spk-05-connectors`. Status: VERIFIED as a spike: 23 passed, 0 failed, 0 skipped on 7f93ab3, [run](https://github.com/mahesh-mettireddy/rel
+- [x] TASK-11 SPK-06 SSE reconnect with `Last-Event-ID` through the pool
+  - Depends: TASK-02. Exit: `spk-06-sse`. Status: VERIFIED as a spike: 11 passed, 0 failed, 0 skipped on 098b446 against the PostgreSQL service container, [run]
 - [ ] TASK-12 SPK-07 provider availability and actual token accounting
   - Depends: TASK-08. Exit: `ci-eval`. Status: BLOCKED until the key exists
 - [ ] TASK-13 SPK-08 stack footprint on a hosted runner
@@ -37,9 +37,9 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [x] TASK-15 Gateway scaffold (Node, token verification, schema, no tools)
   - Depends: none. Exit: `ci-fast` gateway. Status: VERIFIED for scaffold: typecheck, build, 13 tests (auth, strict schema, typed MODEL_UNAVAILABLE, 501 with key 
 - [ ] TASK-16 Compose skeleton: networks, egress proxy, secrets, profiles, health
-  - Depends: TASK-14, TASK-15. Exit: `ci-integration`. Status: NOT_STARTED
-- [ ] TASK-17 Domain model and ports (pure Python)
-  - Depends: TASK-05, TASK-14. Exit: `ci-fast` (T01). Status: NOT_STARTED
+  - Depends: TASK-14, TASK-15. Exit: `ci-integration`. Status: IN_PROGRESS. `ci-integration` `compose-config` job green on b1a6a9b (all profiles render, network and secret i
+- [x] TASK-17 Domain model and ports (pure Python)
+  - Depends: TASK-05, TASK-14. Exit: `ci-fast` (T01). Status: VERIFIED for the domain model, state machines, canonical hashing and ports: `ci-fast` green on 21a1866 (backen
 - [ ] TASK-18 Migrations, roles, grants, RLS from DATA_MODEL
   - Depends: TASK-02, TASK-17. Exit: `ci-security` (T06). Status: NOT_STARTED
 - [ ] TASK-19 Identity: Dex, JWKS validation, session, CSRF
@@ -67,7 +67,7 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [ ] TASK-29 Frontend shell, generated client, auth, read views for the 13 menus
   - Depends: TASK-58, TASK-20. Exit: `ci-fast` frontend, `ci-browser`. Status: NOT_STARTED
 - [ ] TASK-58 Frontend design system, app shell, theme, typed API client generated from the verified contract, isolated test fixtures (dev only)
-  - Depends: TASK-05. Exit: `ci-fast` frontend, `ci-browser`. Status: NOT_STARTED
+  - Depends: TASK-05. Exit: `ci-fast` frontend, `ci-browser`. Status: IN_PROGRESS. Design system, app shell with 13 menu routes, theme and typed client pipeline built: `ci-fast` fr
 - [ ] TASK-57 Context Inspector (minimum functional, L1): composition, source provenance, dependency revisions, token budget allocation, estimated and actual usage, compaction and retrieval decisions, sanitization counters, stale-context invalidation. Real data only
   - Depends: TASK-25, TASK-29, TASK-20. Exit: `ci-browser` (T27). Status: NOT_STARTED
 - [ ] TASK-30 Example environment (synthetic data, ticket service, MCP server, baseline script)
