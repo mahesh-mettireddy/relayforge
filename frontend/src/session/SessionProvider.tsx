@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createApiClient, type ApiClient, type DisplayError } from "../api/client";
+import { createApiClient, CSRF_HEADER, readCsrfToken, type ApiClient, type DisplayError } from "../api/client";
 import { ApiError, toApiError, unwrap } from "../api/errors";
 import type { components } from "../api/generated/schema";
 import type { Scope } from "../api/queryKeys";
@@ -69,7 +69,13 @@ export interface SessionValue {
   refresh: () => void;
   /** Called by the data layer on a 401. Purges state and shows the sign-in state. */
   reportUnauthenticated: () => void;
+  /** Revokes the server session (POST /auth/logout). Only a 204 signs the user out. */
+  signOut: () => Promise<void>;
+  signOutState: "idle" | "pending" | "failed";
 }
+
+export const LOGIN_PATH = "/auth/login";
+export const LOGOUT_PATH = "/auth/logout";
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -175,6 +181,26 @@ export function SessionProvider({
     setState({ status: "unauthenticated", workspaces: [], workspacesUnavailable: false });
   }, [sessionScope]);
 
+  const [signOutState, setSignOutState] = useState<"idle" | "pending" | "failed">("idle");
+  const signOut = useCallback(async () => {
+    setSignOutState("pending");
+    try {
+      const token = readCsrfToken();
+      const res = await (fetchImpl ?? ((i, init) => fetch(i, init)))(`${baseUrl}${LOGOUT_PATH}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: token ? { [CSRF_HEADER]: token } : {},
+      });
+      if (res.status !== 204) throw new Error("logout failed");
+    } catch {
+      // The session was not revoked. Stay signed in and say so.
+      setSignOutState("failed");
+      return;
+    }
+    setSignOutState("idle");
+    reportUnauthenticated();
+  }, [baseUrl, fetchImpl, reportUnauthenticated]);
+
   const value = useMemo<SessionValue>(() => {
     const { me } = state;
     const scope: Scope | undefined = me ? { tenantId: me.workspace_id, principalId: me.principal.id } : undefined;
@@ -194,8 +220,10 @@ export function SessionProvider({
       switchNotApplied: Boolean(me && requestedId && requestedId !== me.workspace_id),
       refresh,
       reportUnauthenticated,
+      signOut,
+      signOutState,
     };
-  }, [state, client, queryClient, sessionScope, connection, switchWorkspace, requestedId, refresh, reportUnauthenticated]);
+  }, [state, client, queryClient, sessionScope, connection, switchWorkspace, requestedId, refresh, reportUnauthenticated, signOut, signOutState]);
 
   return (
     <SessionContext.Provider value={value}>

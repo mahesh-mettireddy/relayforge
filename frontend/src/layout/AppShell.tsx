@@ -2,6 +2,7 @@ import { Command, HelpCircle, Menu as MenuIcon, Search } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { ErrorState, LoadingState } from "../components/PageState";
+import { SessionControl } from "../auth/SessionControl";
 import { UnavailableState } from "../components/UnavailableState";
 import { MENUS, type MenuDef } from "../routes/menus";
 import { useSession } from "../session/SessionProvider";
@@ -98,7 +99,7 @@ function SessionGate() {
   if (status === "loading") return <LoadingState label="Loading session" />;
   if (status === "unauthenticated") {
     return (
-      <section role="alert" className="rounded-md border border-line bg-surface p-6">
+      <section role="alert" data-testid="sign-in-required" className="rounded-md border border-line bg-surface p-6">
         <h1 className="text-2xl font-semibold">Sign in required</h1>
         <p className="mt-2 text-muted">Your session is missing or has ended. No data is shown.</p>
         <a href="/auth/login" className="mt-3 inline-flex min-h-8 items-center rounded-md border border-focus px-3 font-semibold">
@@ -215,6 +216,7 @@ export function AppShell() {
           <span>Shortcuts</span>
         </button>
         <ShellConnection />
+        <SessionControl />
         <label className="flex items-center gap-1 text-xs">
           <span>Theme</span>
           <select

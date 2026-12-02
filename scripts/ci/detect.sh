@@ -8,13 +8,9 @@ chk has_backend backend/pyproject.toml
 chk has_frontend frontend/package.json
 chk has_gateway reasoning-worker/package.json
 chk has_compose deploy/compose/compose.yml
-# The compose stack job needs tests that run against the stack. tests/integration/retention runs against a scratch
-# PostgreSQL in its own job (ci-integration `retention`), so it does not count here.
-if find tests/integration -name 'test_*.py' -not -path 'tests/integration/retention/*' 2>/dev/null | grep -q .; then
-  echo "has_integration=true" >>"$out"
-else
-  echo "has_integration=false" >>"$out"
-fi
+# has_integration is only the compose stack tests. retention and context-engine tests run against a scratch
+# PostgreSQL in their own ci-integration jobs, so they do not count here.
+chk has_integration tests/integration/stack
 chk has_security tests/security
 chk has_e2e frontend/playwright.config.ts
 chk has_chaos tests/chaos
