@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
+import { objectField, type BodyOf } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -22,7 +23,6 @@ import {
   primaryCls,
   QueryGate,
   quoted,
-  raw,
   rec,
   recs,
   strList,
@@ -30,7 +30,6 @@ import {
   TextBadge,
   useInvalidate,
   useListQuery,
-  type Fetched,
   type Rec,
 } from "../studio/kit";
 
@@ -62,10 +61,10 @@ export function ActivationPanel() {
   const caps = useListQuery("/v1/capabilities", { enabled: can("capability:read") && publishing, limit: 100 });
 
   const revoke = useApiMutation<unknown, { id: string; ifMatch: string; reason: string }>({
-    mutator: (c, v, signal) => raw(c).POST("/v1/activations/{id}/revoke", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: { reason: v.reason }, signal }) as Promise<Fetched<unknown>>,
+    mutator: (c, v, signal) => c.POST("/v1/activations/{id}/revoke", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: { reason: v.reason }, signal }),
   });
-  const publish = useApiMutation<unknown, Rec>({
-    mutator: (c, body, signal) => raw(c).POST("/v1/activations", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }) as Promise<Fetched<unknown>>,
+  const publish = useApiMutation<unknown, BodyOf<"/v1/activations", "post">>({
+    mutator: (c, body, signal) => c.POST("/v1/activations", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { ...body, scope: objectField(body.scope) }, signal }),
   });
 
   const columns = useMemo<ColumnDef<Rec, unknown>[]>(

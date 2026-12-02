@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import type { ApiClient, DisplayError } from "../../api/client";
+import type { DisplayError } from "../../api/client";
+import { fetchList, fetchOne, type GetPath, type ListPath } from "../../api/operations";
 import type { ApiQueryResult } from "../../api/hooks";
 import { useApiQuery } from "../../api/hooks";
 import { scopedKey } from "../../api/queryKeys";
@@ -16,10 +17,8 @@ import { useSession } from "../../session/SessionProvider";
  */
 export type Rec = Record<string, unknown>;
 export type Fetched<D> = { data?: D; error?: unknown; response: Response };
-export interface Page {
-  items: unknown[];
-  next_cursor: string | null;
-}
+export type { Page } from "../../api/operations";
+import type { Page } from "../../api/operations";
 
 export const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
 export const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
@@ -169,10 +168,6 @@ export function useCursor() {
   };
 }
 
-type RawClient = Record<"GET" | "POST" | "PUT" | "PATCH", (path: string, init: unknown) => Promise<Fetched<unknown>>>;
-/** Untyped view of the generated client for skeleton schemas (bodies and items have no declared properties). Paths are still literal contract paths. */
-export const raw = (client: ApiClient): RawClient => client as unknown as RawClient;
-
 export interface ListOptions {
   extra?: Record<string, string | number | undefined>;
   enabled?: boolean;
@@ -181,24 +176,24 @@ export interface ListOptions {
 }
 
 /** GET list endpoint with cursor paging. The key carries the path and parameters only. */
-export function useListQuery(path: string, { extra = {}, enabled = true, limit = 25, pathParams }: ListOptions = {}) {
+export function useListQuery(path: ListPath, { extra = {}, enabled = true, limit = 25, pathParams }: ListOptions = {}) {
   const cur = useCursor();
   const query = Object.fromEntries(Object.entries({ limit, ...extra, cursor: cur.cursor }).filter(([, v]) => v !== undefined && v !== ""));
   const q = useApiQuery<Page>({
     key: ["GET", path, { ...pathParams, ...query }],
     enabled,
-    fetcher: (c, signal) => raw(c).GET(path, { params: { query, ...(pathParams ? { path: pathParams } : {}) }, signal }) as Promise<Fetched<Page>>,
+    fetcher: (c, signal) => fetchList(c, path, query, pathParams, signal),
   });
   return { q, cur };
 }
 
 /** GET by path with path parameters. */
-export function useGetQuery<D = unknown>(path: string, pathParams: Record<string, string>, opts: { enabled?: boolean; query?: Record<string, string | undefined> } = {}) {
+export function useGetQuery<D = unknown>(path: GetPath, pathParams: Record<string, string>, opts: { enabled?: boolean; query?: Record<string, string | undefined> } = {}) {
   const query = Object.fromEntries(Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== ""));
   return useApiQuery<D>({
     key: ["GET", path, { ...pathParams, ...query }],
     enabled: opts.enabled ?? true,
-    fetcher: (c, signal) => raw(c).GET(path, { params: { path: pathParams, query }, signal }) as Promise<Fetched<D>>,
+    fetcher: (c, signal) => fetchOne(c, path, pathParams, query, signal) as Promise<Fetched<D>>,
   });
 }
 
@@ -258,12 +253,12 @@ export function deep(r: Rec, ...paths: string[][]): string | undefined {
 }
 
 /** GET that also returns the ETag, for If-Match on the next change. */
-export function useGetEtag<D = unknown>(path: string, pathParams: Record<string, string>, enabled = true) {
+export function useGetEtag<D = unknown>(path: GetPath, pathParams: Record<string, string>, enabled = true) {
   return useApiQuery<{ body: D; etag: string | undefined }>({
     key: ["GET", path, pathParams],
     enabled,
     fetcher: async (c, signal) => {
-      const res = await raw(c).GET(path, { params: { path: pathParams }, signal });
+      const res = await fetchOne(c, path, pathParams, {}, signal);
       return { ...res, data: res.data === undefined ? undefined : { body: res.data as D, etag: res.response.headers.get("etag") ?? undefined } };
     },
   });

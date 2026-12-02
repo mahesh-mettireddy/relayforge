@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
+import { objectField } from "../../api/operations";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
@@ -21,7 +22,6 @@ import {
   parseJsonField,
   primaryCls,
   QueryGate,
-  raw,
   recs,
   redact,
   text,
@@ -29,7 +29,6 @@ import {
   TextBadge,
   useInvalidate,
   useListQuery,
-  type Fetched,
   type Rec,
 } from "../studio/kit";
 
@@ -61,7 +60,12 @@ function CreateForm({ kind, versions, onDone, onCancel }: { kind: Kind; versions
   const [error, setError] = useState<DisplayError | undefined>();
   const latest = useMemo(() => Math.max(0, ...versions.filter((v) => text(v, "name") === name.trim()).map((v) => Number(text(v, "version_no")) || 0)), [versions, name]);
   const m = useApiMutation<unknown, Rec>({
-    mutator: (c, body, signal) => raw(c).POST(cfg.path, { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }) as Promise<Fetched<unknown>>,
+    mutator: (c, body, signal) => {
+      const params = { header: { "Idempotency-Key": newIdempotencyKey() } };
+      return kind === "policy"
+        ? c.POST("/v1/policies", { params, body: { name: body.name, rules: body.rules, base_version_no: body.base_version_no }, signal })
+        : c.POST("/v1/privacy-policies", { params, body: objectField(body), signal });
+    },
   });
   function submit(e: FormEvent) {
     e.preventDefault();

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
+import { objectField } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { KeyValue } from "../../components/KeyValue";
@@ -22,7 +23,6 @@ import {
   primaryCls,
   QueryGate,
   quoted,
-  raw,
   rec,
   recs,
   redact,
@@ -32,7 +32,6 @@ import {
   useGetQuery,
   useInvalidate,
   useListQuery,
-  type Fetched,
   type Rec,
 } from "./kit";
 
@@ -112,9 +111,9 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   const [inputs, setInputs] = useState("{}");
   const [error, setError] = useState<DisplayError | undefined>();
   const [formError, setFormError] = useState<string | undefined>();
-  const start = useApiMutation<unknown, { mode: string; goal: string; inputs: unknown; rev: string }>({
+  const start = useApiMutation<unknown, { mode: "live" | "shadow" | "dry_run"; goal: string; inputs: unknown; rev: string }>({
     mutator: (c, v, signal) =>
-      raw(c).POST("/v1/runs", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { contract_revision: v.rev, mode: v.mode, goal: v.goal, inputs: v.inputs }, signal }) as Promise<Fetched<unknown>>,
+      c.POST("/v1/runs", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { contract_revision: v.rev, mode: v.mode, goal: v.goal, inputs: objectField(v.inputs) }, signal }),
   });
   const pubId = text(published ?? {}, "id");
   const activeFor = recs(acts.q.data?.items).find((a) => (text(a, "effective_status") ?? text(a, "status")) === "ACTIVE" && text(a, "contract_revision_id") === pubId);
@@ -201,11 +200,11 @@ export function ContractDetail({ id }: { id: string }) {
   const draft = useGetEtag<Rec>(REV_ONE, { id, revision_id: draftId ?? "" }, Boolean(draftId) && can("contract:read"));
 
   const save = useApiMutation<unknown, { body: Rec; ifMatch: string }>({
-    mutator: (c, v, signal) => raw(c).PUT("/v1/contracts/{id}/draft", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: v.body, signal }) as Promise<Fetched<unknown>>,
+    mutator: (c, v, signal) => c.PUT("/v1/contracts/{id}/draft", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: objectField(v.body), signal }),
   });
   const publish = useApiMutation<unknown, { ifMatch: string; draftId: string; hash: string }>({
     mutator: (c, v, signal) =>
-      raw(c).POST("/v1/contracts/{id}/publish", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: { draft_revision_id: v.draftId, expected_content_hash: v.hash }, signal }) as Promise<Fetched<unknown>>,
+      c.POST("/v1/contracts/{id}/publish", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: { draft_revision_id: v.draftId, expected_content_hash: v.hash }, signal }),
   });
 
   if (!can("contract:read")) return <ForbiddenState />;

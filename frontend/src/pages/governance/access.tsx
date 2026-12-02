@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import type { DisplayError } from "../../api/client";
+import { objectField, type BodyOf } from "../../api/operations";
 import { useApiMutation } from "../../api/hooks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
@@ -18,19 +19,19 @@ import {
   primaryCls,
   QueryGate,
   quoted,
-  raw,
   recs,
   text,
   TextBadge,
   useInvalidate,
   useListQuery,
-  type Fetched,
   type Rec,
 } from "../studio/kit";
 
 const principalOf = (r: Rec) => deep(r, ["principal", "display_name"], ["principal_display_name"], ["principal", "id"], ["principal_id"]);
 
 type MembershipChange = { kind: "revoke" | "role" | "add"; target?: Rec };
+
+type MembershipBody = { principal_ref: Record<string, string>; role_key: string };
 
 export function MembershipPanel() {
   const { can } = useSession();
@@ -44,11 +45,11 @@ export function MembershipPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const writable = can("membership:write");
 
-  const patch = useApiMutation<unknown, { id: string; ifMatch: string; body: Rec }>({
-    mutator: (c, v, signal) => raw(c).PATCH("/v1/memberships/{id}", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: v.body, signal }) as Promise<Fetched<unknown>>,
+  const patch = useApiMutation<unknown, { id: string; ifMatch: string; body: BodyOf<"/v1/memberships/{id}", "patch"> }>({
+    mutator: (c, v, signal) => c.PATCH("/v1/memberships/{id}", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: v.body, signal }),
   });
-  const add = useApiMutation<unknown, Rec>({
-    mutator: (c, body, signal) => raw(c).POST("/v1/memberships", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }) as Promise<Fetched<unknown>>,
+  const add = useApiMutation<unknown, MembershipBody>({
+    mutator: (c, body, signal) => c.POST("/v1/memberships", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { ...body, principal_ref: objectField(body.principal_ref) }, signal }),
   });
 
   const columns = useMemo<ColumnDef<Rec, unknown>[]>(
@@ -97,7 +98,7 @@ export function MembershipPanel() {
     }
     const t = change.target!;
     const ifMatch = quoted(text(t, "revision") ?? "");
-    const body = change.kind === "revoke" ? { status: "REVOKED", reason: reason.trim() } : { role_key: role.trim(), reason: reason.trim() };
+    const body = change.kind === "revoke" ? { status: "REVOKED" as const, reason: reason.trim() } : { role_key: role.trim(), reason: reason.trim() };
     patch.mutate({ id: text(t, "id") ?? "", ifMatch, body }, { onSuccess: () => done("Change committed. The table shows the server read-back."), onError: fail });
   }
 
@@ -175,8 +176,8 @@ export function GrantPanel() {
   const [f, setF] = useState({ principal_id: "", permission: "", resource_type: "", resource_id: "", expires_at: "" });
   const [error, setError] = useState<DisplayError | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
-  const add = useApiMutation<unknown, Rec>({
-    mutator: (c, body, signal) => raw(c).POST("/v1/grants", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }) as Promise<Fetched<unknown>>,
+  const add = useApiMutation<unknown, BodyOf<"/v1/grants", "post">>({
+    mutator: (c, body, signal) => c.POST("/v1/grants", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }),
   });
   if (!can("grant:read")) return <ForbiddenState />;
   const valid = f.principal_id.trim() && f.permission.trim() && f.resource_type.trim();

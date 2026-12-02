@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
-import { Field, inputCls, looksLikeSecretConfig, parseJsonField, primaryCls, ChangeError, QueryGate, raw, rec, recs, newIdempotencyKey, text, TextBadge, useListQuery, type Fetched, type Rec } from "./kit";
+import { objectField } from "../../api/operations";
+import { Field, inputCls, looksLikeSecretConfig, parseJsonField, primaryCls, ChangeError, recs, newIdempotencyKey, text, useListQuery, type Rec } from "./kit";
 
 export const JSON_FIELDS = [
   ["input_schema", "Input schema"],
@@ -24,7 +25,6 @@ export interface DraftState {
   json: Record<string, string>;
   refs: Record<string, string>;
   mode: string;
-  caps: string[];
 }
 
 export function draftFrom(r: Rec): DraftState {
@@ -32,14 +32,13 @@ export function draftFrom(r: Rec): DraftState {
     json: Object.fromEntries(JSON_FIELDS.map(([k]) => [k, JSON.stringify(r[k] ?? {}, null, 2)])),
     refs: Object.fromEntries(REF_FIELDS.map(([k]) => [k, text(r, k) ?? ""])),
     mode: text(r, "default_mode") ?? "dry_run",
-    caps: Array.isArray(r.capability_ids) ? (r.capability_ids as unknown[]).filter((x): x is string => typeof x === "string") : [],
   };
 }
 
 /** Builds the draft body. JSON that does not parse is reported as a hint only, the server validates authoritatively (UI-82). */
 export function draftBody(s: DraftState): { body?: Rec; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
-  const body: Rec = { default_mode: s.mode, capability_ids: s.caps };
+  const body: Rec = { default_mode: s.mode };
   for (const [k] of JSON_FIELDS) {
     const p = parseJsonField(s.json[k]!);
     if (p.error) errors[k] = p.error;
@@ -50,7 +49,7 @@ export function draftBody(s: DraftState): { body?: Rec; errors: Record<string, s
   return { body, errors };
 }
 
-function RefSelect({ field, label, path, value, onChange, disabled }: { field: string; label: string; path: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
+function RefSelect({ field, label, path, value, onChange, disabled }: { field: string; label: string; path: (typeof REF_FIELDS)[number][2]; value: string; onChange: (v: string) => void; disabled: boolean }) {
   const { q } = useListQuery(path, { limit: 100 });
   const items = recs(q.data?.items);
   return (
@@ -72,7 +71,6 @@ function RefSelect({ field, label, path, value, onChange, disabled }: { field: s
 export function DraftForm({ initial, readOnly, saving, error, onSave }: { initial: Rec; readOnly: boolean; saving: boolean; error: DisplayError | undefined; onSave: (body: Rec) => void }) {
   const [s, setS] = useState<DraftState>(() => draftFrom(initial));
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const caps = useListQuery("/v1/capabilities", { limit: 100 });
   function submit(e: FormEvent) {
     e.preventDefault();
     const r = draftBody(s);
@@ -91,33 +89,9 @@ export function DraftForm({ initial, readOnly, saving, error, onSave }: { initia
       {REF_FIELDS.map(([k, label, path]) => (
         <RefSelect key={k} field={k} label={label} path={path} value={s.refs[k]!} disabled={readOnly} onChange={(v) => setS({ ...s, refs: { ...s.refs, [k]: v } })} />
       ))}
-      <fieldset className="mb-3">
-        <legend className="text-sm font-medium">Allowed capabilities</legend>
-        <QueryGate q={caps.q} endpoint="GET /v1/capabilities" title="Capabilities">
-          {(p) =>
-            recs(p.items).length === 0 ? (
-              <p className="text-sm text-muted">No capabilities are visible to you. Unconfigured capabilities are not listed.</p>
-            ) : (
-              <ul>
-                {recs(p.items).map((c) => {
-                  const id = text(c, "id") ?? "";
-                  const validation = text(c, "validation_state") ?? text(rec(c.validation), "state");
-                  return (
-                    <li key={id} className="flex flex-wrap items-center gap-2">
-                      <label className="flex items-center gap-2">
-                        <input type="checkbox" disabled={readOnly} checked={s.caps.includes(id)} onChange={(e) => setS({ ...s, caps: e.target.checked ? [...s.caps, id] : s.caps.filter((x) => x !== id) })} />
-                        {text(c, "capability_key") ?? id}
-                      </label>
-                      <TextBadge label={text(c, "effect_class") === "WRITE" ? "WRITE" : text(c, "effect_class") === "READ" ? "READ (read-only)" : "Effect UNKNOWN"} tone={text(c, "effect_class") === "WRITE" ? "warn" : "neutral"} />
-                      <TextBadge label={`Validation ${validation ?? "UNKNOWN"}`} />
-                    </li>
-                  );
-                })}
-              </ul>
-            )
-          }
-        </QueryGate>
-      </fieldset>
+      <p className="mb-3 text-sm text-muted" data-testid="draft-capabilities-unavailable">
+        UNAVAILABLE: the capability set of a draft has no field in the public contract (ContractDraft declares no properties), so it is not edited here.
+      </p>
       {JSON_FIELDS.map(([k, label]) => (
         <Field key={k} id={`dr-${k}`} label={`${label} (JSON)`} error={errs[k]}>
           <textarea id={`dr-${k}`} className={`${inputCls} mono`} rows={4} readOnly={readOnly} value={s.json[k]} onChange={(e) => setS({ ...s, json: { ...s.json, [k]: e.target.value } })} />
@@ -138,6 +112,6 @@ export function DraftForm({ initial, readOnly, saving, error, onSave }: { initia
 
 export function useCreateContract() {
   return useApiMutation<unknown, { name: string; draft: Rec }>({
-    mutator: (c, v, signal) => raw(c).POST("/v1/contracts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: v, signal }) as Promise<Fetched<unknown>>,
+    mutator: (c, v, signal) => c.POST("/v1/contracts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { name: v.name, draft: objectField(v.draft) }, signal }),
   });
 }

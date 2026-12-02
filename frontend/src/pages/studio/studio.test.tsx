@@ -102,13 +102,10 @@ describe("Workflow Studio detail", () => {
     expect(within(table).queryByRole("button", { name: /edit/i })).not.toBeInTheDocument();
   });
 
-  it("lists capabilities with read or write effect and validation state, and model and prompt references", async () => {
+  it("states that the draft capability set is unavailable and lists model and prompt references", async () => {
     detail(WRITE);
-    expect(await screen.findByText("orders.read")).toBeInTheDocument();
-    expect(screen.getByText("READ (read-only)")).toBeInTheDocument();
-    expect(screen.getByText("Validation VALIDATED")).toBeInTheDocument();
-    expect(screen.getByText("Validation UNKNOWN")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "triage v4 (APPROVED)" })).toBeInTheDocument();
+    expect(await screen.findByTestId("draft-capabilities-unavailable")).toHaveTextContent("UNAVAILABLE");
+    expect(await screen.findByRole("option", { name: "triage v4 (APPROVED)" })).toBeInTheDocument();
   });
 
   it("is read-only with a reason without contract:write", async () => {
@@ -131,7 +128,7 @@ describe("Workflow Studio detail", () => {
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(seen[0]!.ifMatch).toBe('"5"');
     expect(seen[0]!.body.default_mode).toBe("shadow");
-    expect(seen[0]!.body.capability_ids).toEqual(["cap-1"]);
+    expect(seen[0]!.body).not.toHaveProperty("capability_ids");
     expect(seen[0]!.body.prompt_version_id).toBe("pv-1");
     expect((await screen.findByTestId("studio-notice")).textContent).toMatch(/does not publish/);
   });

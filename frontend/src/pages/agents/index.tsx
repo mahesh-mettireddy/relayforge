@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
+import { objectField } from "../../api/operations";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
@@ -23,7 +24,6 @@ import {
   parseJsonField,
   primaryCls,
   QueryGate,
-  raw,
   rec,
   recs,
   SecretRefFields,
@@ -34,13 +34,12 @@ import {
   useListQuery,
   validateSecretRef,
   looksLikeSecretConfig,
-  type Fetched,
   type Rec,
   type SecretRefValue,
 } from "../studio/kit";
 
 type Kind = "model" | "prompt";
-const PATH: Record<Kind, string> = { model: "/v1/model-profiles", prompt: "/v1/prompt-versions" };
+const PATH = { model: "/v1/model-profiles", prompt: "/v1/prompt-versions" } as const;
 const WRITE: Record<Kind, string> = { model: "profile:write", prompt: "profile:write" };
 
 function Lifecycle({ value }: { value: string | undefined }) {
@@ -359,7 +358,10 @@ export default function AgentsPage() {
   const profiles = useListQuery(PATH.model, { enabled: can("profile:read"), limit: 100 });
   const prompts = useListQuery(PATH.prompt, { enabled: can("profile:read"), limit: 100 });
   const create = useApiMutation<unknown, { kind: Kind; body: Rec; key: string }>({
-    mutator: (c, v, signal) => raw(c).POST(PATH[v.kind], { params: { header: { "Idempotency-Key": v.key } }, body: v.body, signal }) as Promise<Fetched<unknown>>,
+    mutator: (c, v, signal) => {
+      const init = { params: { header: { "Idempotency-Key": v.key } }, body: objectField(v.body), signal };
+      return v.kind === "model" ? c.POST("/v1/model-profiles", { ...init, body: objectField(v.body) }) : c.POST("/v1/prompt-versions", init);
+    },
   });
   const denied = !can("profile:read");
   const history = recs((tab === "model" ? profiles.q.data : prompts.q.data)?.items);

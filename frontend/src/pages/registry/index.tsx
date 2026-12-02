@@ -3,6 +3,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
+import { objectField } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -28,7 +29,6 @@ import {
   primaryCls,
   QueryGate,
   quoted,
-  raw,
   rec,
   recs,
   SecretRefFields,
@@ -40,7 +40,6 @@ import {
   useInvalidate,
   useListQuery,
   validateSecretRef,
-  type Fetched,
   type Rec,
   type SecretRefValue,
 } from "../studio/kit";
@@ -186,11 +185,11 @@ function RegisterConnector({ onClose }: { onClose: () => void }) {
   const key = useMemo(() => newIdempotencyKey(), []);
   const m = useApiMutation<unknown, Parameters<Parameters<typeof ConnectorForm>[0]["onSubmit"]>[0]>({
     mutator: (c, v, signal) =>
-      raw(c).POST("/v1/connectors", {
+      c.POST("/v1/connectors", {
         params: { header: { "Idempotency-Key": key } },
-        body: { name: v.name, protocol: v.protocol, config: v.config, read_secret_ref: secretRefBody(v.read), ...(v.write.ref ? { write_secret_ref: secretRefBody(v.write) } : {}), network_scopes: v.scopes },
+        body: { name: v.name, protocol: v.protocol, config: v.config, read_secret_ref: objectField(secretRefBody(v.read)), ...(v.write.ref ? { write_secret_ref: objectField(secretRefBody(v.write)) } : {}), network_scopes: v.scopes },
         signal,
-      }) as Promise<Fetched<unknown>>,
+      }),
   });
   return (
     <ConnectorForm
@@ -227,23 +226,23 @@ function ConnectorDetail({ id }: { id: string }) {
 
   const revise = useApiMutation<unknown, { v: Parameters<Parameters<typeof ConnectorForm>[0]["onSubmit"]>[0]; ifMatch: string; base: number }>({
     mutator: (c, { v, ifMatch, base }, signal) =>
-      raw(c).POST("/v1/connectors/{id}/revisions", {
+      c.POST("/v1/connectors/{id}/revisions", {
         params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": ifMatch } },
-        body: { config: v.config, read_secret_ref: secretRefBody(v.read), ...(v.write.ref ? { write_secret_ref: secretRefBody(v.write) } : {}), network_scopes: v.scopes, base_revision_no: base },
+        body: { config: v.config, read_secret_ref: objectField(secretRefBody(v.read)), ...(v.write.ref ? { write_secret_ref: objectField(secretRefBody(v.write)) } : {}), network_scopes: v.scopes, base_revision_no: base },
         signal,
-      }) as Promise<Fetched<unknown>>,
+      }),
   });
   const validate = useApiMutation<unknown, string>({
     mutator: (c, revisionId, signal) =>
-      raw(c).POST("/v1/connectors/{id}/validate", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { revision_id: revisionId }, signal }) as Promise<Fetched<unknown>>,
+      c.POST("/v1/connectors/{id}/validate", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { revision_id: revisionId }, signal }),
   });
   const revoke = useApiMutation<unknown, { revisionId: string; ifMatch: string; reason: string }>({
     mutator: (c, v, signal) =>
-      raw(c).POST("/v1/connectors/{id}/revisions/{revision_id}/revoke", {
+      c.POST("/v1/connectors/{id}/revisions/{revision_id}/revoke", {
         params: { path: { id, revision_id: v.revisionId }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } },
         body: { reason: v.reason },
         signal,
-      }) as Promise<Fetched<unknown>>,
+      }),
   });
 
   if (!can("connector:read")) return <ForbiddenState />;
