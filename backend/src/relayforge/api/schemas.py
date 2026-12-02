@@ -5,6 +5,7 @@ schemas FastAPI generates from these models with the contract, request and respo
 Responses are validated against these models before they leave the process (`response_model`).
 """
 
+import json
 from datetime import datetime
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from uuid import UUID
@@ -56,25 +57,41 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _within_document_limits(value: Any, depth: int = 0) -> None:
+def _depth_ok(value: Any, depth: int = 0) -> None:
     if depth > MAX_DOCUMENT_DEPTH:
         raise ValueError("the document is nested too deeply")
+    if isinstance(value, dict):
+        for item in value.values():
+            _depth_ok(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _depth_ok(item, depth + 1)
+
+
+def _secret_key_free(value: Any) -> None:
+    """Connector configuration is safe configuration: no key of any depth may be named like a secret value."""
     if isinstance(value, dict):
         for key, item in value.items():
             if key in FORBIDDEN_DOCUMENT_KEYS:
                 raise ValueError("the document holds a forbidden key")
-            _within_document_limits(item, depth + 1)
+            _secret_key_free(item)
     elif isinstance(value, list):
         for item in value:
-            _within_document_limits(item, depth + 1)
+            _secret_key_free(item)
 
 
 def _document(value: dict[str, Any]) -> dict[str, Any]:
-    import json
-
+    """At most 64 KiB, bounded depth, no forbidden top-level key (API_CONTRACTS section 4.1)."""
     if len(json.dumps(value, separators=(",", ":"))) > MAX_DOCUMENT_BYTES:
         raise ValueError("the document is larger than 64 KiB")
-    _within_document_limits(value)
+    if FORBIDDEN_DOCUMENT_KEYS & value.keys():
+        raise ValueError("the document holds a forbidden key")
+    _depth_ok(value)
+    return value
+
+
+def _safe_config(value: dict[str, Any]) -> dict[str, Any]:
+    _secret_key_free(value)
     return value
 
 
@@ -88,6 +105,18 @@ JsonDocument = Annotated[
             "not": {
                 "anyOf": [{"required": [k]} for k in ("value", "secret", "password", "token", "api_key")]
             },
+        }
+    ),
+]
+ConnectorConfig = Annotated[
+    dict[str, Any],
+    AfterValidator(_document),
+    AfterValidator(_safe_config),
+    WithJsonSchema(
+        {
+            "type": "object",
+            "maxProperties": 200,
+            "not": {"anyOf": [{"required": [k]} for k in sorted(FORBIDDEN_DOCUMENT_KEYS)]},
         }
     ),
 ]

@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI
 
 from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
 from relayforge.api.auth.router import Authenticator, build_router
+from relayforge.api.contracts import build_contracts_router
 from relayforge.api.health import build_health_router
 from relayforge.api.problem import (
     RequestContextMiddleware,
@@ -35,6 +36,7 @@ from relayforge.api.problem import (
 )
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.infrastructure.db.contract_store import ContractStore
 from relayforge.infrastructure.db.pool import build_pool
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
@@ -132,6 +134,7 @@ def create_app(
         identity, sessions, verifier, **({"code_exchange": code_exchange} if code_exchange else {})
     )
     store = RunStore(pool.connection)
+    contracts = ContractStore(pool.connection)
     reader = StreamReader(pool.connection)
     hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
 
@@ -175,6 +178,7 @@ def create_app(
         },
     )
     app.include_router(build_runs_router(auth, store, hub, reader))
+    app.include_router(build_contracts_router(auth, contracts))
     drop_default_validation_responses(app)
     return app
 

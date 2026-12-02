@@ -20,7 +20,8 @@ CONTRACT = json.loads((ROOT / "contracts" / "openapi.json").read_text(encoding="
 METHODS = ("get", "post", "put", "patch", "delete")
 IMPLEMENTED = {
     "api_001", "api_002", "api_004", "api_005", "api_006", "api_007", "api_040", "api_041", "api_042", "api_043",
-    "api_044", "api_045", "api_049",
+    "api_044", "api_045", "api_049", "api_020", "api_021", "api_022", "api_023", "api_024", "api_025", "api_026",
+    "api_027", "api_028",
 }
 # Added by TASK-19 and not part of the public contract (browser login flow).
 NOT_IN_CONTRACT = {("get", "/auth/login"), ("get", "/auth/callback"), ("post", "/auth/session/rotate")}
