@@ -205,3 +205,7 @@ Independent Goldfish review status: PENDING_INDEPENDENT_REVIEW. No independent r
 - Field errors are available on `DisplayError.fieldErrors` but forms do not yet render them per field.
 - Workspace switching for cookie sessions is not supported by any endpoint (see endpoint-dependencies.md).
 - The e2e suite does not exercise populated pages. A Compose-stack run (`E2E_BASE_URL`) is needed for that.
+
+## Final integration status
+
+Base SHA b690bdd, combined candidate SHA NONE yet. Menu statuses are in [menu-status.md](menu-status.md): all 13 menus are IMPLEMENTED and REVIEW_PENDING, none is INTEGRATION_VERIFIED, because no real browser run against a combined backend exists. Latest local run: vitest 394 passed, Playwright 37 passed, 0 failed, 0 skipped. The candidate request is Comment B in [pr28-acceptance-comments.md](pr28-acceptance-comments.md). Elephant-Goldfish review: REVIEW_PENDING (no review artifact). Review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`.

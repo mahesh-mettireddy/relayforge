@@ -1,6 +1,6 @@
-# Menu status (FEAT-004)
+# Menu status
 
-Integration SHA: **b690bdd**. Vocabulary: IMPLEMENTED (code and unit tests), INTEGRATION_VERIFIED (a browser run against a real backend, none exists), REVIEW_PENDING (awaiting independent review), BLOCKED (cannot be verified for the stated reason).
+Base SHA: **b690bdd** (origin/chore/ci-strategy, merged). Combined candidate SHA: **NONE yet**. Vocabulary: IMPLEMENTED (code and unit tests), INTEGRATION_VERIFIED (a browser run against a real backend, none exists), REVIEW_PENDING (awaiting independent review), BLOCKED (cannot be verified for the stated reason).
 
 No menu is INTEGRATION_VERIFIED. A browser run needs a cookie session, which needs an OIDC provider, which is not available (`real-backend-contract-capture.md`). "HTTP evidence" below means recorded responses from the real API replayed in vitest.
 
@@ -23,3 +23,17 @@ No menu is INTEGRATION_VERIFIED. A browser run needs a cookie session, which nee
 Cross-cutting contract gaps (see `pr28-final-integration-comments.md`): `Activation`, `Capability` and `Me` are untyped or narrower than the contract, `GET /v1/workspaces` has no route, no cookie-session workspace switch, no run admission preflight.
 
 Checks that need a real backend and are therefore BLOCKED: Playwright `stack` and `stack-auth`, populated screenshots with real demo data, axe on populated, error and dialog states with real data, and runtime performance measurement. Checks that ran: typecheck, lint, vitest, build and Playwright shell (see the FEAT-004 feature file for results).
+
+## TASK-29, TASK-38, TASK-43, TASK-57
+
+| Task | Status |
+|---|---|
+| TASK-29 Shell, generated client, auth, read views | IMPLEMENTED, REVIEW_PENDING, real-backend verification BLOCKED |
+| TASK-38 Approval Inbox and Mission Control | IMPLEMENTED, REVIEW_PENDING, real-backend verification BLOCKED |
+| TASK-43 Remaining menu slices | IMPLEMENTED, REVIEW_PENDING, real-backend verification BLOCKED |
+| TASK-57 Context Inspector | IMPLEMENTED, REVIEW_PENDING, real-backend verification BLOCKED |
+
+- Candidate SHA: NONE yet. No combined candidate branch exists (requested in Comment B of `pr28-acceptance-comments.md`).
+- Tests executed in the latest real local run (fixture based, no real backend): vitest 394 executed, 394 passed, 0 failed, 0 skipped. Playwright shell and csp projects 37 executed, 37 passed, 0 failed, 0 skipped. `gen:api` no drift, typecheck, lint and build pass. Playwright `stack` and `stack-auth` projects were not run.
+- Remaining mandatory dependencies: combined candidate with `frontend` service; Dex disposable identity with tenant membership; seeded synthetic reconciliation demo records; typed Activation and Capability schemas; `APP_READY=true` and `HAS_LOGIN=true` browser CI; the operations listed above as not served.
+- Elephant-Goldfish review: REVIEW_PENDING. No official review artifact exists. Semantic review artifacts will be written to `.agents/tasks/task-frontend-final-integration/<date>-<time>-review.md`; none has been written.
