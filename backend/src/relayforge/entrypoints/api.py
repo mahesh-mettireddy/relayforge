@@ -1,1 +1,197 @@
-"""Composition root of the api process (D-A04). Binds concrete adapters to ports."""
+"""Composition root of the API process (D-A04). Binds concrete adapters to ports.
+
+Configuration comes from the environment. A missing or malformed value stops the process with a message that
+names the variable and never prints a value. There is no demo or fallback configuration.
+
+  RELAYFORGE_API_DSN                       PostgreSQL DSN of role rf_api (required)
+  RF_OIDC_*, RF_ALLOWED_ORIGINS,
+  RF_SESSION_SIGNING_KEY_FILE              identity settings, see infrastructure.identity.config
+  RF_API_POOL_MIN / RF_API_POOL_MAX / RF_API_POOL_TIMEOUT_SECONDS
+  RF_SSE_POLL_SECONDS / RF_SSE_HEARTBEAT_SECONDS / RF_SSE_RECHECK_SECONDS / RF_SSE_BUFFER_EVENTS
+  RF_SSE_MAX_STREAMS_PER_PRINCIPAL / RF_SSE_MAX_STREAMS_PER_TENANT
+  RF_API_HOST / RF_API_PORT                bind address, default 0.0.0.0:8000
+
+The API never runs adapters, Presidio, Temporal or model calls and holds no connector credentials.
+"""
+
+import asyncio
+import logging
+import os
+import sys
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+
+from fastapi import Depends, FastAPI
+
+from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
+from relayforge.api.auth.router import Authenticator, build_router
+from relayforge.api.health import build_health_router
+from relayforge.api.problem import (
+    RequestContextMiddleware,
+    drop_default_validation_responses,
+    install_error_handlers,
+    request_id_header,
+)
+from relayforge.api.runs import build_runs_router
+from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.infrastructure.db.pool import build_pool
+from relayforge.infrastructure.db.run_store import RunStore
+from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
+from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
+from relayforge.infrastructure.identity.jwks import HttpJwksSource, JwksSource, JwksTokenVerifier
+from relayforge.infrastructure.identity.sessions import SessionService
+
+log = logging.getLogger("relayforge.api")
+
+COMMON_ERRORS = (401, 403, 404, 429, 500, 503)  # documented on the identity routes included from api/auth
+
+
+class ApiConfigError(RuntimeError):
+    """A required API setting is missing or malformed."""
+
+
+def _number(env: Mapping[str, str], name: str, default: float, *, minimum: float) -> float:
+    raw = env.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ApiConfigError(f"{name} must be a number") from None
+    if value < minimum:
+        raise ApiConfigError(f"{name} must be at least {minimum:g}")
+    return value
+
+
+@dataclass(frozen=True)
+class ApiSettings:
+    dsn: str
+    pool_min: int
+    pool_max: int
+    pool_timeout: float
+    stream: StreamSettings
+    host: str
+    port: int
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "ApiSettings":
+        env = os.environ if env is None else env
+        dsn = env.get("RELAYFORGE_API_DSN", "").strip()
+        if not dsn:
+            raise ApiConfigError("RELAYFORGE_API_DSN is required")
+        pool_min = int(_number(env, "RF_API_POOL_MIN", 1, minimum=1))
+        pool_max = int(_number(env, "RF_API_POOL_MAX", 10, minimum=1))
+        if pool_max < pool_min:
+            raise ApiConfigError("RF_API_POOL_MAX must not be below RF_API_POOL_MIN")
+        stream = StreamSettings(
+            poll_interval=_number(env, "RF_SSE_POLL_SECONDS", 1.0, minimum=0.05),
+            heartbeat_seconds=_number(env, "RF_SSE_HEARTBEAT_SECONDS", 15.0, minimum=0.1),
+            recheck_seconds=_number(env, "RF_SSE_RECHECK_SECONDS", 30.0, minimum=0.1),
+            buffer_events=int(_number(env, "RF_SSE_BUFFER_EVENTS", 256, minimum=1)),
+            max_per_principal=int(_number(env, "RF_SSE_MAX_STREAMS_PER_PRINCIPAL", 5, minimum=1)),
+            max_per_tenant=int(_number(env, "RF_SSE_MAX_STREAMS_PER_TENANT", 50, minimum=1)),
+        )
+        return cls(
+            dsn=dsn,
+            pool_min=pool_min,
+            pool_max=pool_max,
+            pool_timeout=_number(env, "RF_API_POOL_TIMEOUT_SECONDS", 5.0, minimum=0.1),
+            stream=stream,
+            host=env.get("RF_API_HOST", "0.0.0.0").strip() or "0.0.0.0",  # noqa: S104 (container bind)
+            port=int(_number(env, "RF_API_PORT", 8000, minimum=1)),
+        )
+
+
+def create_app(
+    settings: ApiSettings | None = None,
+    identity: IdentitySettings | None = None,
+    *,
+    jwks_source: JwksSource | None = None,
+    code_exchange: Callable[[IdentitySettings, str, str], str] | None = None,
+) -> FastAPI:
+    """Builds the application. The pool opens at startup, so building it touches no network."""
+    settings = settings or ApiSettings.from_env()
+    identity = identity or IdentitySettings.from_env()
+    pool = build_pool(
+        settings.dsn, min_size=settings.pool_min, max_size=settings.pool_max, timeout=settings.pool_timeout
+    )
+    sessions = SessionService(
+        pool.connection,
+        idle_seconds=identity.session_idle_seconds,
+        absolute_seconds=identity.session_absolute_seconds,
+    )
+    verifier = JwksTokenVerifier(
+        issuer=identity.issuer,
+        audience=identity.audience,
+        source=jwks_source or HttpJwksSource(identity.jwks_uri),
+        algorithms=identity.algorithms,
+        leeway_seconds=identity.leeway_seconds,
+    )
+    auth = Authenticator(
+        identity, sessions, verifier, **({"code_exchange": code_exchange} if code_exchange else {})
+    )
+    store = RunStore(pool.connection)
+    reader = StreamReader(pool.connection)
+    hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
+
+    def ready() -> bool:
+        try:
+            with pool.connection(timeout=1.0) as conn:
+                row = conn.execute("SELECT count(*) FROM alembic_version").fetchone()
+                conn.rollback()
+            return row is not None and row[0] >= 1
+        except Exception:  # any failure means not ready, with no detail
+            return False
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(pool.open, True, settings.pool_timeout * 2)
+        hub.start()
+        try:
+            yield
+        finally:
+            await hub.stop()
+            await asyncio.to_thread(pool.close)
+
+    app = FastAPI(
+        title="RelayForge API",
+        version="1",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.add_middleware(RequestContextMiddleware)
+    install_auth_error_handlers(app)
+    install_error_handlers(app)
+    app.include_router(build_health_router(ready))
+    app.include_router(
+        build_router(auth),
+        dependencies=[Depends(request_id_header)],
+        responses={
+            code: {"description": "Error envelope", "content": {"application/json": {}}}
+            for code in COMMON_ERRORS
+        },
+    )
+    app.include_router(build_runs_router(auth, store, hub, reader))
+    drop_default_validation_responses(app)
+    return app
+
+
+def main() -> int:
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    try:
+        settings = ApiSettings.from_env()
+        app = create_app(settings, IdentitySettings.from_env())
+    except (ApiConfigError, IdentityConfigError, OSError) as exc:
+        sys.stderr.write(f"configuration error: {exc}\n")
+        return 2
+    uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

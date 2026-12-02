@@ -7,10 +7,13 @@ dependencies = [
   "alembic>=1.13",
   "fastapi>=0.115",
   "httpx>=0.27",
+  "jsonschema>=4.23",
   "psycopg[binary]>=3.2",
+  "psycopg-pool>=3.2",
   "pydantic>=2.8,<3",
   "pyjwt[crypto]>=2.9",
   "sqlalchemy>=2.0",
+  "uvicorn>=0.30",
   "temporalio==1.9.0",
 ]
 
@@ -30,6 +33,7 @@ dev = [
   "ruff>=0.6",
   "mypy>=1.11",
   "import-linter>=2.0",
+  "types-jsonschema>=4.23",
   "psycopg-pool>=3.2",
   "pytest-asyncio==1.5.0",
 ]
@@ -133,6 +137,13 @@ forbidden_modules = [
   "relayforge.infrastructure.credentials", "presidio_analyzer", "presidio_anonymizer", "spacy", "mcp",
 ]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "api-process-never-loads-temporal"
+type = "forbidden"
+source_modules = ["relayforge.api", "relayforge.entrypoints.api"]
+forbidden_modules = ["temporalio", "relayforge.infrastructure.outbox.gateway", "relayforge.infrastructure.outbox.relay"]
+allow_indirect_imports = false
 
 [[tool.importlinter.contracts]]
 name = "workflow-code-is-deterministic-imports"

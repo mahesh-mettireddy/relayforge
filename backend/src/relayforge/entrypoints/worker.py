@@ -15,24 +15,52 @@ import psycopg
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from relayforge.application.shadow import ShadowSpec
+from relayforge.domain.ids import CapabilityId, TenantContext
+from relayforge.domain.policy import PolicySet
+from relayforge.forge.registry import ForgeRegistry
 from relayforge.infrastructure.context.gateway import PiGatewayClient
 from relayforge.infrastructure.context.repository import PgContextStore
+from relayforge.infrastructure.credentials import FileSecretResolver
 from relayforge.infrastructure.db.dsn import ConfigError, require_env, service_dsn
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
 from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
+from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.validation import ValidationActivities
+from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
 from relayforge.worker.schedule import ensure_reconciliation_schedule
 from relayforge.worker.workflows.reconciliation import SweepInput
 
 
+def _secrets_dir() -> Path:
+    return Path(os.environ.get("RELAYFORGE_SECRETS_DIR") or "/run/secrets")
+
+
 def _gateway_secret() -> bytes:
-    secrets_dir = Path(os.environ.get("RELAYFORGE_SECRETS_DIR") or "/run/secrets")
+    secrets_dir = _secrets_dir()
     try:
         return (secrets_dir / "gateway_hs256").read_text(encoding="utf-8").strip().encode("utf-8")
     except OSError as exc:
         raise ConfigError("cannot read the gateway_hs256 secret file") from exc
+
+
+class _UnboundShadowState:
+    """No store yet holds the shadow spec, the run's capability grants or the tenant policy.
+
+    Each lookup fails explicitly instead of defaulting. The Forge registry is empty, so no read can run
+    until they are bound."""
+
+    async def policy_for(self, ctx: TenantContext) -> PolicySet:
+        raise ConfigError("no shadow policy provider is bound")
+
+    async def spec_for(self, ctx: TenantContext, spec_ref: str) -> ShadowSpec:
+        raise ConfigError("no shadow spec provider is bound")
+
+    async def grants_for(self, ctx: TenantContext, spec_ref: str) -> frozenset[CapabilityId]:
+        raise ConfigError("no shadow grant provider is bound")
 
 
 async def main() -> None:
@@ -48,15 +76,22 @@ async def main() -> None:
     client = await Client.connect(
         require_env("TEMPORAL_ADDRESS"), namespace=os.environ.get("TEMPORAL_NAMESPACE") or "default"
     )
+    privacy = PresidioPrivacyFilter.create()  # fails closed when the spaCy model is absent (DEP-26)
+    shadow_state = _UnboundShadowState()
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
         # No READ step executor is bound yet, so a READ step fails the run with READ_EXECUTOR_UNAVAILABLE.
         run=RunActivities(dsn),
         planner=PlannerActivities(
             PgContextStore(connect),
-            PresidioPrivacyFilter.create(),  # fails closed when the spaCy model is absent (DEP-26)
+            privacy,
             PiGatewayClient(require_env("GATEWAY_URL"), _gateway_secret()),
         ),
+        shadow=ShadowActivities(
+            ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
+        ),
+        # The resolver fails explicitly when the secrets directory is missing.
+        validation=ValidationActivities(dsn, SqlTargetFactory(FileSecretResolver(_secrets_dir()), privacy)),
     )
     await ensure_reconciliation_schedule(
         client,

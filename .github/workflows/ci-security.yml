@@ -147,7 +147,7 @@ jobs:
           bash scripts/ci/make_ci_secrets.sh
           # Throwaway files on an ephemeral runner. Containers run as non-root uids and must read them.
           chmod -R a+rX .ci-secrets
-      - run: docker compose up -d --build --wait --wait-timeout 600
+      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
       - name: Start scratch PostgreSQL for the database security tests (random password, loopback only)
         run: |
           pw="$(openssl rand -hex 24)"

@@ -20,9 +20,14 @@ x-pg-env: &pg_env
   RELAYFORGE_PG_DATABASE: relayforge
   RELAYFORGE_SECRETS_DIR: /run/secrets
 
+# One-shot services exit 0 by design. `docker compose up --wait` reports an exited container as a failure unless
+# a long-running service awaits it through service_completed_successfully, so scripts/ci/compose_up.py starts
+# the long-running services with --wait and runs the remaining one-shots to completion afterwards.
 x-oneshot: &oneshot
   <<: *hardened
   restart: "no"
+  labels:
+    relayforge.lifecycle: oneshot
 
 networks:
   edge: {}                  # only caddy publishes ports here
@@ -133,6 +138,33 @@ services:
       retries: 30
       start_period: 30s
 
+  # Temporal 1.26.2 server (not auto-setup) creates no namespace. Retention is not quantified in the docs
+  # (H§13), so 72h is a provisional placeholder. A namespace is not a tenant boundary (LLD REC-W-09).
+  temporal-namespace:
+    <<: *oneshot
+    image: temporalio/admin-tools:1.26.2
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export HOME=/tmp
+        # Idempotent: a failed create is tolerated only if describe then proves the namespace exists.
+        if out="$$(temporal operator namespace create --address temporal:7233 --namespace "$$TEMPORAL_NAMESPACE" --retention "$$TEMPORAL_RETENTION" 2>&1)"; then
+          echo "$$out"
+        else
+          temporal operator namespace describe --address temporal:7233 --namespace "$$TEMPORAL_NAMESPACE" >/dev/null 2>&1 || { echo "$$out" >&2; exit 1; }
+          echo "namespace $$TEMPORAL_NAMESPACE already exists"
+        fi
+        temporal operator namespace describe --address temporal:7233 --namespace "$$TEMPORAL_NAMESPACE" >/dev/null
+    environment:
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_RETENTION: 72h
+    tmpfs: [/tmp]
+    networks: [control]
+    depends_on:
+      temporal: { condition: service_healthy }
+    mem_limit: 128m
+    cpus: 0.5
+
   egress-proxy:
     <<: *hardened
     image: ubuntu/squid:6.6-24.04_edge
@@ -238,7 +270,15 @@ services:
     image: relayforge-api
     build: *backend_build
     profiles: [app]
-    command: ["python", "-m", "relayforge.entrypoints.api"]
+    # ApiSettings.from_env needs RELAYFORGE_API_DSN (role rf_api). The wrapper builds it from the pg_api secret
+    # file so the password is never in the Compose model. Secrets are alphanumeric (make_ci_secrets.sh).
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api password=$$(cat /run/secrets/pg_api)"
+        exec python -m relayforge.entrypoints.api
+    command: []
     environment:
       <<: *pg_env
       RF_OIDC_ISSUER: "${DEX_ISSUER:-http://localhost:8080/dex}"
@@ -273,6 +313,7 @@ services:
     environment:
       <<: *pg_env
       TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
       TEMPORAL_TASK_QUEUE: rf-workflow
     secrets: [pg_relay]
     tmpfs: [/tmp]
@@ -280,6 +321,7 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       temporal: { condition: service_healthy }
+      temporal-namespace: { condition: service_completed_successfully }
     mem_limit: 256m
     cpus: 0.5
 
@@ -292,6 +334,7 @@ services:
     environment:
       <<: *pg_env
       TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
       TEMPORAL_TASK_QUEUE: rf-workflow
       GATEWAY_URL: http://gateway:8081
     secrets: [pg_worker, pg_grader, gateway_hs256]
@@ -300,5 +343,6 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       temporal: { condition: service_healthy }
+      temporal-namespace: { condition: service_completed_successfully }
     mem_limit: 768m
     cpus: 1.0
