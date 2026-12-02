@@ -8,10 +8,15 @@ Each invocation does three things and exits:
 Credentials come from the environment, never from arguments:
   RELAYFORGE_RETENTION_ADMIN_DSN   rf_admin, mounted only into this job (DATA-ROL-01)
   RELAYFORGE_RETENTION_WORKER_DSN  rf_worker, used for exports so row level security applies
-`python -m relayforge.entrypoints.retention erase TENANT_ID EXPORT_ID` schedules and runs the erasure of one
-tenant in DELETING state. It needs a READY export (export-for-deletion), and it skips and reports
-legal-hold artifacts.
+`python -m relayforge.entrypoints.retention erase TENANT_ID EXPORT_ID` needs a READY export
+(export-for-deletion).
+It moves the tenant to DELETING with an audit row (RET-14), then schedules and runs the erasure of the tenant
+content named in `retention.plan.ERASURE_STEPS`. Legal-hold rows are skipped and reported. The job never ends
+VERIFIED: it ends PARTIAL, and the log lists the retained tables and the external stores (Temporal history,
+backups, logs, caches and indexes) that were not erased.
+A class without a configured retention duration schedules nothing and is logged as a warning for every tenant.
 Exit code 0: nothing failed. 1: at least one job or export ended FAILED. 2: configuration missing.
+3: erasure finished PARTIAL (database scope done, retained and external scope remain).
 """
 
 import logging
@@ -23,7 +28,14 @@ from uuid import UUID
 import psycopg
 
 from relayforge.infrastructure.retention import AuditExportRunner, RetentionRunner
-from relayforge.infrastructure.retention.plan import RetentionError, erasure_spec, plan_scheduled_jobs
+from relayforge.infrastructure.retention.plan import (
+    ERASURE_RETAINED,
+    EXTERNAL_LIMITS,
+    RetentionError,
+    erasure_spec,
+    plan_scheduled_jobs,
+    unset_retention_classes,
+)
 
 log = logging.getLogger("relayforge.retention")
 
@@ -31,6 +43,7 @@ log = logging.getLogger("relayforge.retention")
 def _erase(runner: RetentionRunner, tenant_arg: str, export_arg: str) -> int:
     try:
         spec = erasure_spec(UUID(tenant_arg), UUID(export_arg))
+        runner.begin_erasure(spec.tenant_id, UUID(export_arg))
         runner.schedule(spec)
         outcome = runner.run(spec.tenant_id, spec.job_id)
     except (ValueError, RetentionError) as exc:
@@ -43,7 +56,15 @@ def _erase(runner: RetentionRunner, tenant_arg: str, export_arg: str) -> int:
         outcome.rows_affected,
         outcome.skipped_legal_hold,
     )
-    return 0 if outcome.state == "VERIFIED" else 1
+    if outcome.scope is not None:
+        log.info("erasure purged tables: %s", ",".join(outcome.scope["purged"]))
+        for table in outcome.scope["retained"]:
+            log.warning("erasure NOT erased table=%s reason=%s", table, ERASURE_RETAINED[table])
+        for store in outcome.scope["external_not_covered"]:
+            log.warning("erasure NOT covered store=%s note=%s", store, EXTERNAL_LIMITS[store])
+    if outcome.state == "VERIFIED":
+        return 0
+    return 3 if outcome.state == "PARTIAL" else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,6 +99,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             for spec in plan_scheduled_jobs(tenant_id, settings, now):
                 runner.schedule(spec)
+            unset = unset_retention_classes(settings)
+            if unset:  # RET-01: never silently kept forever
+                log.warning(
+                    "retention not configured tenant=%s classes=%s: nothing is purged for them",
+                    tenant_id,
+                    ",".join(unset),
+                )
         except RetentionError as exc:
             failed += 1
             log.error("retention scheduling failed tenant=%s code=%s", tenant_id, exc.code)

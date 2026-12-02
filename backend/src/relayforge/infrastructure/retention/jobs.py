@@ -29,10 +29,14 @@ from psycopg.types.json import Jsonb
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 from relayforge.infrastructure.retention.plan import (
     BATCH_SIZE,
+    ERASURE_SCRUBBED,
+    ERASURE_STEPS,
     MAX_ATTEMPTS,
+    SCRUB_MARKER,
     TERMINAL_RUN_STATUSES,
     JobSpec,
     RetentionError,
+    erasure_scope,
     event_id_for,
     parse_before,
     validate_criteria,
@@ -59,13 +63,29 @@ _SQL_PICK_ARTIFACTS = """SELECT id, byte_size FROM artifacts
     ORDER BY id LIMIT %(n)s FOR UPDATE SKIP LOCKED"""
 
 
+# Operational and ephemeral tables a scheduled job purges (DATA-RET-01): table, eligibility predicate.
+# The predicates are constants of this module and never contain input. Rows are picked by physical
+# address, so no key is assumed.
+_SIMPLE_PREDICATES = {
+    "outbox": "state = 'DELIVERED' AND delivered_at < %(b)s",
+    "idempotency_keys": "expires_at < %(b)s",
+    "sessions": "(expires_at < %(b)s OR revoked_at < %(b)s)",
+}
+_ERASE_ALL = "TRUE"
+_FAR_FUTURE = datetime(9999, 12, 31, tzinfo=UTC)
+
+
 @dataclass(frozen=True)
 class JobOutcome:
+    """`state` PARTIAL (erasure only) means: the database scope in `scope["purged"]` is verified empty, and
+    what `scope["retained"]` and `scope["external_not_covered"]` name was not erased. Never VERIFIED."""
+
     job_id: UUID
     state: str
     rows_affected: int
     skipped_legal_hold: int
     error_code: str | None = None
+    scope: dict[str, Any] | None = None
 
 
 def _audit(
@@ -172,8 +192,10 @@ class RetentionRunner:
             if row is None:
                 raise RetentionError("JOB_NOT_FOUND")
             state, attempts, target_type, retention_class, criteria, rows = row
-            if state == "VERIFIED":
-                return JobOutcome(job_id, "VERIFIED", int(rows), 0)
+            if state in ("VERIFIED", "PARTIAL"):
+                return JobOutcome(
+                    job_id, state, int(rows), 0, None, erasure_scope() if state == "PARTIAL" else None
+                )
             if attempts >= MAX_ATTEMPTS:
                 raise RetentionError("MAX_ATTEMPTS_REACHED")
             attempt = attempts + 1
@@ -223,28 +245,32 @@ class RetentionRunner:
         criteria: dict[str, Any],
         skipped: int,
     ) -> JobOutcome:
-        """Count what is still eligible. Zero remaining means VERIFIED (DATA-RET-05)."""
+        """Count what is still eligible. Zero remaining means VERIFIED (DATA-RET-05). Erasure never reaches
+        VERIFIED: it ends PARTIAL, because retained tables and external stores stay outside a count."""
+        erasure = target_type == "tenant_erasure"
         with tenant_transaction(conn, tenant_id):
             remaining = self._count_eligible(conn, tenant_id, target_type, criteria)
             if remaining:
                 raise RetentionError("RETENTION_VERIFY_REMAINING", str(remaining))
+            final = "PARTIAL" if erasure else "VERIFIED"
             row = conn.execute(
-                """UPDATE retention_jobs SET state = 'VERIFIED', verified_at = now(), last_error_code = NULL,
-                          revision = revision + 1, updated_at = now() WHERE tenant_id = %s AND id = %s
-                   RETURNING COALESCE(rows_affected, 0)""",
-                (tenant_id, job_id),
+                """UPDATE retention_jobs SET state = %s, verified_at = CASE WHEN %s THEN NULL ELSE now() END,
+                          last_error_code = NULL, revision = revision + 1, updated_at = now()
+                   WHERE tenant_id = %s AND id = %s RETURNING COALESCE(rows_affected, 0)""",
+                (final, erasure, tenant_id, job_id),
             ).fetchone()
             affected = int(row[0]) if row else 0
+            scope = erasure_scope() if erasure else None
             _audit(
                 conn,
                 tenant_id,
                 job_id,
                 "completed",
                 attempt,
-                None,
-                {"rows_affected": affected, "skipped_legal_hold": skipped},
+                "ERASURE_PARTIAL" if erasure else None,
+                {"rows_affected": affected, "skipped_legal_hold": skipped, "state": final, **(scope or {})},
             )
-        return JobOutcome(job_id, "VERIFIED", affected, skipped)
+        return JobOutcome(job_id, final, affected, skipped, None, scope)
 
     # ------------------------------------------------------------------ legal hold
     def _check_legal_hold(
@@ -258,7 +284,7 @@ class RetentionRunner:
         """Record the hold check and return how many eligible rows are held back. Erasure also needs its
         gates."""
         with tenant_transaction(conn, tenant_id):
-            if target_type == "artifacts_erasure":
+            if target_type == "tenant_erasure":
                 self._require_erasure_gates(conn, tenant_id, criteria)
             skipped = self._count_held(conn, tenant_id, target_type, criteria)
             conn.execute(
@@ -288,12 +314,20 @@ class RetentionRunner:
         target_type: str,
         criteria: dict[str, Any],
     ) -> int:
-        if target_type in ("artifacts", "artifacts_erasure"):
+        if target_type in ("artifacts", "tenant_erasure"):
             row = conn.execute(
                 _SQL_COUNT_HELD,
                 self._artifact_params(tenant_id, target_type, criteria),
             ).fetchone()
-            return int(row[0]) if row else 0
+            held = int(row[0]) if row else 0
+            if target_type == "tenant_erasure":  # a held entity revision keeps its entity
+                held += int(
+                    conn.execute(
+                        "SELECT count(*) FROM entity_revisions WHERE tenant_id = %s AND legal_hold",
+                        (tenant_id,),
+                    ).fetchone()[0]  # type: ignore[index]
+                )
+            return held
         if target_type == "audit_events":
             return (
                 self._audit_count(conn, tenant_id, criteria) if self._tenant_has_hold(conn, tenant_id) else 0
@@ -322,7 +356,7 @@ class RetentionRunner:
     # ------------------------------------------------------------------ eligibility
     @staticmethod
     def _artifact_params(tenant_id: UUID, target_type: str, criteria: dict[str, Any]) -> dict[str, Any]:
-        erasure = target_type == "artifacts_erasure"
+        erasure = target_type == "tenant_erasure"
         return {
             "t": tenant_id,
             "erasure": erasure,
@@ -337,7 +371,15 @@ class RetentionRunner:
         target_type: str,
         criteria: dict[str, Any],
     ) -> int:
-        if target_type in ("artifacts", "artifacts_erasure"):
+        if target_type == "tenant_erasure":
+            return self._count_erasure(conn, tenant_id, criteria)
+        if target_type in _SIMPLE_PREDICATES:
+            predicate = _SIMPLE_PREDICATES[target_type]
+            row = conn.execute(
+                f"SELECT count(*) FROM {target_type} WHERE tenant_id = %(t)s AND {predicate}",  # noqa: S608
+                {"t": tenant_id, "b": parse_before(criteria)},
+            ).fetchone()
+        elif target_type == "artifacts":
             row = conn.execute(
                 _SQL_COUNT_ELIGIBLE,
                 self._artifact_params(tenant_id, target_type, criteria),
@@ -382,6 +424,12 @@ class RetentionRunner:
                 n = self._purge_tenant_events(conn, tenant_id, parse_before(criteria))
             elif target_type == "audit_events":
                 n = self._purge_audit(conn, tenant_id, parse_before(criteria))
+            elif target_type in _SIMPLE_PREDICATES:
+                n = self._purge_simple(
+                    conn, tenant_id, target_type, _SIMPLE_PREDICATES[target_type], parse_before(criteria)
+                )
+            elif target_type == "tenant_erasure":
+                n = self._erase_batch(conn, tenant_id, criteria)
             else:
                 n = self._purge_artifacts(conn, tenant_id, target_type, criteria)
             if n:
@@ -392,6 +440,190 @@ class RetentionRunner:
                     (n, tenant_id, job_id),
                 )
             return n
+
+    @staticmethod
+    def _purge_simple(
+        conn: "psycopg.Connection[TupleRow]",
+        tenant_id: UUID,
+        table: str,
+        predicate: str,
+        before: datetime | None,
+    ) -> int:
+        """Delete up to BATCH_SIZE rows of one operational table, picked by physical address."""
+        row = conn.execute(
+            f"""WITH victims AS (SELECT ctid AS addr FROM {table} WHERE tenant_id = %(t)s AND {predicate}
+                                  LIMIT %(n)s FOR UPDATE SKIP LOCKED),
+                  d AS (DELETE FROM {table} x USING victims v WHERE x.ctid = v.addr AND x.tenant_id = %(t)s
+                        RETURNING 1)
+                SELECT count(*) FROM d""",  # noqa: S608
+            {"t": tenant_id, "b": before, "n": BATCH_SIZE},
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    # ------------------------------------------------------------------ erasure (RET-05, RET-14)
+    def begin_erasure(self, tenant_id: UUID, export_id: UUID) -> bool:
+        """Move the tenant to DELETING with an audit row (RET-14). Needs a READY export of the same tenant.
+
+        Returns False when the tenant already was DELETING (repeat call). A tenant in any other state than
+        ACTIVE or SUSPENDED raises. The audit row has a deterministic ID, so a repeat writes it once."""
+        with psycopg.connect(self._dsn) as conn, tenant_transaction(conn, tenant_id):
+            row = conn.execute("SELECT status FROM tenants WHERE id = %s FOR UPDATE", (tenant_id,)).fetchone()
+            if row is None:
+                raise RetentionError("TENANT_NOT_FOUND")
+            ready = conn.execute(
+                "SELECT 1 FROM audit_exports WHERE tenant_id = %s AND id = %s AND state = 'READY'",
+                (tenant_id, export_id),
+            ).fetchone()
+            if ready is None:
+                raise RetentionError("EXPORT_NOT_READY")
+            if row[0] == "DELETING":
+                return False
+            if row[0] not in ("ACTIVE", "SUSPENDED"):
+                raise RetentionError("TENANT_STATE_INVALID", str(row[0]))
+            conn.execute(
+                "UPDATE tenants SET status = 'DELETING', revision = revision + 1, updated_at = now() "
+                "WHERE id = %s",
+                (tenant_id,),
+            )
+            conn.execute(
+                """INSERT INTO audit_events
+                     (tenant_id, id, event_type, actor_kind, decision, reason_code, data)
+                   VALUES (%s, %s, 'tenant.deleting', 'SYSTEM', 'N_A', 'ERASURE_REQUESTED', %s)
+                   ON CONFLICT (tenant_id, id) DO NOTHING""",
+                (
+                    tenant_id,
+                    event_id_for(tenant_id, "tenant-deleting", 0),
+                    Jsonb({"export_id": str(export_id), "from": row[0]}),
+                ),
+            )
+        return True
+
+    def _erase_batch(
+        self, conn: "psycopg.Connection[TupleRow]", tenant_id: UUID, criteria: dict[str, Any]
+    ) -> int:
+        """One batch of the first ERASURE_STEPS table that still has rows. Children come before parents."""
+        for step, tables in ERASURE_STEPS:
+            for table in tables:
+                n = self._erase_table(conn, tenant_id, step, table, criteria)
+                if n:
+                    return n
+        return self._scrub_recovery_reasons(conn, tenant_id)
+
+    @staticmethod
+    def _scrub_recovery_reasons(conn: "psycopg.Connection[TupleRow]", tenant_id: UUID) -> int:
+        """Minimise the free text of the tenant's recovery records (RET-06, DATA-RET-04).
+
+        The rows stay, so the audit history remains countable and append-only, and a RECONCILE_ONLY
+        tenant stays blocked. Events go first, so the REVISE event that the row update writes already
+        carries the marker. The platform row and its events have no tenant and are never matched. Rows
+        already carrying the marker are not counted again.
+        """
+        total = 0
+        for table in ("recovery_mode_events", "recovery_mode"):
+            column = ERASURE_SCRUBBED[table]
+            total += conn.execute(
+                f"UPDATE {table} SET {column} = %(m)s WHERE tenant_id = %(t)s "  # noqa: S608 constants of this module
+                f"AND {column} IS NOT NULL AND {column} <> %(m)s",
+                {"t": tenant_id, "m": SCRUB_MARKER},
+            ).rowcount
+        return total
+
+    def _erase_table(
+        self,
+        conn: "psycopg.Connection[TupleRow]",
+        tenant_id: UUID,
+        step: str,
+        table: str,
+        criteria: dict[str, Any],
+    ) -> int:
+        if table == "artifact_blobs":
+            return self._purge_artifacts(conn, tenant_id, "tenant_erasure", criteria)
+        if table == "run_events":
+            return self._erase_run_events(conn, tenant_id)
+        if table == "tenant_events":
+            return self._purge_tenant_events(conn, tenant_id, _FAR_FUTURE)
+        if table == "entity_revisions":
+            return self._erase_entities(conn, tenant_id)
+        if table == "entities":
+            return 0  # deleted with its revisions in the same statement
+        return self._purge_simple(conn, tenant_id, table, _ERASE_ALL, None)
+
+    @staticmethod
+    def _erase_run_events(conn: "psycopg.Connection[TupleRow]", tenant_id: UUID) -> int:
+        rows = conn.execute(
+            """WITH victims AS (SELECT ctid AS addr FROM run_events WHERE tenant_id = %(t)s
+                                 LIMIT %(n)s FOR UPDATE SKIP LOCKED),
+                    d AS (DELETE FROM run_events e USING victims v
+                          WHERE e.ctid = v.addr AND e.tenant_id = %(t)s
+                          RETURNING e.run_id, e.sequence)
+               SELECT run_id, max(sequence), count(*) FROM d GROUP BY run_id""",
+            {"t": tenant_id, "n": BATCH_SIZE},
+        ).fetchall()
+        for run_id, top, _count in rows:
+            conn.execute(
+                """UPDATE runs SET event_retention_floor = GREATEST(event_retention_floor, %s)
+                   WHERE tenant_id = %s AND id = %s""",
+                (top, tenant_id, run_id),
+            )
+        return sum(int(r[2]) for r in rows)
+
+    @staticmethod
+    def _erase_entities(conn: "psycopg.Connection[TupleRow]", tenant_id: UUID) -> int:
+        """An entity and all its revisions go together (they reference each other, so one statement),
+        unless one revision is under legal hold. Then the entity stays complete and is counted as held."""
+        row = conn.execute(
+            """WITH victims AS (
+                 SELECT e.id FROM entities e
+                 WHERE e.tenant_id = %(t)s AND NOT EXISTS (
+                         SELECT 1 FROM entity_revisions r
+                         WHERE r.tenant_id = e.tenant_id AND r.entity_id = e.id AND r.legal_hold)
+                 ORDER BY e.id LIMIT %(n)s FOR UPDATE SKIP LOCKED),
+               r AS (DELETE FROM entity_revisions x USING victims v
+                     WHERE x.tenant_id = %(t)s AND x.entity_id = v.id RETURNING 1),
+               d AS (DELETE FROM entities x USING victims v
+                     WHERE x.tenant_id = %(t)s AND x.id = v.id RETURNING 1)
+               SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM d)""",
+            {"t": tenant_id, "n": BATCH_SIZE},
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def _count_erasure(
+        self, conn: "psycopg.Connection[TupleRow]", tenant_id: UUID, criteria: dict[str, Any]
+    ) -> int:
+        """Rows an erasure still has to remove: everything in ERASURE_STEPS except legal-hold rows."""
+        total = 0
+        for _step, tables in ERASURE_STEPS:
+            for table in tables:
+                if table == "artifact_blobs":
+                    row = conn.execute(
+                        _SQL_COUNT_ELIGIBLE, self._artifact_params(tenant_id, "tenant_erasure", criteria)
+                    ).fetchone()
+                elif table == "entity_revisions":
+                    row = conn.execute(
+                        """SELECT count(*) FROM entity_revisions r WHERE r.tenant_id = %(t)s AND NOT EXISTS (
+                             SELECT 1 FROM entity_revisions h WHERE h.tenant_id = r.tenant_id
+                               AND h.entity_id = r.entity_id AND h.legal_hold)""",
+                        {"t": tenant_id},
+                    ).fetchone()
+                elif table == "entities":
+                    row = conn.execute(
+                        """SELECT count(*) FROM entities e WHERE e.tenant_id = %(t)s AND NOT EXISTS (
+                             SELECT 1 FROM entity_revisions h
+                             WHERE h.tenant_id = e.tenant_id AND h.entity_id = e.id AND h.legal_hold)""",
+                        {"t": tenant_id},
+                    ).fetchone()
+                else:
+                    query = f"SELECT count(*) FROM {table} WHERE tenant_id = %s"  # noqa: S608
+                    row = conn.execute(query, (tenant_id,)).fetchone()
+                total += int(row[0]) if row else 0
+        for table, column in ERASURE_SCRUBBED.items():
+            query = (
+                f"SELECT count(*) FROM {table} WHERE tenant_id = %s AND {column} IS NOT NULL "  # noqa: S608
+                f"AND {column} <> %s"
+            )
+            row = conn.execute(query, (tenant_id, SCRUB_MARKER)).fetchone()
+            total += int(row[0]) if row else 0
+        return total
 
     @staticmethod
     def _purge_run_events(conn: "psycopg.Connection[TupleRow]", tenant_id: UUID, before: datetime) -> int:

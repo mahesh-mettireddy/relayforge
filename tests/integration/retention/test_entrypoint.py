@@ -40,7 +40,8 @@ def test_scheduled_purge_and_export_run_from_the_entrypoint(env, monkeypatch):
     assert entry.main([]) == 0
     jobs = admin_exec(env.dsn["rf_admin"], "SELECT target_type, state FROM retention_jobs WHERE tenant_id = %s ORDER BY 1",
                       (tenant,))
-    assert jobs == [("artifacts", "VERIFIED"), ("run_events", "VERIFIED"), ("tenant_events", "VERIFIED")], (
+    assert jobs == [("artifacts", "VERIFIED"), ("idempotency_keys", "VERIFIED"), ("outbox", "VERIFIED"),
+                    ("run_events", "VERIFIED"), ("tenant_events", "VERIFIED")], (
         "no ret:audit duration is configured, so audit rows are never purged by default")
     assert scalar(env.dsn["rf_admin"], "SELECT state FROM audit_exports WHERE tenant_id = %s AND id = %s",
                   (tenant, export_id)) == "READY"
@@ -49,7 +50,7 @@ def test_scheduled_purge_and_export_run_from_the_entrypoint(env, monkeypatch):
     assert scalar(env.dsn["rf_admin"], "SELECT count(*) FROM retention_jobs WHERE tenant_id = %s", (tenant,)) == before
 
 
-def test_erase_subcommand_refuses_a_tenant_that_is_not_deleting(env, fresh, monkeypatch):
+def test_erase_subcommand_needs_a_ready_export_then_ends_partial_and_says_what_it_did_not_erase(env, fresh, monkeypatch, caplog):
     monkeypatch.setenv("RELAYFORGE_RETENTION_ADMIN_DSN", env.dsn["rf_admin"])
     monkeypatch.setenv("RELAYFORGE_RETENTION_WORKER_DSN", env.dsn["rf_worker"])
     with psycopg.connect(env.dsn["rf_admin"]) as c:
@@ -58,9 +59,34 @@ def test_erase_subcommand_refuses_a_tenant_that_is_not_deleting(env, fresh, monk
     export_id = u()
     admin_exec(env.dsn["rf_admin"],
                "INSERT INTO audit_exports (tenant_id, id, requested_by, filter, state, expires_at) "
-               "VALUES (%s, %s, %s, '{}', 'READY', now() + interval '1 day')", (fresh.tenant, export_id, fresh.maker))
-    assert entry.main(["erase", str(fresh.tenant), str(export_id)]) == 1
+               "VALUES (%s, %s, %s, '{}', 'REQUESTED', now() + interval '1 day')", (fresh.tenant, export_id, fresh.maker))
+    assert entry.main(["erase", str(fresh.tenant), str(export_id)]) == 1  # no READY export: nothing happens
+    assert scalar(env.dsn["rf_admin"], "SELECT status FROM tenants WHERE id = %s", (fresh.tenant,)) == "ACTIVE"
     assert scalar(env.dsn["rf_admin"], "SELECT state FROM artifacts WHERE tenant_id = %s AND id = %s",
                   (fresh.tenant, aid)) == "ACTIVE"
+    admin_exec(env.dsn["rf_admin"], "UPDATE audit_exports SET state = 'READY' WHERE tenant_id = %s AND id = %s",
+               (fresh.tenant, export_id))
+    with caplog.at_level("INFO", logger="relayforge.retention"):
+        assert entry.main(["erase", str(fresh.tenant), str(export_id)]) == 3  # PARTIAL, never 0
+    assert scalar(env.dsn["rf_admin"], "SELECT status FROM tenants WHERE id = %s", (fresh.tenant,)) == "DELETING"
+    assert scalar(env.dsn["rf_admin"], "SELECT state FROM artifacts WHERE tenant_id = %s AND id = %s",
+                  (fresh.tenant, aid)) == "DELETED"
+    text = caplog.text
+    assert "state=PARTIAL" in text and "NOT covered store=temporal_history" in text and "NOT covered store=backups" in text
+    assert "NOT erased table=audit_events" in text
     assert entry.main(["erase", "not-a-uuid", "x"]) == 1
     assert entry.main(["erase"]) == 2
+
+
+def test_the_entrypoint_warns_for_every_tenant_class_without_a_duration(env, monkeypatch, caplog):
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        tenant = bare_tenant(c)
+        ins(c, "workspace_settings", tenant_id=tenant, max_concurrent_runs=5, retention_days={"ret:operational": 30})
+        c.commit()
+    monkeypatch.setenv("RELAYFORGE_RETENTION_ADMIN_DSN", env.dsn["rf_admin"])
+    monkeypatch.setenv("RELAYFORGE_RETENTION_WORKER_DSN", env.dsn["rf_worker"])
+    admin_exec(env.dsn["rf_admin"], "UPDATE retention_jobs SET state = 'VERIFIED' WHERE tenant_id <> %s", (tenant,))
+    with caplog.at_level("WARNING", logger="relayforge.retention"):
+        entry.main([])
+    line = [r.getMessage() for r in caplog.records if f"tenant={tenant}" in r.getMessage() and "not configured" in r.getMessage()]
+    assert line and "ret:audit,ret:ephemeral" in line[0] and "ret:operational" not in line[0]
