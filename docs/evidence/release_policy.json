@@ -12,6 +12,7 @@
     "ci-security/tenant-isolation": { "mandatory": true, "deferrable": false, "category": "tenant-isolation" },
     "ci-security/privacy-canaries": { "mandatory": true, "deferrable": false, "category": "privacy" },
     "ci-security/security-suite": { "mandatory": true, "deferrable": false, "category": "tenant-isolation-privacy-authorization-audit" },
+    "ci-security/identity": { "mandatory": true, "deferrable": false, "category": "authentication-session-csrf" },
     "ci-browser/e2e": { "mandatory": true, "deferrable": false, "category": "browser" },
     "ci-reliability/chaos": { "mandatory": true, "deferrable": false, "category": "approval-idempotency-reconciliation-recovery" },
     "ci-eval/live-evals": { "mandatory": true, "deferrable": false, "category": "model-integration" },
