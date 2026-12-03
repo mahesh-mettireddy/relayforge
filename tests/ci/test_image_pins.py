@@ -37,17 +37,27 @@ class ImagePins(unittest.TestCase):
         self.assertIn("rm -rf /usr/local/lib/node_modules/npm", runtime)
         self.assertIn("/usr/local/bin/npx", runtime)
 
-    def test_backend_base_is_trixie_and_non_root(self):
+    def test_backend_base_is_alpine_3_24_and_non_root(self):
+        # The Debian 13 slim base carried 53 HIGH findings Debian has not fixed, in packages apt cannot remove
+        # (run 47199002435). The same CPython 3.12 on Alpine 3.24 replaces it (IMAGE_VULNERABILITY_REMEDIATION.md).
         text = (ROOT / "deploy/docker/backend.Dockerfile").read_text()
-        self.assertNotIn("bookworm", text)
-        self.assertEqual(len(re.findall(r"(?m)^FROM python:3\.12\.\d+-slim-trixie@sha256:", text)), 2)
-        self.assertIn("--uid 10001", text)
-        self.assertIn("--only-upgrade libzstd1", text)
-        # Essential packages (mount, login, ncurses) cannot be purged without forcing removal (run 46902339561)
-        self.assertNotIn("apt-get purge", text)
-        self.assertNotRegex(text, r"--allow-remove-essential|--force\S*|dpkg (-P|--purge)")
+        self.assertNotRegex(text, r"bookworm|trixie|apt-get")
+        self.assertEqual(len(re.findall(r"(?m)^FROM python:3\.12\.\d+-alpine3\.24@sha256:", text)), 2)
+        self.assertIn("adduser -S -D -H -u 10001", text)
+        # only named packages are upgraded, never the whole base, and nothing is force-removed
+        self.assertRegex(text, r"apk upgrade --no-cache busybox busybox-binsh ssl_client krb5-libs libcrypto3 libssl3\n")
+        self.assertNotRegex(text, r"apk upgrade --no-cache\s*\n|apk del|--force\S*")
         self.assertIn("--require-hashes", text)
         self.assertEqual(text.count("USER 10001"), 2)
+
+    def test_caddy_rebuild_uses_the_official_builder_and_only_replaces_x_net(self):
+        text = (ROOT / "deploy/docker/caddy.Dockerfile").read_text()
+        self.assertRegex(text, r"(?m)^FROM caddy:2\.11\.9-builder-alpine@sha256:[0-9a-f]{64} AS build$")
+        self.assertRegex(text, r"(?m)^FROM caddy:2\.11\.9-alpine@sha256:[0-9a-f]{64}$")
+        build = re.search(r"xcaddy build (.*?)--output", text, re.S).group(1)
+        self.assertEqual(build.split(), ["v2.11.9", "--replace", "golang.org/x/net=golang.org/x/net@v0.62.0"])
+        self.assertNotIn("--with", text)
+        self.assertIn('test -z "$(getcap /usr/bin/caddy)"', text)
 
     def test_apk_upgrades_name_packages_and_restore_non_root_user(self):
         for name in ("caddy", "frontend", "gateway"):
