@@ -289,7 +289,7 @@ services:
       RF_OIDC_TOKEN_ENDPOINT: http://dex:5556/dex/token
       RF_OIDC_AUTHORIZATION_ENDPOINT: "${DEX_ISSUER:-http://localhost:8080/dex}/auth"
       RF_OIDC_REDIRECT_URI: "${RF_OIDC_REDIRECT_URI:-http://localhost:8080/auth/callback}"
-      RF_ALLOWED_ORIGINS: http://localhost:8080
+      RF_ALLOWED_ORIGINS: "${RF_ALLOWED_ORIGINS:-http://localhost:8080}"
       RF_SESSION_SIGNING_KEY_FILE: /run/secrets/session_signing
     secrets: [pg_api, session_signing, oidc_client_secret]
     tmpfs: [/tmp]

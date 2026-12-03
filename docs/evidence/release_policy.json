@@ -297,6 +297,11 @@
       "mandatory": true,
       "deferrable": false,
       "category": "footprint"
+    },
+    "ci-integration/demo-up": {
+      "mandatory": true,
+      "deferrable": false,
+      "category": "deployment"
     }
   },
   "trusted_refs": [
