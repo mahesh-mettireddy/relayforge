@@ -1,6 +1,6 @@
 name: ci-browser
-# Playwright E2E against the real Compose stack. Synthetic data only. Traces, screenshots and
-# videos are kept on failure only, for 7 days, after a redaction pass.
+# Playwright E2E against the real Compose stack. Synthetic data only. The authenticated
+# run disables automatic browser capture and uploads only sanitized JUnit and service logs.
 on:
   pull_request:
   push:

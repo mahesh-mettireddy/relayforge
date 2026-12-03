@@ -13,8 +13,8 @@ Purpose: run the real-stack Playwright specs against a candidate SHA. Nothing in
 | `E2E_PUBLISH_CONTRACT_ID` | publish test | A contract that has a valid draft (api_026). |
 | `E2E_APPROVAL_ID` | approval decision test | A disposable pending approval (api_052). |
 | `E2E_CANCEL_RUN_ID` | cancel test | A disposable non-terminal run (api_044). |
-| `LIVE_SCREENSHOTS=1` | `auth.screenshots.spec.ts` | Writes PNGs to `docs/evidence/product-experience/screenshots/live/`. |
-| `LIVE_PERF=1` | `auth.perf.spec.ts` | Writes `docs/evidence/product-experience/perf-live.json`. |
+| `LIVE_SCREENSHOTS=1` | `stack-screenshots` | Use a synthetic stack with populated views. Writes post-login PNGs to `docs/evidence/product-experience/screenshots/live/`. |
+| `LIVE_PERF=1` | `stack-perf` | Use a synthetic stack with a readable run and working events stream. Writes `docs/evidence/product-experience/perf-live.json`. |
 
 ## Commands
 
@@ -22,7 +22,7 @@ Purpose: run the real-stack Playwright specs against a candidate SHA. Nothing in
 git fetch origin && git checkout <candidate-sha>     # record the exact SHA in menu-status.md
 cd frontend && npm ci --ignore-scripts && npx playwright install chromium
 E2E_BASE_URL=https://<ingress> E2E_USER=... E2E_PASSWORD=... npx playwright test            # stack + stack-auth
-E2E_BASE_URL=... E2E_USER=... E2E_PASSWORD=... LIVE_SCREENSHOTS=1 LIVE_PERF=1 npx playwright test auth.screenshots auth.perf
+E2E_BASE_URL=... E2E_USER=... E2E_PASSWORD=... LIVE_SCREENSHOTS=1 LIVE_PERF=1 npx playwright test --project stack-screenshots --project stack-perf
 E2E_BASE_URL=https://127.0.0.1:1 E2E_USER=u E2E_PASSWORD=p npx playwright test --list      # enumerate only
 ```
 

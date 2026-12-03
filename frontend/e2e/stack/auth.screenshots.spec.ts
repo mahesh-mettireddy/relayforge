@@ -23,8 +23,6 @@ const MENUS: [string, string, string][] = [
   ["settings", "Settings", "/settings"],
 ];
 
-test.skip(process.env.LIVE_SCREENSHOTS !== "1", "set LIVE_SCREENSHOTS=1 (with E2E_BASE_URL, E2E_USER, E2E_PASSWORD) to capture populated screenshots");
-
 for (const theme of ["light", "dark"] as const) {
   test.describe(theme, () => {
     test.use({ colorScheme: theme, viewport: { width: 1440, height: 900 } });

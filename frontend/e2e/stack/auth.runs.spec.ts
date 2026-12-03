@@ -86,7 +86,7 @@ test("Mission Control: graph, header and durable timeline load for a real run", 
   await page.goto(`/runs/${encodeURIComponent(run.id)}/mission`);
   await expect(page.getByTestId("mission-header")).toBeVisible();
   await expect(page.getByRole("region", { name: "Execution graph" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Run timeline" }).or(page.getByRole("region", { name: "Node inspector" }))).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Node inspector" })).toBeVisible();
   // Reload: the timeline is durable, it comes back from the server.
   await page.reload();
   await expect(page.getByTestId("mission-header")).toBeVisible();

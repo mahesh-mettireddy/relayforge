@@ -1,15 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-// Real stack with a seeded identity-provider user (E2E_USER, E2E_PASSWORD). The credentials come from the
-// environment only.
-
-async function signIn(page: Page) {
-  await page.goto("/auth/login");
-  await page.locator("input[name=login]").fill(process.env.E2E_USER ?? "");
-  await page.locator("input[name=password]").fill(process.env.E2E_PASSWORD ?? "");
-  await page.locator("button[type=submit]").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-}
+import { expect, test } from "@playwright/test";
+import { signIn } from "./auth.support";
 
 test("sign in, read runs from the API, sign out", async ({ page }) => {
   await signIn(page);

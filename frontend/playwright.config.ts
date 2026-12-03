@@ -7,9 +7,15 @@ import { defineConfig, devices } from "@playwright/test";
 //    project runs e2e/stack/*.spec.ts. `stack-auth` (e2e/stack/auth.*.spec.ts) also needs E2E_USER and
 //    E2E_PASSWORD for a seeded identity-provider user. A project whose inputs are missing is not created, so
 //    it never reports as passed or skipped. CI records that case as NOT_STARTED.
-const baseURL = process.env.E2E_BASE_URL;
+const baseURL = process.env.E2E_BASE_URL || undefined;
 const hasLogin = Boolean(process.env.E2E_USER && process.env.E2E_PASSWORD);
 const desktop = { ...devices["Desktop Chrome"] };
+const screenshots = process.env.LIVE_SCREENSHOTS === "1";
+const performance = process.env.LIVE_PERF === "1";
+
+if ((screenshots || performance) && !(baseURL && hasLogin)) {
+  throw new Error("Live evidence needs E2E_BASE_URL, E2E_USER and E2E_PASSWORD for a synthetic stack");
+}
 
 export default defineConfig({
   testDir: "e2e",
@@ -30,7 +36,9 @@ export default defineConfig({
   projects: baseURL
     ? [
         { name: "stack", testMatch: /stack[\\/](?!auth\.).*\.spec\.ts$/, use: desktop },
-        ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\..*\.spec\.ts$/, use: desktop }] : []),
+        ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\.(?!(?:screenshots|perf)\.spec\.ts$).*\.spec\.ts$/, use: desktop }] : []),
+        ...(screenshots ? [{ name: "stack-screenshots", testMatch: "**/stack/auth.screenshots.spec.ts", use: desktop }] : []),
+        ...(performance ? [{ name: "stack-perf", testMatch: "**/stack/auth.perf.spec.ts", use: desktop }] : []),
       ]
     : [{ name: "chromium", testMatch: /[\\/]e2e[\\/](shell|csp|a11y)\.spec\.ts$/, use: desktop }],
   webServer: baseURL
