@@ -45,7 +45,7 @@ def on_block(wf: str) -> dict[str, dict[str, object]]:
 
 ALL_WORKFLOWS = (
     "ci-browser", "ci-eval", "ci-fast", "ci-integration", "ci-release", "ci-reliability", "ci-security", "ci-supply-chain",
-    "ci-t06", "spk-02-temporal", "spk-03-rls", "spk-04-presidio", "spk-05-connectors", "spk-06-sse",
+    "ci-t06", "gemini-probe", "spk-02-temporal", "spk-03-rls", "spk-04-presidio", "spk-05-connectors", "spk-06-sse",
 )
 LONG_LIVED = ["main", "chore/ci-strategy", "integration/**"]
 # Every long-lived ref that the gate evaluates needs its own push run for the head SHA (verify_release_gate.py selects
@@ -61,6 +61,7 @@ EXPECTED_TRIGGERS: dict[str, dict[str, object]] = {
     "ci-security": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},
     "ci-supply-chain": {"events": {"pull_request", "push", "schedule", "workflow_dispatch"}, "push": LONG_LIVED},
     "ci-t06": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},
+    "gemini-probe": {"events": {"workflow_dispatch"}, "push": None},
     "spk-02-temporal": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},
     "spk-03-rls": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},
     "spk-04-presidio": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},

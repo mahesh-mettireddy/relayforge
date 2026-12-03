@@ -1,0 +1,72 @@
+name: Gemini protocol probe
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Full reviewed candidate commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-probe-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/integration/relayforge-candidate' && inputs.reviewed_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: model-eval
+    env:
+      PROBE_IMAGE: python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build the pinned gateway and prepare the probe image
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker compose -f deploy/compose/compose.yml build gateway
+          docker pull "$PROBE_IMAGE"
+      - name: Run one synthetic proposal through the isolated gateway
+        env:
+          KEY: ${{ secrets.RELAYFORGE_MODEL_API_KEY }}
+        run: |
+          test -n "$KEY"
+          umask 077
+          scratch=$(mktemp -d)
+          export SECRETS_DIR="$scratch"
+          compose=(docker compose -f deploy/compose/compose.yml -f "$scratch/override.yml")
+          trap '"${compose[@]}" down >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
+          printf '%s' "$KEY" > "$scratch/model_api_key"
+          unset KEY
+          head -c 48 /dev/urandom > "$scratch/gateway_hs256"
+          printf '%s\n' generativelanguage.googleapis.com > "$scratch/allowed-hosts.txt"
+          chmod 0444 "$scratch/model_api_key" "$scratch/gateway_hs256" "$scratch/allowed-hosts.txt"
+          cat > "$scratch/override.yml" <<'YAML'
+          services:
+            egress-proxy:
+              volumes:
+                - ${SECRETS_DIR}/allowed-hosts.txt:/etc/squid/allowed-hosts.txt:ro
+            gateway:
+              environment:
+                MODEL_PROVIDER: google
+                MODEL_ID: gemini-3.1-flash-lite
+                MODEL_ALLOWED_HOST: generativelanguage.googleapis.com
+                MODEL_PROVIDER_KEY_FILE: /run/secrets/model_api_key
+                NODE_USE_ENV_PROXY: "1"
+              secrets: [model_api_key]
+          secrets:
+            model_api_key:
+              file: ${SECRETS_DIR}/model_api_key
+          YAML
+          "${compose[@]}" up --no-build --wait --wait-timeout 120 gateway
+          docker run --rm --network relayforge_model-internal --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/scripts/eval:/eval:ro" \
+            -v "$scratch/gateway_hs256:/run/secrets/gateway_hs256:ro" \
+            "$PROBE_IMAGE" python /eval/spk01_proposal.py --gateway-url http://gateway:8081 \
+            --token-secret-file /run/secrets/gateway_hs256 --out /tmp/result.json

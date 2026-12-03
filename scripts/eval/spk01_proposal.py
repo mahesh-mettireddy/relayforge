@@ -59,6 +59,7 @@ def request() -> dict[str, Any]:
             "text": '{"trade_ref":"TR-000123","amount":"50000.00","currency":"INR","ledger":"not found"}',
         },
     ]
+    body["budget"]["max_input_tokens"] = 2048
     body["budget"]["max_output_tokens"] = 512
     return body
 
