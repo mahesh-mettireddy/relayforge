@@ -92,6 +92,16 @@ class ReadStepExecutor(Protocol):
     ) -> ReadStepResult: ...
 
 
+class DeterministicRunner(Protocol):
+    """Port for the steps of a deterministic run (ADR-29). `role` comes from the stored step."""
+
+    async def execute(
+        self, tenant_id: uuid.UUID, run_id: uuid.UUID, step_id: uuid.UUID, role: str
+    ) -> ReadStepResult: ...
+
+
+ROLE_KEY = "deterministic_role"
+
 # Proposal outcomes of `planner.plan_next` whose consumer does not exist yet. Each fails the run closed with a
 # typed reason instead of being dropped or guessed: propose_action needs validate_proposal, policy and
 # approval (AGENT_HARNESS 7), clarify needs the clarification wait, replan needs create_plan_revision
@@ -143,7 +153,12 @@ def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]], key: st
 
 class RunActivities:
     def __init__(
-        self, dsn: str, read_executor: ReadStepExecutor | None = None, *, write_path: bool = False
+        self,
+        dsn: str,
+        read_executor: ReadStepExecutor | None = None,
+        *,
+        write_path: bool = False,
+        deterministic: DeterministicRunner | None = None,
     ) -> None:
         """`write_path` says that this worker also registers the dispatch activities (ADR-22, TASK-41). It is
         False in every production composition until that gate is satisfied, and then a run that reaches a
@@ -151,6 +166,7 @@ class RunActivities:
         self._dsn = dsn
         self._reader = read_executor
         self._write_path = write_path
+        self._deterministic = deterministic
 
     async def _tx(self, tenant_id: str, work: Callable[[Conn, uuid.UUID], T]) -> T:
         tid = uuid.UUID(tenant_id)
@@ -283,11 +299,15 @@ class RunActivities:
     async def execute_step(self, ref: StepRef) -> RunSnapshot:
         rid, sid = uuid.UUID(ref.run_id), uuid.UUID(ref.step_id)
 
+        role: str | None = None
+
         def begin(conn: Conn, tid: uuid.UUID) -> tuple[RunSnapshot, str | None]:
+            nonlocal role
             row = run_db.load_run(conn, tid, rid, lock=True)
             step = conn.execute(
-                "SELECT kind, state FROM steps WHERE tenant_id = %s AND run_id = %s AND id = %s FOR UPDATE",
-                (tid, rid, sid),
+                "SELECT kind, state, expected_versions->>%s FROM steps"
+                " WHERE tenant_id = %s AND run_id = %s AND id = %s FOR UPDATE",
+                (ROLE_KEY, tid, rid, sid),
             ).fetchone()
             if (
                 row.status is not RunStatus.PLANNING
@@ -295,7 +315,7 @@ class RunActivities:
                 or step[1] in ("DONE", "SKIPPED", "FAILED")
             ):
                 return row.snapshot(), None
-            kind, state = step
+            kind, state, role = step
             if kind == "WRITE":  # the write capability is unregistered at L1
                 self._mark(conn, tid, sid, "FAILED")
                 return run_db.fail(conn, row, "WRITE_NOT_REGISTERED", f"step_failed:{sid}").snapshot(), None
@@ -317,7 +337,12 @@ class RunActivities:
         if kind is None:
             return snap
         result = ReadStepResult(True)
-        if kind == "READ":
+        if role is not None:  # a step of a deterministic run: only its own executor may run it
+            if self._deterministic is None:
+                result = ReadStepResult(False, "DETERMINISTIC_EXECUTOR_UNAVAILABLE")
+            else:
+                result = await self._deterministic.execute(uuid.UUID(ref.tenant_id), rid, sid, role)
+        elif kind == "READ":
             if self._reader is None:  # explicit failure, no demo data (INV-20)
                 result = ReadStepResult(False, "READ_EXECUTOR_UNAVAILABLE")
             else:

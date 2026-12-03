@@ -11,6 +11,10 @@ from rundb import start_arg, workflow_id
 from temporalio.client import Client, WorkflowHandle
 from temporalio.worker import Worker
 
+from relayforge.worker.activities.deterministic import (
+    DeterministicActivities,
+    deterministic_activity_functions,
+)
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
 from relayforge.worker.workflows.run import RunWorkflow
 
@@ -20,7 +24,9 @@ async def run_worker(client: Client, db: SimpleNamespace, task_queue: str, plann
                      reader: ScriptedReader | None = None) -> AsyncIterator[Worker]:
     acts = RunActivities(db.dsn["rf_worker"], reader)
     w = Worker(client, task_queue=task_queue, workflows=[RunWorkflow],
-               activities=[*run_activity_functions(acts), planner.plan_next])
+               activities=[*run_activity_functions(acts),
+                                *deterministic_activity_functions(DeterministicActivities(db.dsn["rf_worker"])),
+                                planner.plan_next])
     async with w:
         yield w
 

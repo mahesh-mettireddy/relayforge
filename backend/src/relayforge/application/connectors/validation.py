@@ -57,6 +57,9 @@ REQUIRED_CHECKS: tuple[str, ...] = (
 )
 SHADOW_READY_CHECKS: tuple[str, ...] = (AUTHENTICATION, LEAST_PRIVILEGE, SIDE_EFFECTS, READ_ONLY_SURFACE)
 
+# Protocols that run in the worker's own process and use no credential. Their revisions declare provider none.
+CREDENTIAL_FREE_PROTOCOLS: tuple[str, ...] = ("BUILTIN", "FILE")
+
 PASSED = "PASSED"
 FAILED = "FAILED"
 INCONCLUSIVE = "INCONCLUSIVE"
@@ -149,7 +152,11 @@ def _read_only_surface(target: ValidationTarget, rev: RevisionSnapshot) -> str:
             )
     if rev.write_secret_ref is not None and dict(rev.write_secret_ref) == dict(rev.read_secret_ref):
         raise CheckFailed("read_secret_ref and write_secret_ref are the same reference")
-    if not rev.read_secret_ref or rev.read_secret_ref.get("provider") in (None, "none"):
+    provider = (rev.read_secret_ref or {}).get("provider")
+    if rev.protocol in CREDENTIAL_FREE_PROTOCOLS:  # platform code and local files hold no credential
+        if provider != "none":
+            raise CheckFailed(f"a {rev.protocol} connector must declare read_secret_ref provider none")
+    elif not rev.read_secret_ref or provider in (None, "none"):
         raise CheckFailed("read_secret_ref is missing")
     return (
         f"{len(descs)} read capability descriptor(s), the read reference is distinct from the write reference"

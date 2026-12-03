@@ -77,6 +77,15 @@ def _manifest_error(what: str) -> CheckNotRun:
     return CheckNotRun(f"manifest is not usable for validation: {what}")
 
 
+async def privacy_canary_check(privacy: PrivacyFilter, ctx: TenantContext, what: str) -> str:
+    res = await privacy.filter(ctx, FilterRequest({"note": _CANARY_NOTE}, "OUTPUT"))
+    if not res.allowed:
+        return "the privacy filter blocked a payload with a synthetic email address"
+    if res.sanitized is None or _CANARY_EMAIL in json.dumps(res.sanitized, default=str):
+        raise CheckFailed("a synthetic email address passed the privacy filter unchanged")
+    return f"a synthetic email address was masked by the privacy filter used for {what}"
+
+
 class SqlValidationTarget:
     def __init__(
         self,
@@ -281,12 +290,7 @@ class SqlValidationTarget:
         return f"max_rows=1 returned 1 of {len(full)} row(s) and flagged truncation"
 
     async def privacy_canary(self) -> str:
-        res = await self._privacy.filter(self._ctx, FilterRequest({"note": _CANARY_NOTE}, "OUTPUT"))
-        if not res.allowed:
-            return "the privacy filter blocked a payload with a synthetic email address"
-        if res.sanitized is None or _CANARY_EMAIL in json.dumps(res.sanitized, default=str):
-            raise CheckFailed("a synthetic email address passed the privacy filter unchanged")
-        return "a synthetic email address was masked by the privacy filter used for this connector's reads"
+        return await privacy_canary_check(self._privacy, self._ctx, "this connector's reads")
 
     async def write_probe(self) -> str:
         """Try to create a table with the read credential, in a transaction forced to READ WRITE, then

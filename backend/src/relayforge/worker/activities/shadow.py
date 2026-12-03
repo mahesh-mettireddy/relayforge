@@ -7,8 +7,10 @@ accepts READ descriptors only, so no write capability can be reached from here. 
 model call.
 
 The workflow passes ids only. The spec and the run's capability grants come from stored state through the
-injected providers (never from a proposal). Persisting the report into `eval_runs` needs a dataset and a
-contract revision owned by a later task, so this activity returns the report and does not write it.
+injected providers (never from a proposal). In the production composition the registry, the spec and the
+grants come from stored state (`shadow_binding.PersistedShadowState`) and `spec_ref` is a run id. This
+activity returns the report. The deterministic run workflow stores its results through `deterministic.py`
+(ADR-29).
 """
 
 from __future__ import annotations
@@ -37,6 +39,10 @@ ACTIVITIES: tuple[str, ...] = (SHADOW_ACTIVITY,)
 
 SpecProvider = Callable[[TenantContext, str], Awaitable[ShadowSpec]]
 GrantProvider = Callable[[TenantContext, str], Awaitable[frozenset[CapabilityId]]]
+# One call that returns the registry, the spec and the grants of a spec reference from the same stored state.
+BindingLoader = Callable[
+    [TenantContext, str], Awaitable[tuple[ForgeRegistry, ShadowSpec, frozenset[CapabilityId]]]
+]
 
 
 @dataclass(frozen=True)
@@ -51,14 +57,18 @@ class ShadowInput:
 class ShadowActivities:
     def __init__(
         self,
-        registry: ForgeRegistry,
-        specs: SpecProvider,
-        grants: GrantProvider,
+        registry: ForgeRegistry | None,
+        specs: SpecProvider | None,
+        grants: GrantProvider | None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *,
+        loader: BindingLoader | None = None,
     ) -> None:
+        """Either `loader` (stored state, the production composition) or the three parts (tests)."""
         self._registry = registry
         self._specs = specs
         self._grants = grants
+        self._loader = loader
         self._clock = clock
 
     @activity.defn(name=SHADOW_ACTIVITY)
@@ -72,13 +82,20 @@ class ShadowActivities:
             inp.request_id,
             inp.trace_id,
         )
-        spec = await self._specs(ctx, inp.spec_ref)
-        auth = ReadAuthorization(RunMode.SHADOW, await self._grants(ctx, inp.spec_ref))
+        if self._loader is not None:
+            registry, spec, granted = await self._loader(ctx, inp.spec_ref)
+        else:
+            if self._registry is None or self._specs is None or self._grants is None:
+                raise RuntimeError("no shadow providers are bound")  # fails closed, nothing defaults
+            registry = self._registry
+            spec = await self._specs(ctx, inp.spec_ref)
+            granted = await self._grants(ctx, inp.spec_ref)
+        auth = ReadAuthorization(RunMode.SHADOW, granted)
 
         async def read(call: ReadCall) -> ReadResult:
-            return await self._registry.read(ctx, call, auth)
+            return await registry.read(ctx, call, auth)
 
-        writes = sum(1 for d in self._registry.descriptors(ctx) if d.effect_class is not EffectClass.READ)
+        writes = sum(1 for d in registry.descriptors(ctx) if d.effect_class is not EffectClass.READ)
         report = await run_shadow(
             spec, read, self._clock, write_capabilities_registered=writes, read_errors=(ForgeError,)
         )

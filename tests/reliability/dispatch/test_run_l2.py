@@ -34,6 +34,10 @@ from temporalio.worker import Replayer, Worker
 
 from relayforge.application.dispatch import DispatchExecutor
 from relayforge.infrastructure.dispatch.recovery import enter_recovery_mode
+from relayforge.worker.activities.deterministic import (
+    DeterministicActivities,
+    deterministic_activity_functions,
+)
 from relayforge.worker.activities.dispatch import DispatchActivities, dispatch_activity_functions
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
 from relayforge.worker.workflows.run import RunWorkflow
@@ -70,7 +74,8 @@ async def run_worker(
     planner = FinishPlanner()
     ex = DispatchExecutor(store(db), writer or adapter, FixedPolicy(), worker_id="w-l2", adapter_timeout=2.0, claim_margin=2.0,
                           verifier=adapter, reconciler=adapter, boundary=boundary)
-    acts = [*run_activity_functions(RunActivities(db.dsn["rf_worker"], None, write_path=write_path)), planner.plan_next]
+    acts = [*run_activity_functions(RunActivities(db.dsn["rf_worker"], None, write_path=write_path)), planner.plan_next,
+            *deterministic_activity_functions(DeterministicActivities(db.dsn["rf_worker"]))]
     if register_dispatch:
         acts += dispatch_activity_functions(DispatchActivities(ex))
     async with Worker(client, task_queue=queue, workflows=[RunWorkflow], activities=acts):

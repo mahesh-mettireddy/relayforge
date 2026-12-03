@@ -21,10 +21,8 @@ from temporalio.worker import Worker
 
 from relayforge.application.dispatch import DispatchExecutor
 from relayforge.application.ports.types import PolicyDecision, PolicyRequest, WriteCall
-from relayforge.application.shadow import BaselineFormat, ShadowSpec
-from relayforge.domain.ids import CapabilityId, TenantContext
-from relayforge.domain.policy import PolicySet
-from relayforge.forge.registry import ForgeRegistry
+from relayforge.application.shadow import BaselineFormat
+from relayforge.domain.ids import TenantContext
 from relayforge.forge.write_gate import GateResult, require_open
 from relayforge.infrastructure.activation import PgActivationStore, tenant_lister
 from relayforge.infrastructure.context.gateway import PiGatewayClient
@@ -40,6 +38,7 @@ from relayforge.infrastructure.evaluation import PgGradingStore, PgRunLifecycle
 from relayforge.infrastructure.privacy.errors import PrivacyFilterError
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
 from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
+from relayforge.worker.activities.deterministic import DeterministicActivities, DeterministicStepExecutor
 from relayforge.worker.activities.dispatch import DispatchActivities
 from relayforge.worker.activities.dispatch_db import PgDispatchStore
 from relayforge.worker.activities.eval_baseline import (
@@ -56,9 +55,12 @@ from relayforge.worker.activities.planner import PlannerActivities
 from relayforge.worker.activities.reconcile import ReconcileActivities, ReconcileConfig
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
+from relayforge.worker.activities.shadow_adapters import FILE_ROOTS_ENV, FileRoots
+from relayforge.worker.activities.shadow_binding import PersistedShadowState
 from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
 from relayforge.worker.activities.sql_read_step import CiSqlReadStepExecutor
 from relayforge.worker.activities.validation import ValidationActivities
+from relayforge.worker.activities.validation_local import PlatformTargetFactory
 from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
 from relayforge.worker.schedule import ensure_activation_sweep_schedule, ensure_reconciliation_schedule
@@ -103,22 +105,6 @@ def _gateway_secret() -> bytes:
         return (secrets_dir / "gateway_hs256").read_text(encoding="utf-8").strip().encode("utf-8")
     except OSError as exc:
         raise ConfigError("cannot read the gateway_hs256 secret file") from exc
-
-
-class _UnboundShadowState:
-    """No store yet holds the shadow spec, the run's capability grants or the tenant policy.
-
-    Each lookup fails explicitly instead of defaulting. The Forge registry is empty, so no read can run
-    until they are bound."""
-
-    async def policy_for(self, ctx: TenantContext) -> PolicySet:
-        raise ConfigError("no shadow policy provider is bound")
-
-    async def spec_for(self, ctx: TenantContext, spec_ref: str) -> ShadowSpec:
-        raise ConfigError("no shadow spec provider is bound")
-
-    async def grants_for(self, ctx: TenantContext, spec_ref: str) -> frozenset[CapabilityId]:
-        raise ConfigError("no shadow grant provider is bound")
 
 
 class _NoWriteAdapter:
@@ -214,7 +200,12 @@ async def main() -> None:
 
     privacy = PresidioPrivacyFilter.create()  # fails closed when the spaCy model is absent (DEP-26)
     client = await Client.connect(address, namespace=os.environ.get("TEMPORAL_NAMESPACE") or "default")
-    shadow_state = _UnboundShadowState()
+    secrets = FileSecretResolver(_secrets_dir())  # fails explicitly when the secrets directory is missing
+    try:
+        file_roots = FileRoots.parse(os.environ.get(FILE_ROOTS_ENV, ""))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    shadow_state = PersistedShadowState(dsn, secrets, privacy, file_roots)
     budget = PgModelBudget(dsn)
     planner = PlannerActivities(
         PgContextStore(connect),
@@ -222,19 +213,25 @@ async def main() -> None:
         PiGatewayClient(gateway_url, gateway_secret),
         budget=budget,
     )
+    # TASK-55: the same planner pipeline explains a verified unmatched set (advisory only).
+    shadow_explain = ShadowExplainActivities(dsn, planner, budget)
     write_gate = resolve_write_gate(os.environ)
     grader_dsn = service_dsn("rf_grader", "pg_grader")  # explicit failure when the secret file is missing
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
-        run=RunActivities(dsn, CiSqlReadStepExecutor(dsn, FileSecretResolver(_secrets_dir()), privacy)),
-        planner=planner,
-        shadow=ShadowActivities(
-            ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
+        run=RunActivities(
+            dsn,
+            CiSqlReadStepExecutor(dsn, secrets, privacy),
+            deterministic=DeterministicStepExecutor(dsn, secrets, privacy, file_roots),
         ),
-        # TASK-55: the same planner pipeline explains a verified unmatched set (advisory only).
-        shadow_explain=ShadowExplainActivities(dsn, planner, budget),
+        planner=planner,
+        shadow=ShadowActivities(None, None, None, loader=shadow_state.load),
+        shadow_explain=shadow_explain,
+        deterministic=DeterministicActivities(dsn, shadow_explain),
         # The resolver fails explicitly when the secrets directory is missing.
-        validation=ValidationActivities(dsn, SqlTargetFactory(FileSecretResolver(_secrets_dir()), privacy)),
+        validation=ValidationActivities(
+            dsn, PlatformTargetFactory(SqlTargetFactory(secrets, privacy), secrets, privacy, file_roots)
+        ),
         eval_run=build_eval_activities(dsn, grader_dsn, os.environ),
         activation=ActivationSweepActivities(
             PgActivationStore(sync_connect(dsn), bump_revision=False), tenant_lister(sync_connect(dsn))

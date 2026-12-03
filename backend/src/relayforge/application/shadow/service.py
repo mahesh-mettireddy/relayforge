@@ -58,6 +58,27 @@ def _delimiter(path: str) -> str:
     return "|" if path.endswith(".psv") else ","
 
 
+def match_arguments(spec: ShadowSpec, left: list[dict[str, str]], rows: list[Any]) -> dict[str, Any]:
+    """The `compute.match_records` arguments of a spec. One definition for the comparison and for a step that
+    computes the candidate on its own, so the two can never disagree about what was matched."""
+    return {
+        "left": left,
+        "right": rows,
+        "key_field": spec.key_field,
+        "amount_field": spec.amount_field,
+        "currency_field": spec.currency_field,
+        "tolerance": spec.tolerance,
+    }
+
+
+def candidate_arguments(spec: ShadowSpec, left_text: str, rows: list[Any]) -> dict[str, Any]:
+    """Parse the settlement text as `run_shadow` does and build the match arguments.
+
+    Raises ShadowInputError for a malformed file."""
+    cols = (spec.key_field, spec.amount_field, spec.currency_field)
+    return match_arguments(spec, parse_delimited(left_text, _delimiter(spec.left_file), cols, "left"), rows)
+
+
 async def _read_text(read: ReadFn, spec: ShadowSpec, path: str) -> tuple[str, str]:
     res = await read(_call(spec.file_cap, {"path": path}, spec.max_rows))
     text, sha = res.data.get("text"), res.data.get("sha256")
@@ -136,10 +157,7 @@ async def run_shadow(
         snapshot, reasons = _check(spec, base, left_sha, snap_sha, digests[0], digests[1])
         if reasons:
             raise _Stop(*reasons)
-        match = await read(_call(spec.match_cap, {
-            "left": left, "right": rows, "key_field": spec.key_field, "amount_field": spec.amount_field,
-            "currency_field": spec.currency_field, "tolerance": spec.tolerance,
-        }, spec.max_rows))
+        match = await read(_call(spec.match_cap, match_arguments(spec, left, rows), spec.max_rows))
         compared, agreed, disagreements, baseline_counts = compare(base, match.data, fmt)
         raw_counts = match.data.get("counts")
         if isinstance(raw_counts, dict):

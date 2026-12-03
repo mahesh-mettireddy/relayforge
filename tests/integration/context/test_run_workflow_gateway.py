@@ -17,6 +17,10 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from relayforge.infrastructure.context import PgContextStore, PiGatewayClient
+from relayforge.worker.activities.deterministic import (
+    DeterministicActivities,
+    deterministic_activity_functions,
+)
 from relayforge.worker.activities.model_budget import PgModelBudget
 from relayforge.worker.activities.planner import PlannerActivities, planner_activity_functions
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
@@ -46,7 +50,8 @@ async def test_a_run_without_a_provider_key_fails_with_model_unavailable(tempora
     planner = PlannerActivities(PgContextStore(connect), privacy, PiGatewayClient(gateway.url, gateway.secret),
                                 budget=PgModelBudget(worker_dsn))  # fmt: skip
     queue = "rf-t04-" + uuid.uuid4().hex[:8]
-    acts = [*run_activity_functions(RunActivities(worker_dsn)), *planner_activity_functions(planner)]
+    acts = [*run_activity_functions(RunActivities(worker_dsn)), *planner_activity_functions(planner),
+            *deterministic_activity_functions(DeterministicActivities(worker_dsn))]
     async with Worker(temporal.client, task_queue=queue, workflows=[RunWorkflow], activities=acts):
         handle = await temporal.client.start_workflow(
             "RunWorkflow", {"tenant_id": str(s.tenant), "run_id": str(s.run)},
