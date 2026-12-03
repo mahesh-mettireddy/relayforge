@@ -48,7 +48,10 @@ _FIXED_READ = """
    AND dep.state = 'CURRENT' AND dep.current_revision_no = pv.version_no
    AND cap.effect_class = 'READ' AND cap.credential_class = 'READ' AND cap.capability_key = %s
    AND cr.lifecycle_state = 'SHADOW_READY' AND cr.write_secret_ref IS NULL
-   AND c.protocol = 'SQL' AND c.current_revision_id = cr.id AND principal.status = 'ACTIVE'
+   AND c.protocol = 'SQL' AND principal.status = 'ACTIVE'
+   AND NOT EXISTS (SELECT 1 FROM connector_revisions newer
+                   WHERE newer.tenant_id = cr.tenant_id AND newer.connector_id = c.id
+                     AND newer.revision_no > cr.revision_no)
    AND EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = r.tenant_id
                AND m.principal_id = principal.id AND m.status = 'ACTIVE')
  LIMIT 2
