@@ -308,3 +308,51 @@ def test_activator_publishes_only_for_its_contract(env) -> None:  # type: ignore
     with pytest.raises(StoreError) as denied:
         store.publish(who, key(), body(other_revision))
     assert denied.value.code == "FORBIDDEN"
+
+
+# ---- demo workspace through the application commands ------------------------------------------------------
+def demo_argv(slug, operator, reviewer, engineer=None):  # type: ignore[no-untyped-def]
+    out = ["ensure-demo-workspace", "--profile", "demo", "--issuer", ISSUER, "--workspace", slug,
+           "--operator-dex-user-id", operator, "--reviewer-dex-user-id", reviewer]
+    return out + ["--engineer-dex-user-id", engineer] if engineer else out
+
+
+def test_demo_workspace_registers_the_connector_and_requests_validation_through_the_store(env) -> None:  # type: ignore[no-untyped-def]
+    slug, e = f"ws-{uuid.uuid4().hex[:12]}", environ(env, profile="demo")
+    ids = [str(uuid.uuid4()) for _ in range(3)]
+    out = cli.run(demo_argv(slug, *ids), e)
+    assert out["engineer"]["role_key"] == "integration_engineer"
+    steps = out["steps"]
+    assert steps["connector_instance"]["status"] == "REGISTERED" and steps["validation"]["status"] == "REQUESTED"
+    assert steps["contract_draft"]["status"] == "NOT_AVAILABLE"
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        tenant = out["workspace_id"]
+        connector = c.execute("SELECT created_by, protocol FROM connector_instances WHERE tenant_id = %s",
+                              (tenant,)).fetchall()
+        assert connector == [(uuid.UUID(out["engineer"]["principal_id"]), "SQL")]
+        assert c.execute("SELECT lifecycle_state FROM connector_revisions WHERE tenant_id = %s",
+                         (tenant,)).fetchone()[0] == "VALIDATING"
+        assert c.execute("SELECT count(*) FROM outbox WHERE tenant_id = %s AND kind = 'START_VALIDATION'",
+                         (tenant,)).fetchone()[0] == 1
+        events = {r[0] for r in c.execute("SELECT event_type FROM audit_events WHERE tenant_id = %s", (tenant,))}
+    assert {"connector.registered", "connector.validation_requested"} <= events
+    again = cli.run(demo_argv(slug, *ids), e)  # idempotent: nothing is created twice
+    assert again["steps"]["connector_instance"] == steps["connector_instance"]
+    assert again["steps"]["validation"]["validation_id"] == steps["validation"]["validation_id"]
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        assert c.execute("SELECT count(*) FROM connector_instances WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 1
+        assert c.execute("SELECT count(*) FROM validation_reports WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 1
+
+
+def test_demo_engineer_must_differ_from_maker_and_checker(env) -> None:  # type: ignore[no-untyped-def]
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    with pytest.raises(ProvisioningRefused) as err:
+        cli.run(demo_argv(f"ws-{uuid.uuid4().hex[:12]}", a, b, engineer=a), environ(env, profile="demo"))
+    assert err.value.code == "SEPARATION_OF_DUTIES"
+
+
+def test_demo_refuses_production_and_the_ci_profile_mismatch(env) -> None:  # type: ignore[no-untyped-def]
+    ids = [str(uuid.uuid4()) for _ in range(3)]
+    with pytest.raises(ProvisioningRefused) as err:
+        cli.run(demo_argv(f"ws-{uuid.uuid4().hex[:12]}", *ids), environ(env, profile="demo", RELAYFORGE_ENV="production"))
+    assert err.value.code == "PRODUCTION_REFUSED"

@@ -26,12 +26,12 @@ from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
 from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
 from relayforge.application.provisioning.service import ProvisioningService
-from relayforge.infrastructure.provisioning import PgProvisioningRepository
+from relayforge.infrastructure.provisioning import PgDemoSteps, PgProvisioningRepository
 
 
-def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str) -> None:
+def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str, *, required: bool = True) -> None:
     flag = f"--{prefix}-" if prefix else "--"
-    group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group(required=required)
     group.add_argument(f"{flag}subject", dest=f"{prefix or 'member'}_subject",
                        help=f"{label}: the ID token `sub` claim, used as given")
     group.add_argument(f"{flag}dex-user-id", dest=f"{prefix or 'member'}_dex_user_id",
@@ -81,6 +81,9 @@ def build_parser() -> argparse.ArgumentParser:
     common(demo)
     _add_identity(demo, "operator", "operator (maker)")
     _add_identity(demo, "reviewer", "reviewer (checker)")
+    _add_identity(
+        demo, "engineer", "integration engineer (optional, registers the connector)", required=False
+    )
     register = sub.add_parser("register-ci-sql-read", help="bind the fixed synthetic READ capability")
     common(register)
     _add_identity(register, "", "existing CI connector author")
@@ -143,12 +146,19 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             ttl_minutes=args.ttl_minutes,
         )
         return {"profile": args.profile, **scoped_result.to_json()}
+    engineer = (
+        _identity(args, "engineer")
+        if args.engineer_subject is not None or args.engineer_dex_user_id is not None
+        else None
+    )
     return {
         "profile": args.profile,
         **service.ensure_demo_workspace(
             workspace_slug=args.workspace,
             operator=_identity(args, "operator"),
             reviewer=_identity(args, "reviewer"),
+            engineer=engineer,
+            steps=PgDemoSteps(lambda: psycopg.connect(dsn)) if engineer is not None else None,
         ),
     }
 

@@ -12,7 +12,7 @@ from uuid import UUID
 from relayforge.application.provisioning import guard
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import SLUG, Identity, MemberPlan, MemberResult
-from relayforge.application.provisioning.ports import ProvisioningRepository
+from relayforge.application.provisioning.ports import DemoSteps, ProvisioningRepository
 from relayforge.application.provisioning.roles import (
     MAX_SCOPED_TTL_MINUTES,
     ORDINARY_SEPARATED_FROM_SCOPED,
@@ -38,22 +38,25 @@ class DemoStep:
         return {"status": NOT_AVAILABLE, "reason": self.reason, **self.intended}
 
 
-# No application service writes these yet (API-011 POST /v1/connectors, contract drafts and the
-# reconciliation records are unimplemented). They are reported, never written with raw SQL.
+# Steps that no approved application command performs for the demo profile. They are reported, never written
+# with raw SQL. The connector steps become real when an integration engineer is given (`DemoSteps`).
 DEMO_STEPS: tuple[DemoStep, ...] = (
     DemoStep(
         "connector_instance",
-        "no application service registers connector instances yet (API-011 is not implemented)",
+        "no engineer was given, so no principal may register the connector (API-011)",
         {"source": "examples/financial-reconciliation", "name": "example-postgres", "protocol": "SQL"},
     ),
     DemoStep(
         "connector_revision",
-        "no application service creates connector revisions yet (API-011 is not implemented)",
+        "no engineer was given, so no principal may create the revision (API-011)",
         {"read_secret_ref_names": ["example_pg_reader"], "write_secret_ref": None},
     ),
     DemoStep(
         "contract_draft",
-        "no contract service exists yet (API contract endpoints are not implemented)",
+        (
+            "a draft needs prompt, model profile, policy and privacy versions and a validated READ"
+            " capability. No approved command writes those versions for the demo profile"
+        ),
         {"contract": "financial-reconciliation"},
     ),
     DemoStep(
@@ -132,16 +135,40 @@ class ProvisioningService:
         return self._repository.ensure_member(plan)
 
     def ensure_demo_workspace(
-        self, *, workspace_slug: str, operator: Identity, reviewer: Identity
+        self,
+        *,
+        workspace_slug: str,
+        operator: Identity,
+        reviewer: Identity,
+        engineer: Identity | None = None,
+        steps: DemoSteps | None = None,
     ) -> dict[str, object]:
-        """Maker (operator) and checker (reviewer) are two distinct principals (SEC-27, SEC-75)."""
-        if (operator.issuer, operator.subject) == (reviewer.issuer, reviewer.subject):
-            raise ProvisioningRefused("SEPARATION_OF_DUTIES", "operator and reviewer must differ")
+        """Maker (operator) and checker (reviewer) are two distinct principals (SEC-27, SEC-75).
+
+        With an `engineer` and `steps`, the connector is registered and its validation requested through the
+        application commands, as that engineer. Without them nothing but identities is written. Steps that no
+        approved command can perform are reported as NOT_AVAILABLE and never written with raw SQL."""
+        people = {(i.issuer, i.subject) for i in (operator, reviewer)}
+        if len(people) != 2 or (engineer is not None and (engineer.issuer, engineer.subject) in people):
+            raise ProvisioningRefused("SEPARATION_OF_DUTIES", "operator, reviewer and engineer must differ")
+        if (engineer is None) != (steps is None):
+            raise ProvisioningRefused("DEMO_STEPS_INVALID", "an engineer and the demo steps come together")
         maker = self.ensure_member(workspace_slug=workspace_slug, identity=operator, role_key="operator")
         checker = self.ensure_member(workspace_slug=workspace_slug, identity=reviewer, role_key="reviewer")
-        return {
+        out: dict[str, object] = {
             "workspace_id": str(maker.tenant_id),
             "operator": maker.to_json(),
             "reviewer": checker.to_json(),
-            "steps": {s.name: s.to_json() for s in DEMO_STEPS},
         }
+        pending = {s.name: s.to_json() for s in DEMO_STEPS}
+        if engineer is not None and steps is not None:
+            member = self.ensure_member(
+                workspace_slug=workspace_slug, identity=engineer, role_key="integration_engineer"
+            )
+            out["engineer"] = member.to_json()
+            registered = steps.register_connector(member.tenant_id, member.principal_id)
+            pending.pop("connector_instance")
+            pending.pop("connector_revision")
+            pending.update(registered)  # type: ignore[arg-type]
+        out["steps"] = pending
+        return out
