@@ -375,3 +375,13 @@ def test_cli_binds_only_the_current_synthetic_sql_read_revision(env):  # type: i
             "SELECT count(*) FROM audit_events WHERE tenant_id = %s AND event_type = 'provisioning.ci_read_registered'",
             (caller.tenant_id,),
         ).fetchone() == (1,)
+
+
+def test_worker_fixture_query_has_no_binding_for_unknown_run(env):  # type: ignore[no-untyped-def]
+    from unittest.mock import MagicMock
+
+    from relayforge.application.provisioning.ci_fixture import sql_manifest
+    from relayforge.worker.activities.sql_read_step import CiSqlReadStepExecutor
+
+    executor = CiSqlReadStepExecutor(env.dsn["rf_worker"], MagicMock(), MagicMock())
+    assert executor._load(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), sql_manifest()["capability"]["key"]) is None  # noqa: SLF001

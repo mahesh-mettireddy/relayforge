@@ -57,6 +57,7 @@ from relayforge.worker.activities.reconcile import ReconcileActivities, Reconcil
 from relayforge.worker.activities.run_lifecycle import RunActivities
 from relayforge.worker.activities.shadow import ShadowActivities
 from relayforge.worker.activities.shadow_explain import ShadowExplainActivities
+from relayforge.worker.activities.sql_read_step import CiSqlReadStepExecutor
 from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.activities.validation_targets import SqlTargetFactory
 from relayforge.worker.registry import build_registry
@@ -225,8 +226,7 @@ async def main() -> None:
     grader_dsn = service_dsn("rf_grader", "pg_grader")  # explicit failure when the secret file is missing
     registry = build_registry(
         reconcile=ReconcileActivities(dsn, client, ReconcileConfig(task_queue)),
-        # No READ step executor is bound yet, so a READ step fails the run with READ_EXECUTOR_UNAVAILABLE.
-        run=RunActivities(dsn),
+        run=RunActivities(dsn, CiSqlReadStepExecutor(dsn, FileSecretResolver(_secrets_dir()), privacy)),
         planner=planner,
         shadow=ShadowActivities(
             ForgeRegistry(shadow_state, privacy), shadow_state.spec_for, shadow_state.grants_for
