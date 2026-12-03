@@ -11,6 +11,7 @@ import { useSession } from "../../session/SessionProvider";
 import { AuditPanel } from "./AuditPanel";
 import { CommandsPanel } from "./CommandsPanel";
 import { ActionsPanel, ArtifactsPanel } from "./RunPanels";
+import { ShadowComparisonPanel } from "./ShadowComparisonPanel";
 import { QueryBoundary, type Run, RunStatusBadge, runPath, Time } from "./runModel";
 import { useCursor } from "./useCursor";
 
@@ -273,6 +274,7 @@ function RunDetail({ id }: { id: string }) {
                 { id: "receipts", label: "Receipts", content: <ReceiptsAndErrors runId={id} canReconcile={canReconcile} mode="receipts" /> },
                 { id: "errors", label: "Errors", content: <ReceiptsAndErrors runId={id} canReconcile={canReconcile} mode="errors" /> },
                 { id: "commands", label: "Commands", content: <CommandsPanel runId={id} /> },
+                { id: "comparison", label: "Shadow comparison", content: <ShadowComparisonPanel runId={id} /> },
                 { id: "artifacts", label: "Artifacts", content: <ArtifactsPanel runId={id} /> },
                 { id: "audit", label: "Audit", content: <AuditPanel runId={id} runCreatedAt={run.created_at} /> },
               ]}

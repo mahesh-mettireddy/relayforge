@@ -15,6 +15,7 @@ import { scalar } from "../context/contextModel";
 import { commandPhase, CommandRow, commandsKey } from "../runs/CommandsPanel";
 import { RunPicker } from "../runs/RunPicker";
 import { ActionDetail, ActionsPanel, ArtifactsPanel } from "../runs/RunPanels";
+import { ShadowComparisonPanel } from "../runs/ShadowComparisonPanel";
 import { type ActionView, type Command, type CommandType, isUncertain, QueryBoundary, type Run, RunStatusBadge, runPath, Time, toRecord, type RunEvent } from "../runs/runModel";
 import { ApprovalDrawer } from "./ApprovalDrawer";
 import { MissionGraph, MissionList } from "./MissionGraph";
@@ -303,6 +304,7 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
                   </ol>
                 ),
             },
+            { id: "comparison", label: "Shadow comparison", content: <ShadowComparisonPanel runId={runId} /> },
             {
               id: "evidence",
               label: "Sanitized evidence",
