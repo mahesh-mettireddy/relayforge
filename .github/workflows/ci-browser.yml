@@ -110,7 +110,17 @@ jobs:
       - name: Provision the CI identity (supported entry point)
         run: python3 scripts/ci/provision_ci_identity.py --workspace-isolation --with-connector-author
       - name: Start the disposable SQL fixture
-        run: docker compose -f deploy/compose/compose.yml -f examples/compose.demo.yml up -d --no-deps --wait --wait-timeout 90 example-postgres
+        run: |
+          # The fixture is synthetic and its init scripts must be readable by the container's postgres user.
+          chmod -R a+rX examples/financial-reconciliation/db
+          compose=(docker compose -f deploy/compose/compose.yml -f examples/compose.demo.yml)
+          "${compose[@]}" up -d --no-deps --wait --wait-timeout 90 example-postgres
+          "${compose[@]}" exec -T example-postgres sh -es <<'SH'
+          export PGPASSWORD="$(cat /run/secrets/example_pg_reader)"
+          result="$(psql -X -h 127.0.0.1 -U example_reader -d example -Atq -v ON_ERROR_STOP=1 \
+            -c 'SHOW transaction_read_only' -c 'SELECT EXISTS (SELECT 1 FROM settlement_ledger_v)')"
+          test "$result" = "$(printf 'on\nt')"
+          SH
       - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
         # Fails closed. Verifies the identity created by the provisioning step above. Never skipped, never softened.
         run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080 --register-example-connector
