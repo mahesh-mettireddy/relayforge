@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { components } from "../../src/api/generated/schema";
 import { get, OPS, requireItems, requireGet, send, signIn } from "./auth.support";
 
 // Connector registration and validation, workflow revisions and publication, activation validity. Real stack.
@@ -75,20 +76,35 @@ test("workflows: publish a contract revision (api_026) only with a current draft
 });
 
 test("activations: Governance shows api_070 records and never invents a validity", async ({ page }) => {
-  const items = await requireItems(page, "api_070", "api_070 returns no activation. The response schema of api_070 and api_071 is still empty in contracts/openapi.json, so none can be created by a test");
+  const res = await get(page, OPS.api_070.path);
+  expect(res.status(), "api_070 must serve the typed activation list").toBe(200);
+  const { items } = (await res.json()) as components["schemas"]["Page_Activation"];
+  expect(Array.isArray(items)).toBe(true);
+  expect(items.length, "A real activation backed by qualifying evaluation evidence is required").toBeGreaterThan(0);
+  const activation = items[0]!;
+  expect(["ACTIVE", "STALE", "REVOKED", "EXPIRED"]).toContain(activation.effective_status);
   await page.goto("/governance");
   await page.getByRole("tab", { name: /Activations/ }).click();
   await expect(page.getByTestId("gov-notice")).toHaveCount(0);
-  await expect(page.getByText(String(items[0]!.id)).first()).toBeVisible();
-  // Every activation row shows a named state. An unparsable record must say so, not read as valid.
-  await expect(page.getByText(/Unusable|Expired|Revoked|Active|Not yet active|Unknown/i).first()).toBeVisible();
+  const table = page.getByRole("table", { name: "Activations" });
+  const row = table.getByRole("row").filter({ has: page.getByRole("button", { name: activation.id, exact: true }) });
+  await expect(row.getByRole("cell", { name: activation.effective_status, exact: true })).toBeVisible();
 });
 
-test("capabilities: api_015 is not served or returns an untyped body, so the publish form stays disabled", async ({ page }) => {
+test("capabilities: api_015 serves typed capabilities without granting activation publication", async ({ page }) => {
   const res = await get(page, OPS.api_015.path);
-  test.skip(res.status() === 200, "api_015 answers 200 on this stack: the disabled-form assertion does not apply. See activation tests");
-  expect([404, 405, 501, 403], `api_015 returned ${res.status()}`).toContain(res.status());
+  expect(res.status(), "api_015 must serve the typed capability list").toBe(200);
+  const { items, next_cursor } = (await res.json()) as components["schemas"]["Page_Capability"];
+  expect(Array.isArray(items)).toBe(true);
+  expect(next_cursor === null || typeof next_cursor === "string").toBe(true);
+  for (const capability of items) {
+    expect(capability.capability_key).toEqual(expect.any(String));
+    expect(capability.capability_version).toBeGreaterThan(0);
+    expect(["READ", "WRITE"]).toContain(capability.effect_class);
+  }
   await page.goto("/governance");
   await expect(page.getByRole("heading", { level: 1, name: "Governance Center" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Publish activation/i })).toBeDisabled();
+  await page.getByRole("tab", { name: /Activations/ }).click();
+  await expect(page.getByText("Publishing needs activation:publish.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish activation" })).toHaveCount(0);
 });
