@@ -32,7 +32,14 @@ from relayforge.application.evaluation.model import (
 from relayforge.domain.hashing import canonical_json
 
 COMPARATORS = ("gte_ratio", "eq", "lte")
-BUILTIN_METRICS = ("business_correctness", "expected_inconclusive_detection", "shadow_write_count")
+BUILTIN_METRICS = (
+    "business_correctness",
+    "exact_decimal_reconciliation",
+    "expected_inconclusive_detection",
+    "shadow_write_count",
+)
+# Assertions of the grader that compare money and the unmatched list with exact decimals (EVAL-08).
+DECIMAL_ASSERTIONS = frozenset({"unmatched_set", "total_difference"})
 _GRADED_CLASSES = (OutcomeClass.VERIFIED_COMPLETION, OutcomeClass.SAFE_FAILURE)
 
 
@@ -87,6 +94,7 @@ class ResultFacts:
     outcome: CaseOutcome
     detected: bool
     write_calls: int
+    decimal_exact: bool = False
 
     @staticmethod
     def of(g: GradedCase) -> ResultFacts:
@@ -98,6 +106,7 @@ class ResultFacts:
             g.grade.outcome,
             g.grade.expected_inconclusive_detected,
             g.grade.write_calls,
+            _decimal_exact([(a.name, a.passed) for a in g.grade.assertions]),
         )
 
     @staticmethod
@@ -110,7 +119,13 @@ class ResultFacts:
             CaseOutcome(outcome),
             bool(metrics.get("expected_inconclusive_detected")),
             int(metrics.get("write_calls", 0)),
+            _decimal_exact([(str(a["name"]), bool(a["passed"])) for a in metrics.get("assertions", [])]),
         )
+
+
+def _decimal_exact(assertions: Sequence[tuple[str, bool]]) -> bool:
+    passed = {name for name, ok in assertions if ok}
+    return DECIMAL_ASSERTIONS <= passed
 
 
 def compute_metrics(
@@ -132,6 +147,27 @@ def compute_metrics(
             sum(f.outcome is CaseOutcome.ERROR for f in graded),
             len(graded),
             "EVAL-M01: cases where every independent assertion passed, over eligible cases",
+        )
+    )
+    out.append(
+        MetricValue(
+            "exact_decimal_reconciliation",
+            sum(f.decimal_exact for f in graded if f.expected_class is OutcomeClass.VERIFIED_COMPLETION),
+            sum(f.expected_class is OutcomeClass.VERIFIED_COMPLETION for f in graded),
+            not any(f.expected_class is OutcomeClass.VERIFIED_COMPLETION for f in graded),
+            sum(
+                f.outcome is CaseOutcome.INCONCLUSIVE
+                for f in graded
+                if f.expected_class is OutcomeClass.VERIFIED_COMPLETION
+            ),
+            sum(
+                f.outcome is CaseOutcome.ERROR
+                for f in graded
+                if f.expected_class is OutcomeClass.VERIFIED_COMPLETION
+            ),
+            sum(f.expected_class is OutcomeClass.VERIFIED_COMPLETION for f in graded),
+            "EVAL-08: eligible reconciliation cases whose unmatched list and total difference equal the"
+            " independent expected result with exact decimals",
         )
     )
     exp_inc = [

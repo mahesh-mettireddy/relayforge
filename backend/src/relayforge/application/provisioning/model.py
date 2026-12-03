@@ -1,6 +1,7 @@
 """Requests and results of the provisioning service. Results carry IDs and flags only."""
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from relayforge.application.provisioning.errors import ProvisioningRefused
@@ -41,6 +42,11 @@ class MemberPlan:
     role_key: str
     grants: tuple[GrantSpec, ...]
     separated_from: frozenset[str]
+    # Scoped roles only: the single resource every `scoped` grant names, its table, the grant expiry, and the
+    # rule that the workspace must already exist (a scoped role never creates a workspace).
+    resource_id: UUID | None = None
+    resource_table: str | None = None
+    expires_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,8 @@ class MemberResult:
     principal_created: bool
     membership_created: bool
     grants_created: int
+    resource_id: UUID | None = None
+    expires_at: datetime | None = None
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -62,6 +70,8 @@ class MemberResult:
             "membership_id": str(self.membership_id),
             "role_key": self.role_key,
             "grant_ids": [str(g) for g in self.grant_ids],
+            **({"resource_id": str(self.resource_id)} if self.resource_id else {}),
+            **({"expires_at": self.expires_at.isoformat()} if self.expires_at else {}),
             "created": {
                 "workspace": self.tenant_created,
                 "principal": self.principal_created,

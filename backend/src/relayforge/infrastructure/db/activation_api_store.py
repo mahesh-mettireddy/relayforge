@@ -221,7 +221,17 @@ class ActivationApiStore:
             key=key,
             request=body,
             work=work,
+            # A scoped activator holds activation:publish for one named contract. A tenant-wide grant matches.
+            resource_id=self._contract_of(caller, UUID(str(body["contract_revision_id"]))),
         )
+
+    def _contract_of(self, caller: Caller, revision_id: UUID) -> UUID | None:
+        with self._connect() as conn, tenant_transaction(conn, caller.tenant_id):
+            row = conn.execute(
+                "SELECT contract_id FROM contract_revisions WHERE tenant_id = %s AND id = %s",
+                (caller.tenant_id, revision_id),
+            ).fetchone()
+        return UUID(str(row[0])) if row is not None else None
 
     def revoke(self, caller: Caller, activation_id: UUID, key: str, if_match: int, reason: str) -> Outcome:
         def work(conn: "psycopg.Connection[TupleRow]") -> Done:

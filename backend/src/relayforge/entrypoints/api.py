@@ -27,6 +27,8 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import psycopg
 from fastapi import Depends, FastAPI
@@ -58,6 +60,7 @@ from relayforge.api.profiles import build_profiles_router
 from relayforge.api.run_reads import build_run_reads_router
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.application.evaluation.declaration import ThresholdDeclarationError
 from relayforge.application.evaluation.verdict import validate_thresholds
 from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
@@ -78,6 +81,7 @@ from relayforge.infrastructure.db.profile_store import ModelProfileStore, Prompt
 from relayforge.infrastructure.db.run_read_store import RunReadStore
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
+from relayforge.infrastructure.evaluation import load_declared_thresholds
 from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
 from relayforge.infrastructure.identity.jwks import HttpJwksSource, JwksSource, JwksTokenVerifier
 from relayforge.infrastructure.identity.sessions import SessionService
@@ -145,12 +149,24 @@ class ApiSettings:
 
 def eval_settings_from_env(env: Mapping[str, str]) -> EvalSettings:
     path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_FILE") or "").strip()
+    declaration_path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_DECLARATION_FILE") or "").strip()
     thresholds = None
+    declaration: dict[str, Any] | None = None
     if path:
+        # A declaration next to the file (`<name>.declaration.json`) is verified even when it is not named.
+        sibling = Path(path).with_suffix(".declaration.json")
+        if not declaration_path and sibling.is_file():
+            declaration_path = str(sibling)
         try:
-            with open(path, encoding="utf-8") as handle:
-                thresholds = json.load(handle)
-            validate_thresholds(thresholds)
+            if declaration_path:
+                thresholds, verified = load_declared_thresholds(Path(path), Path(declaration_path))
+                declaration = verified.to_json()
+            else:
+                with open(path, encoding="utf-8") as handle:
+                    thresholds = json.load(handle)
+                validate_thresholds(thresholds)
+        except ThresholdDeclarationError as exc:
+            raise ApiConfigError(f"the evaluation thresholds do not match their declaration: {exc}") from exc
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ApiConfigError(
                 "RELAYFORGE_EVAL_THRESHOLDS_FILE is not a readable, valid thresholds file"
@@ -159,6 +175,7 @@ def eval_settings_from_env(env: Mapping[str, str]) -> EvalSettings:
         thresholds,
         f"python-{platform.python_version()}",
         (env.get("RELAYFORGE_APP_VERSION") or "unknown")[:100],
+        declaration,
     )
 
 

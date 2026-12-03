@@ -3,3 +3,4 @@
 from relayforge.infrastructure.provisioning.repository import (
     PgProvisioningRepository as PgProvisioningRepository,
 )
+from relayforge.infrastructure.provisioning.workspace_steps import PgDemoSteps as PgDemoSteps

@@ -24,14 +24,14 @@ from relayforge.application.provisioning import guard
 from relayforge.application.provisioning.dex import LOCAL_CONNECTOR_ID, dex_subject
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
-from relayforge.application.provisioning.roles import ROLE_GRANTS
+from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
 from relayforge.application.provisioning.service import ProvisioningService
-from relayforge.infrastructure.provisioning import PgProvisioningRepository
+from relayforge.infrastructure.provisioning import PgDemoSteps, PgProvisioningRepository
 
 
-def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str) -> None:
+def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str, *, required: bool = True) -> None:
     flag = f"--{prefix}-" if prefix else "--"
-    group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group(required=required)
     group.add_argument(f"{flag}subject", dest=f"{prefix or 'member'}_subject",
                        help=f"{label}: the ID token `sub` claim, used as given")
     group.add_argument(f"{flag}dex-user-id", dest=f"{prefix or 'member'}_dex_user_id",
@@ -62,10 +62,28 @@ def build_parser() -> argparse.ArgumentParser:
     member.add_argument("--role", required=True, choices=sorted(ROLE_GRANTS))
     member.add_argument("--workspace-name", default=None)
 
+    scoped = sub.add_parser(
+        "ensure-scoped-member",
+        help="ensure a short-lived publisher, evaluator or activator bound to one named resource",
+    )
+    common(scoped)
+    _add_identity(scoped, "", "member")
+    scoped.add_argument("--role", required=True, choices=sorted(SCOPED_ROLE_GRANTS))
+    scoped.add_argument(
+        "--resource-id", required=True, type=UUID,
+        help="publisher and activator: the contract ID. evaluator: the evaluation dataset ID",
+    )
+    scoped.add_argument(
+        "--ttl-minutes", type=int, default=60, help=f"grant lifetime, 1 to {MAX_SCOPED_TTL_MINUTES}"
+    )
+
     demo = sub.add_parser("ensure-demo-workspace", help="ensure the demo workspace, maker and checker")
     common(demo)
     _add_identity(demo, "operator", "operator (maker)")
     _add_identity(demo, "reviewer", "reviewer (checker)")
+    _add_identity(
+        demo, "engineer", "integration engineer (optional, registers the connector)", required=False
+    )
     register = sub.add_parser("register-ci-sql-read", help="bind the fixed synthetic READ capability")
     common(register)
     _add_identity(register, "", "existing CI connector author")
@@ -119,12 +137,28 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             workspace_name=args.workspace_name,
         )
         return {"profile": args.profile, **result.to_json()}
+    if args.command == "ensure-scoped-member":
+        scoped_result = service.ensure_scoped_member(
+            workspace_slug=args.workspace,
+            identity=_identity(args, ""),
+            role_key=args.role,
+            resource_id=args.resource_id,
+            ttl_minutes=args.ttl_minutes,
+        )
+        return {"profile": args.profile, **scoped_result.to_json()}
+    engineer = (
+        _identity(args, "engineer")
+        if args.engineer_subject is not None or args.engineer_dex_user_id is not None
+        else None
+    )
     return {
         "profile": args.profile,
         **service.ensure_demo_workspace(
             workspace_slug=args.workspace,
             operator=_identity(args, "operator"),
             reviewer=_identity(args, "reviewer"),
+            engineer=engineer,
+            steps=PgDemoSteps(lambda: psycopg.connect(dsn)) if engineer is not None else None,
         ),
     }
 

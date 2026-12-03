@@ -1,0 +1,9 @@
+{
+  "dataset_hash": "a9a646db884ebfe72611d68e9b89f2800eddacf8b52ee6735cdf4e5c03f3de33",
+  "declared_at": "2026-12-03T21:21:12Z",
+  "file_sha256": "2aec3371c70dac28a0da6b861b04071912579aee9334748477a8a106c4df11ef",
+  "grader_hash": "f9ea252287143c939543ff02a48d51fb9ae71d3970a0a980166fa581ebf0e2c0",
+  "schema_version": 1,
+  "threshold_hash": "7e8d0107e8aa3d92621712c5840bb85f060beb8f2d48d64a4ee8f7b90d9c7325",
+  "thresholds_file": "thresholds.v1.json"
+}

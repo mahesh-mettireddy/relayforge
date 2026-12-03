@@ -29,6 +29,7 @@ from relayforge.application.provisioning.model import (
     MemberPlan,
     MemberResult,
 )
+from relayforge.application.provisioning.roles import SCOPED_RESOURCE_TABLE
 from relayforge.domain.ids import PrincipalId, TenantId
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
 
@@ -158,6 +159,10 @@ class PgProvisioningRepository:
             ).fetchone()
             if row is not None and row[1] != "ACTIVE":
                 raise ProvisioningRefused("WORKSPACE_NOT_ACTIVE", "the workspace exists but is not ACTIVE")
+            if plan.resource_table is not None and row is None:
+                raise ProvisioningRefused(
+                    "WORKSPACE_NOT_PROVISIONED", "a scoped role never creates a workspace"
+                )
             tenant_id: UUID = row[0] if row is not None else uuid.uuid4()
             with tenant_transaction(conn, tenant_id):
                 return self._apply(conn, plan, tenant_id, tenant_exists=row is not None)
@@ -167,6 +172,7 @@ class PgProvisioningRepository:
         self, conn: "psycopg.Connection[TupleRow]", plan: MemberPlan, tenant_id: UUID, *, tenant_exists: bool
     ) -> MemberResult:
         provisioner = self._provisioner(conn, plan, tenant_id, tenant_exists)
+        self._require_resource(conn, plan, tenant_id)
         ident = plan.identity
         existing = conn.execute(
             "SELECT id, status FROM principals WHERE tenant_id = %s AND issuer = %s AND subject = %s",
@@ -216,28 +222,39 @@ class PgProvisioningRepository:
         grant_ids: list[UUID] = []
         created_permissions: list[str] = []
         for spec in plan.grants:
+            resource_id = plan.resource_id if spec.scoped else None
+            # An ordinary grant never expires. Every grant of a scoped role expires, and is reused only while
+            # it is unexpired and still matches the same resource.
+            expiry = (
+                "expires_at > now()" if plan.expires_at is not None else "expires_at IS NULL"
+            )
             found = conn.execute(
-                "SELECT id FROM grants WHERE tenant_id = %s AND principal_id = %s AND permission = %s"
-                " AND resource_type = %s AND resource_id IS NULL AND status = 'ACTIVE' AND expires_at IS NULL"
-                " ORDER BY created_at, id LIMIT 1",
-                (tenant_id, principal_id, spec.permission, spec.resource_type),
+                "SELECT id FROM grants WHERE tenant_id = %s AND principal_id = %s AND permission = %s"  # noqa: S608
+                " AND resource_type = %s AND resource_id IS NOT DISTINCT FROM %s AND status = 'ACTIVE'"
+                f" AND {expiry} ORDER BY created_at, id LIMIT 1",
+                (tenant_id, principal_id, spec.permission, spec.resource_type, resource_id),
             ).fetchone()
             if found is not None:
                 grant_ids.append(found[0])
                 continue
             grant_id = uuid.uuid4()
             conn.execute(
-                "INSERT INTO grants (tenant_id, id, principal_id, permission, resource_type, status,"
-                " granted_by)"
-                " VALUES (%s,%s,%s,%s,%s,'ACTIVE',%s)",
-                (tenant_id, grant_id, principal_id, spec.permission, spec.resource_type, provisioner),
+                "INSERT INTO grants (tenant_id, id, principal_id, permission, resource_type, resource_id,"
+                " status, expires_at, granted_by)"
+                " VALUES (%s,%s,%s,%s,%s,%s,'ACTIVE',%s,%s)",
+                (
+                    tenant_id, grant_id, principal_id, spec.permission, spec.resource_type, resource_id,
+                    plan.expires_at, provisioner,
+                ),
             )
             grant_ids.append(grant_id)
             created_permissions.append(spec.permission)
         if created_permissions:
             self._audit(conn, plan, tenant_id, provisioner, "provisioning.grants_created",
                         {"principal_id": str(principal_id), "role_key": plan.role_key,
-                         "permissions": created_permissions})
+                         "permissions": created_permissions,
+                         **({"resource_id": str(plan.resource_id), "expires_at": plan.expires_at.isoformat()}
+                            if plan.resource_id and plan.expires_at else {})})
 
         if tenant_exists and (principal_created or membership_created or created_permissions):
             # API_CONTRACTS API-111, API-114: authorization changes bump the revocation epoch.
@@ -256,7 +273,24 @@ class PgProvisioningRepository:
             principal_created=principal_created,
             membership_created=membership_created,
             grants_created=len(created_permissions),
+            resource_id=plan.resource_id,
+            expires_at=plan.expires_at,
         )
+
+    @staticmethod
+    def _require_resource(
+        conn: "psycopg.Connection[TupleRow]", plan: MemberPlan, tenant_id: UUID
+    ) -> None:
+        if plan.resource_table is None:
+            return
+        if plan.resource_table not in SCOPED_RESOURCE_TABLE.values() or plan.resource_id is None:
+            raise ProvisioningRefused("RESOURCE_INVALID", "a scoped role needs a known resource")
+        found = conn.execute(
+            f"SELECT 1 FROM {plan.resource_table} WHERE tenant_id = %s AND id = %s",  # noqa: S608
+            (tenant_id, plan.resource_id),
+        ).fetchone()
+        if found is None:
+            raise ProvisioningRefused("RESOURCE_NOT_FOUND", "the named resource is not in this workspace")
 
     def _provisioner(
         self, conn: "psycopg.Connection[TupleRow]", plan: MemberPlan, tenant_id: UUID, tenant_exists: bool
