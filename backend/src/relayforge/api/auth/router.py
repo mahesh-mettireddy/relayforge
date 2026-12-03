@@ -6,6 +6,7 @@ select a workspace only among their memberships. Tokens are read from the Author
 never from a URL.
 """
 import hmac
+import logging
 from collections.abc import Callable
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -14,15 +15,17 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from relayforge.api.auth import login_state
+from relayforge.api.auth.errors import request_id
 from relayforge.api.common import decode_cursor, encode_cursor, errors
 from relayforge.api.problem import ApiError
 from relayforge.api.schemas import Me, Page, SwitchWorkspaceRequest, Workspace
 from relayforge.infrastructure.identity.config import IdentitySettings
-from relayforge.infrastructure.identity.errors import AuthInvalid, AuthRequired, CsrfFailed
+from relayforge.infrastructure.identity.errors import AuthError, AuthInvalid, AuthRequired, CsrfFailed
 from relayforge.infrastructure.identity.jwks import JwksTokenVerifier
 from relayforge.infrastructure.identity.oidc import build_login_request, exchange_code
 from relayforge.infrastructure.identity.sessions import AuthenticatedIdentity, IssuedSession, SessionService
 
+LOGGER = logging.getLogger(__name__)
 SESSION_COOKIE = "__Host-rf_session"
 CSRF_COOKIE = "__Host-rf_csrf"
 LOGIN_COOKIE = "__Host-rf_login"
@@ -115,13 +118,18 @@ def build_router(auth: Authenticator) -> APIRouter:
         state: Annotated[str, Query(max_length=256)],
         workspace: Annotated[str | None, Query(max_length=63)] = None,
     ) -> RedirectResponse:
-        expected_state, nonce, verifier = login_state.unseal(
-            auth.settings.signing_key, request.cookies.get(LOGIN_COOKIE)
-        )
-        if not hmac.compare_digest(state, expected_state):
-            raise AuthInvalid("The login state does not match.")
-        claims = auth.verifier.verify(auth._exchange(auth.settings, code, verifier), expected_nonce=nonce)
-        chosen = auth.sessions.select_workspace(claims.issuer, claims.subject, workspace)
+        try:
+            expected_state, nonce, verifier = login_state.unseal(
+                auth.settings.signing_key, request.cookies.get(LOGIN_COOKIE)
+            )
+            if not hmac.compare_digest(state, expected_state):
+                raise AuthInvalid("The login state does not match.")
+            claims = auth.verifier.verify(auth._exchange(auth.settings, code, verifier), expected_nonce=nonce)
+            chosen = auth.sessions.select_workspace(claims.issuer, claims.subject, workspace)
+        except AuthError as exc:
+            # Only the typed code and the request ID. Never the code, state, token, subject or email.
+            LOGGER.warning("login callback failed code=%s request_id=%s", exc.code, request_id(request))
+            raise
         # A fresh session per login, and any previous cookie of this browser is revoked (session fixation).
         auth.sessions.revoke(request.cookies.get(SESSION_COOKIE))
         issued = auth.sessions.create(chosen)

@@ -57,6 +57,18 @@ def evaluate_me(status: int, body: str) -> list[str]:
     return out
 
 
+def callback_failure(status: int, url: str, body: str) -> str:
+    """Safe description of a failed login redirect chain: HTTP status, path and the error envelope `code` only."""
+    path = urllib.parse.urlsplit(url).path
+    try:
+        parsed = json.loads(body)
+        code = parsed.get("code") if isinstance(parsed, dict) else None
+    except ValueError:
+        code = None
+    code = code if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,64}", code) else "none"
+    return f"login failed: {path} returned HTTP {status}, error code {code}"
+
+
 def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
     jar = http.cookiejar.CookieJar(AnyScheme())
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -66,12 +78,18 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
     if not action:
         raise SystemExit("login failed: the identity provider did not show a password form")
     data = urllib.parse.urlencode({"login": user, "password": password}).encode()
-    with opener.open(urllib.request.Request(action, data=data), timeout=30) as resp:
-        resp.read()
-        landed = resp.geturl()
+    try:
+        with opener.open(urllib.request.Request(action, data=data), timeout=30) as resp:
+            resp.read()
+            landed = resp.geturl()
+    except urllib.error.HTTPError as err:
+        raise SystemExit(callback_failure(err.code, err.geturl(), err.read().decode("utf-8", "replace"))) from None
     if not landed.startswith(base):
         raise SystemExit("login failed: the callback did not return to the application")
-    if not any(c.name for c in jar):
+    path = urllib.parse.urlsplit(landed).path
+    if path.startswith("/dex"):
+        raise SystemExit(f"login failed: the flow stopped on the identity provider page {path} and never reached the callback")
+    if not any(c.name.endswith("rf_session") for c in jar):
         raise SystemExit("login failed: no session cookie was issued")
     try:
         with opener.open(f"{base}/v1/me", timeout=30) as resp:

@@ -13,6 +13,8 @@ done
 # Throwaway Dex config for CI only (DEP-25 applies to real demos; this has no user accounts at all).
 # Static test connector (mockCallback) plus one static client whose secret is random per run.
 # The password DB is disabled, so there are no passwords or hashes to leak. Never committed.
+# skipApprovalScreen: without it Dex stops every login on its "Grant Access" page, which no browserless or
+# scripted client submits, so the callback is never reached and the session cookie is never issued.
 client_secret=$(head -c 32 /dev/urandom | base64 | tr -d '\n=+/')
 printf '%s' "$client_secret" >"$d/oidc_client_secret"
 cat >"$d/dex_config.yaml" <<YAML
@@ -22,6 +24,8 @@ storage:
 web:
   http: 0.0.0.0:5556
 enablePasswordDB: false
+oauth2:
+  skipApprovalScreen: true
 connectors:
   - type: mockCallback
     id: ci-mock

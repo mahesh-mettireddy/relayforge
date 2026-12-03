@@ -5,7 +5,10 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("check_ci_identity", ROOT / "scripts/ci/check_ci_identity.py")
@@ -59,6 +62,85 @@ class FailClosedTest(unittest.TestCase):
         r = self.run_gate(E2E_USER="u@example.test", E2E_PASSWORD="s3cret-value")  # noqa: S106 synthetic test value
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("s3cret-value", r.stdout + r.stderr)
+
+
+class DexConfigTest(unittest.TestCase):
+    """Root cause of the 401 on /v1/me: Dex stopped every login on its approval page, so the callback never ran."""
+
+    def test_ci_dex_config_skips_the_approval_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(  # noqa: S603 S607 fixed argv, no untrusted input
+                ["bash", str(ROOT / "scripts/ci/make_ci_secrets.sh")],  # noqa: S607
+                cwd=tmp, check=True, capture_output=True,
+            )
+            cfg = pathlib.Path(tmp, ".ci-secrets/dex_config.yaml").read_text()
+        self.assertRegex(cfg, r"(?m)^oauth2:\n  skipApprovalScreen: true$")
+        self.assertIn("redirectURIs", cfg)
+
+
+class FakeGateway(BaseHTTPRequestHandler):
+    """Plays the gateway: login redirect, a password form, then whatever `mode` says the form post leads to."""
+
+    mode = "approval"
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body=b"", headers=()):
+        self.send_response(status)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):  # noqa: N802
+        if self.path == "/auth/login":
+            self.reply(302, headers=[("Location", "/dex/auth/local/login"),
+                                     ("Set-Cookie", "__Host-rf_login=x; Path=/; Secure")])
+        elif self.path == "/dex/auth/local/login":
+            self.reply(200, b'<form method="post" action="/dex/auth/local/login?s=1">')
+        elif self.path == "/dex/approval":
+            self.reply(200, b"<html>Grant Access</html>")
+        elif self.path == "/auth/callback":
+            body = b'{"code":"AUTH_INVALID","message":"x","request_id":"r","retryable":false}'
+            self.reply(401, body, [("Content-Type", "application/json")])
+        else:
+            self.reply(404)
+
+    def do_POST(self):  # noqa: N802
+        self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        target = "/dex/approval" if self.mode == "approval" else "/auth/callback"
+        self.reply(303, headers=[("Location", target)])
+
+
+class LoginDiagnosticsTest(unittest.TestCase):
+    def setUp(self):
+        self.server = HTTPServer(("127.0.0.1", 0), FakeGateway)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+
+    def failure(self, mode):
+        FakeGateway.mode = mode
+        with self.assertRaises(SystemExit) as ctx:
+            gate.login_and_me(self.base, "u@example.test", "pw-value")  # noqa: S106 synthetic
+        return str(ctx.exception)
+
+    def test_stopping_on_the_identity_provider_page_fails(self):
+        msg = self.failure("approval")
+        self.assertIn("/dex/approval", msg)
+        self.assertIn("never reached the callback", msg)
+
+    def test_callback_error_reports_status_and_code_only(self):
+        msg = self.failure("callback")
+        self.assertEqual(msg, "login failed: /auth/callback returned HTTP 401, error code AUTH_INVALID")
+        self.assertNotIn("pw-value", msg)
+
+    def test_callback_failure_ignores_unsafe_code_values(self):
+        self.assertIn("error code none", gate.callback_failure(500, "http://h/auth/callback", '{"code":"a b <x>"}'))
+        self.assertIn("error code none", gate.callback_failure(502, "http://h/auth/callback", "<html>"))
 
 
 class WorkflowWiringTest(unittest.TestCase):
