@@ -308,29 +308,41 @@ jobs:
           [ "$(docker inspect -f '{{.State.Health.Status}}' rf-context-pg)" = healthy ]
       - name: Context engine unit and integration tests
         working-directory: backend
+        # Separate invocations: unit/context and integration/context may share test module basenames,
+        # which pytest's default import mode cannot collect in one run.
         run: |
           export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:5433/postgres"
-          uv run --frozen --extra worker pytest ../tests/unit/context ../tests/integration/context -rA -q \
-            --junitxml=../context-junit.xml
-      - name: Collected tests must run (no skips, at least one test)
+          rc=0
+          uv run --frozen --extra worker pytest ../tests/unit/context -rA -q \
+            --junitxml=../context-unit-junit.xml || rc=1
+          uv run --frozen --extra worker pytest ../tests/integration/context -rA -q \
+            --junitxml=../context-integration-junit.xml || rc=1
+          exit $rc
+      - name: Collected tests must run (no skips, at least one test per suite)
         run: |
           python3 - <<'PY'
           import sys, xml.etree.ElementTree as ET
-          root = ET.parse("context-junit.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root)
-          tests = sum(int(s.get("tests", 0)) for s in suites)
-          skipped = sum(int(s.get("skipped", 0)) for s in suites)
-          print(f"tests={tests} skipped={skipped}")
-          sys.exit(0 if tests > 0 and skipped == 0 else 1)
+          ok = True
+          for path in ("context-unit-junit.xml", "context-integration-junit.xml"):
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root)
+              tests = sum(int(s.get("tests", 0)) for s in suites)
+              skipped = sum(int(s.get("skipped", 0)) for s in suites)
+              failed = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+              print(f"{path}: tests={tests} skipped={skipped} failed={failed}")
+              ok = ok and tests > 0 and skipped == 0 and failed == 0
+          sys.exit(0 if ok else 1)
           PY
       - name: Failure annotations (readable without authentication)
         if: always()
-        run: python scripts/ci/junit_annotations.py context-junit.xml
+        run: python scripts/ci/junit_annotations.py context-unit-junit.xml context-integration-junit.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: context-engine-evidence
-          path: context-junit.xml
+          path: |
+            context-unit-junit.xml
+            context-integration-junit.xml
           retention-days: 7
           if-no-files-found: ignore
       - if: always()
