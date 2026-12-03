@@ -64,6 +64,22 @@ class BuildCommandTest(unittest.TestCase):
         self.assertNotEqual(foreign_id, UID)
         self.assertEqual(foreign[foreign.index("--role") + 1], "operator")
 
+    def test_connector_author_uses_a_separate_identity_and_existing_role(self):
+        author = str(uuid.uuid5(uuid.UUID(UID), "author"))
+        env = {"E2E_DEX_USER_ID": UID, "E2E_AUTHOR_DEX_USER_ID": author}
+        command = prov.build_command(env, connector_author=True)
+        self.assertEqual(command[command.index("ensure-member"):], [
+            "ensure-member", "--profile", "ci", "--issuer", prov.DEFAULT_ISSUER,
+            "--dex-user-id", author, "--email", "ci-author@example.test",
+            "--workspace", "ci-workspace", "--role", "integration_engineer",
+        ])
+        with self.assertRaises(SystemExit):
+            prov.build_command({**env, "E2E_AUTHOR_DEX_USER_ID": UID}, connector_author=True)
+        with self.assertRaises(SystemExit):
+            prov.build_command({**env, "DEX_ISSUER": "http://localhost:9/dex"}, connector_author=True)
+        with self.assertRaises(SystemExit):
+            prov.build_command(env, workspace="ci-workspace-secondary", connector_author=True)
+
     def test_wrapper_reads_secret_inside_the_container_and_no_password_in_argv(self):
         c = self.cmd(E2E_PASSWORD="s3cret-value-xyz")  # noqa: S106 synthetic
         wrapper = c[c.index("-ec") + 1]
@@ -112,7 +128,7 @@ class MakeDexIdentityTest(unittest.TestCase):
             cfg.write_text("issuer: x\nenablePasswordDB: false\nconnectors:\n  - id: mock\nstorage:\n  type: memory\n")
             env.write_text("")
             out = StringIO()
-            argv, sys.argv = sys.argv, ["x", "--config", str(cfg), "--github-env", str(env)]
+            argv, sys.argv = sys.argv, ["x", "--config", str(cfg), "--github-env", str(env), "--with-connector-author"]
             try:
                 with redirect_stdout(out):
                     self.assertEqual(dex.main(), 0)
@@ -122,12 +138,16 @@ class MakeDexIdentityTest(unittest.TestCase):
             uid = values["E2E_DEX_USER_ID"]
             self.assertEqual(str(uuid.UUID(uid)), uid)
             self.assertIn(f"userID: {uid}", cfg.read_text())
-            password = values["E2E_PASSWORD"]
-            self.assertNotIn(password, cfg.read_text())
-            # the only line that carries the password is the mask command, which GitHub consumes
-            for line in out.getvalue().splitlines():
-                if password in line:
-                    self.assertEqual(line, f"::add-mask::{password}")
+            author_id = values["E2E_AUTHOR_DEX_USER_ID"]
+            self.assertNotEqual(uid, author_id)
+            self.assertIn(f"userID: {author_id}", cfg.read_text())
+            self.assertNotEqual(values["E2E_PASSWORD"], values["E2E_AUTHOR_PASSWORD"])
+            for password in (values["E2E_PASSWORD"], values["E2E_AUTHOR_PASSWORD"]):
+                self.assertNotIn(password, cfg.read_text())
+                self.assertEqual(
+                    [line for line in out.getvalue().splitlines() if password in line],
+                    [f"::add-mask::{password}"],
+                )
 
 
 class WorkflowOrderTest(unittest.TestCase):

@@ -28,23 +28,34 @@ WRAPPER = (
 )
 
 
-def user_id(env: Mapping[str, str]) -> str:
-    raw = env.get("E2E_DEX_USER_ID", "")
+def user_id(env: Mapping[str, str], key: str = "E2E_DEX_USER_ID") -> str:
+    raw = env.get(key, "")
     try:
         parsed = uuid.UUID(raw)
     except ValueError:
-        raise SystemExit("E2E_DEX_USER_ID is missing or not a UUID (make_dex_identity.py not run?)") from None
+        raise SystemExit(f"{key} is missing or not a UUID (make_dex_identity.py not run?)") from None
     if str(parsed) != raw:
-        raise SystemExit("E2E_DEX_USER_ID must be the canonical hyphenated UUID")
+        raise SystemExit(f"{key} must be the canonical hyphenated UUID")
     return str(parsed)
 
 
-def build_command(env: Mapping[str, str], *, workspace: str = WORKSPACE, foreign: bool = False) -> list[str]:
+def build_command(
+    env: Mapping[str, str], *, workspace: str = WORKSPACE, foreign: bool = False, connector_author: bool = False,
+) -> list[str]:
     issuer = env.get("DEX_ISSUER") or DEFAULT_ISSUER
     dex_id = user_id(env)
+    email, role = EMAIL, ROLE
+    if connector_author:
+        if foreign or workspace != WORKSPACE or issuer != DEFAULT_ISSUER:
+            raise SystemExit("connector author requires the primary CI workspace and exact synthetic issuer")
+        author_id = user_id(env, "E2E_AUTHOR_DEX_USER_ID")
+        if author_id == dex_id:
+            raise SystemExit("connector author must be a separate identity")
+        dex_id, email, role = author_id, "ci-author@example.test", "integration_engineer"
     if foreign:
         # Give the foreign workspace a distinct principal without issuing login credentials.
         dex_id = str(uuid.uuid5(uuid.UUID(dex_id), "foreign-workspace"))
+        email = "ci-foreign@example.test"
     return [
         "docker", "compose", "run", "--rm", "--no-deps",
         "-e", "RELAYFORGE_PROVISIONING_PROFILE=ci",
@@ -54,16 +65,20 @@ def build_command(env: Mapping[str, str], *, workspace: str = WORKSPACE, foreign
         "migrate",
         "-ec", WRAPPER, "provisioning",
         "ensure-member", "--profile", "ci", "--issuer", issuer,
-        "--dex-user-id", dex_id, "--email", "ci-foreign@example.test" if foreign else EMAIL,
-        "--workspace", workspace, "--role", ROLE,
+        "--dex-user-id", dex_id, "--email", email,
+        "--workspace", workspace, "--role", role,
     ]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace-isolation", action="store_true")
+    parser.add_argument("--with-connector-author", action="store_true")
     args = parser.parse_args()
     env = os.environ
+    if args.with_connector_author and not args.workspace_isolation:
+        parser.error("--with-connector-author requires --workspace-isolation")
+    author_command = build_command(env, connector_author=True) if args.with_connector_author else None
     if not args.workspace_isolation:
         return subprocess.run(build_command(env), check=False).returncode
     github_env = env.get("GITHUB_ENV")
@@ -82,6 +97,8 @@ def main() -> int:
         if foreign:
             with open(github_env, "a", encoding="utf-8") as destination:
                 destination.write(f"E2E_FOREIGN_WORKSPACE_ID={workspace_id}\n")
+    if author_command:
+        return subprocess.run(author_command, check=False).returncode  # noqa: S603 (fixed command)
     return 0
 
 

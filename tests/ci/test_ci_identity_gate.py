@@ -9,6 +9,8 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import BytesIO
+from unittest.mock import MagicMock, patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("check_ci_identity", ROOT / "scripts/ci/check_ci_identity.py")
@@ -44,6 +46,34 @@ class EvaluateMeTest(unittest.TestCase):
             "http://localhost:8080/dex/auth/local/login?back=&state=x",
         )
         self.assertIsNone(gate.form_action("<p>none</p>", "http://x"))
+
+
+class ConnectorRegistrationTest(unittest.TestCase):
+    def test_posts_to_the_supported_api_with_only_the_fixture_read_reference(self):
+        opener = MagicMock()
+        response = BytesIO(b'{"latest_revision":{"id":"fixture-revision"}}')
+        response.status = 201
+        opener.open.return_value = response
+        cookie = MagicMock(value="fixture-csrf")
+        cookie.name = "__Host-rf_csrf"
+        with patch.object(gate, "login", return_value=(opener, [cookie])) as login:
+            gate.register_example_connector("ci-author@example.test", "fixture-password")
+        login.assert_called_once_with(gate.CI_BASE, "ci-author@example.test", "fixture-password", local_dex=True)
+        request = opener.open.call_args.args[0]
+        self.assertEqual((request.get_method(), request.full_url), ("POST", f"{gate.CI_BASE}/v1/connectors"))
+        self.assertEqual(request.get_header("X-csrf-token"), "fixture-csrf")
+        self.assertEqual(request.get_header("Origin"), gate.CI_BASE)
+        body = json.loads(request.data)
+        self.assertEqual(body["network_scopes"], ["example-postgres:5432"])
+        self.assertEqual(body["read_secret_ref"], {"provider": "file", "ref": "example_pg_reader"})
+        self.assertNotIn("write_secret_ref", body)
+        self.assertNotIn(b"fixture-password", request.data)
+
+    def test_missing_csrf_stops_before_posting(self):
+        opener = MagicMock()
+        with patch.object(gate, "login", return_value=(opener, [])), self.assertRaisesRegex(SystemExit, "CSRF"):
+            gate.register_example_connector("ci-author@example.test", "fixture-password")
+        opener.open.assert_not_called()
 
 
 class FailClosedTest(unittest.TestCase):

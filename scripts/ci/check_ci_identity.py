@@ -16,8 +16,10 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 FORM_ACTION = re.compile(r"<form[^>]*\saction=\"([^\"]*)\"", re.I)
+CI_BASE = "http://localhost:8080"
 
 
 class AnyScheme(http.cookiejar.DefaultCookiePolicy):
@@ -69,7 +71,9 @@ def callback_failure(status: int, url: str, body: str) -> str:
     return f"login failed: {path} returned HTTP {status}, error code {code}"
 
 
-def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
+def login(
+    base: str, user: str, password: str, *, local_dex: bool = False,
+) -> tuple[urllib.request.OpenerDirector, http.cookiejar.CookieJar]:
     jar = http.cookiejar.CookieJar(AnyScheme())
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     with opener.open(f"{base}/auth/login", timeout=30) as resp:
@@ -77,6 +81,8 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
         action = form_action(page, resp.geturl())
     if not action:
         raise SystemExit("login failed: the identity provider did not show a password form")
+    if local_dex and not action.startswith(f"{CI_BASE}/dex/"):
+        raise SystemExit("login failed: the author requires the exact local Dex origin")
     data = urllib.parse.urlencode({"login": user, "password": password}).encode()
     try:
         with opener.open(urllib.request.Request(action, data=data), timeout=30) as resp:
@@ -84,13 +90,18 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
             landed = resp.geturl()
     except urllib.error.HTTPError as err:
         raise SystemExit(callback_failure(err.code, err.geturl(), err.read().decode("utf-8", "replace"))) from None
-    if not landed.startswith(base):
+    if not landed.startswith(f"{base}/"):
         raise SystemExit("login failed: the callback did not return to the application")
     path = urllib.parse.urlsplit(landed).path
     if path.startswith("/dex"):
         raise SystemExit(f"login failed: the flow stopped on the identity provider page {path} and never reached the callback")
     if not any(c.name.endswith("rf_session") for c in jar):
         raise SystemExit("login failed: no session cookie was issued")
+    return opener, jar
+
+
+def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
+    opener, _ = login(base, user, password)
     try:
         with opener.open(f"{base}/v1/me", timeout=30) as resp:
             return resp.status, resp.read().decode("utf-8", "replace")
@@ -98,10 +109,47 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
         return err.code, ""
 
 
+def register_example_connector(user: str, password: str) -> None:
+    opener, jar = login(CI_BASE, user, password, local_dex=True)
+    csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
+    if not csrf:
+        raise SystemExit("connector registration failed: no CSRF cookie was issued")
+    body = {
+        "name": "CI example ledger",
+        "protocol": "SQL",
+        "config": {"endpoint": {
+            "host": "example-postgres", "port": 5432, "dbname": "example", "user": "example_reader",
+        }},
+        "read_secret_ref": {"provider": "file", "ref": "example_pg_reader"},
+        "network_scopes": ["example-postgres:5432"],
+    }
+    request = urllib.request.Request(  # noqa: S310 (fixed loopback endpoint)
+        f"{CI_BASE}/v1/connectors", data=json.dumps(body).encode(), headers={
+            "Content-Type": "application/json",
+            "Origin": CI_BASE,
+            "X-CSRF-Token": csrf,
+            "Idempotency-Key": str(uuid.uuid4()),
+        },
+    )
+    try:
+        with opener.open(request, timeout=30) as response:
+            connector = json.load(response)
+            revision = connector.get("latest_revision") if isinstance(connector, dict) else None
+            if response.status != 201 or not isinstance(revision, dict) or not revision.get("id"):
+                raise SystemExit("connector registration did not create a revision")
+    except urllib.error.HTTPError as err:
+        raise SystemExit(f"connector registration failed: HTTP {err.code}") from None
+    except ValueError:
+        raise SystemExit("connector registration did not return JSON") from None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://localhost:8080")
+    ap.add_argument("--register-example-connector", action="store_true")
     args = ap.parse_args()
+    if args.register_example_connector and args.base_url.rstrip("/") != CI_BASE:
+        ap.error("example registration requires the exact local CI origin")
     user, password = os.environ.get("E2E_USER", ""), os.environ.get("E2E_PASSWORD", "")
     if not user or not password:
         print("E2E_USER and E2E_PASSWORD are required: the throwaway Dex identity was not created")
@@ -121,6 +169,21 @@ def main() -> int:
         print("The CI identity needs a principal, an ACTIVE membership and grants in a workspace.")
         return 3
     print("CI identity pre-flight passed: login and /v1/me succeeded with a membership")
+    if args.register_example_connector:
+        author = os.environ.get("E2E_AUTHOR_USER", "")
+        author_password = os.environ.get("E2E_AUTHOR_PASSWORD", "")
+        if author != "ci-author@example.test" or not author_password or author == user:
+            print("connector registration requires the separate CI author")
+            return 2
+        try:
+            register_example_connector(author, author_password)
+        except SystemExit as err:
+            print(err)
+            return 2
+        except (urllib.error.URLError, OSError) as err:
+            print(f"connector registration failed: {type(err).__name__}")
+            return 2
+        print("CI SQL connector revision registered through the authenticated API")
     return 0
 
 

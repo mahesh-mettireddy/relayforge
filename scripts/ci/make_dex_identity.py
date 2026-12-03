@@ -1,7 +1,7 @@
-"""Add one throwaway Dex test identity with a random password to the CI Dex config.
+"""Add throwaway Dex identities with random passwords to the CI Dex config.
 
-Takes the config rendered by make_ci_secrets.sh and switches it to the password database with a single static
-user (the approved deploy/dex/config.yaml.example shape: enablePasswordDB true, staticPasswords). The mock
+Takes the config rendered by make_ci_secrets.sh and switches it to the password database with the operator
+and, on request, a separate connector author. The mock
 connector is removed so the login page shows the password form directly. The password is generated here, masked
 for the log, and handed to later steps only through GITHUB_ENV. It is never printed and never written to a
 file that is uploaded. The bcrypt hash is computed in process (the `crypt` module, glibc bcrypt) so the
@@ -15,6 +15,7 @@ import sys
 import uuid
 
 EMAIL = "ci-user@example.test"
+AUTHOR_EMAIL = "ci-author@example.test"
 
 
 def bcrypt_hash(password: str) -> str:
@@ -31,20 +32,19 @@ def bcrypt_hash(password: str) -> str:
         return h
 
 
-def render(config: str, email: str, hash_: str, user_id: str) -> str:
+def render(config: str, email: str, hash_: str, user_id: str, *, author: tuple[str, str] | None = None) -> str:
     if "enablePasswordDB: false" not in config:
         raise SystemExit("unexpected Dex config: 'enablePasswordDB: false' not found")
     config = config.replace("enablePasswordDB: false", "enablePasswordDB: true")
     config = re.sub(r"(?ms)^connectors:\n.*?(?=^\S)", "", config)
     if not config.endswith("\n"):
         config += "\n"
-    return (
-        config
-        + "staticPasswords:\n"
-        + f"  - email: {email}\n"
-        + f"    hash: \"{hash_}\"\n"
-        + "    username: ci-user\n"
-        + f"    userID: {user_id}\n"
+    users = [(email, hash_, user_id, "ci-user")]
+    if author is not None:
+        users.append((AUTHOR_EMAIL, *author, "ci-author"))
+    return config + "staticPasswords:\n" + "".join(
+        f'  - email: {address}\n    hash: "{hashed}"\n    username: {name}\n    userID: {subject}\n'
+        for address, hashed, subject, name in users
     )
 
 
@@ -52,6 +52,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--github-env", default=os.environ.get("GITHUB_ENV", ""))
+    ap.add_argument("--with-connector-author", action="store_true")
     args = ap.parse_args()
     if not args.github_env:
         raise SystemExit("GITHUB_ENV is required: the identity is handed to later steps through it")
@@ -60,12 +61,24 @@ def main() -> int:
     with open(args.config, encoding="utf-8") as fh:
         text = fh.read()
     user_id = str(uuid.uuid4())
-    rendered = render(text, EMAIL, bcrypt_hash(password), user_id)
+    author = None
+    author_env = ""
+    if args.with_connector_author:
+        author_password = secrets.token_urlsafe(24)
+        print(f"::add-mask::{author_password}")
+        author_id = str(uuid.uuid4())
+        author = (bcrypt_hash(author_password), author_id)
+        author_env = (
+            f"E2E_AUTHOR_USER={AUTHOR_EMAIL}\nE2E_AUTHOR_PASSWORD={author_password}\n"
+            f"E2E_AUTHOR_DEX_USER_ID={author_id}\n"
+        )
+    rendered = render(text, EMAIL, bcrypt_hash(password), user_id, author=author)
     fd = os.open(args.config, os.O_WRONLY | os.O_TRUNC)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(rendered)
     with open(args.github_env, "a", encoding="utf-8") as fh:
         fh.write(f"E2E_USER={EMAIL}\nE2E_PASSWORD={password}\nE2E_DEX_USER_ID={user_id}\n")
+        fh.write(author_env)
     print("dex test identity created")
     return 0
 
