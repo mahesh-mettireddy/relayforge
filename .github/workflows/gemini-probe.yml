@@ -15,8 +15,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+    steps:
+      - run: |
+          test "$GITHUB_REF" = refs/heads/integration/relayforge-candidate
+          test "$REVIEWED_SHA" = "$GITHUB_SHA"
   probe:
-    if: github.ref == 'refs/heads/integration/relayforge-candidate' && inputs.reviewed_sha == github.sha
+    needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: model-eval
@@ -64,10 +73,20 @@ jobs:
               file: ${SECRETS_DIR}/model_api_key
           YAML
           "${compose[@]}" up --no-build --wait --wait-timeout 120 gateway
+          mkdir -p "$RUNNER_TEMP/gemini-evidence"
           docker run --rm --network relayforge_model-internal --read-only --tmpfs /tmp \
             --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
             -v "$PWD/scripts/eval:/repo/scripts/eval:ro" \
             -v "$PWD/backend/src:/repo/backend/src:ro" \
             -v "$scratch/gateway_hs256:/run/secrets/gateway_hs256:ro" \
+            -v "$RUNNER_TEMP/gemini-evidence:/evidence" \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
             "$PROBE_IMAGE" python /repo/scripts/eval/spk01_proposal.py --gateway-url http://gateway:8081 \
-            --token-secret-file /run/secrets/gateway_hs256 --out /tmp/result.json
+            --token-secret-file /run/secrets/gateway_hs256 --out /evidence/result.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: gemini-probe-result
+          path: ${{ runner.temp }}/gemini-evidence/result.json
+          if-no-files-found: ignore

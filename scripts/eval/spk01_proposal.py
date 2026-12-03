@@ -15,7 +15,10 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
+import re
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -81,9 +84,17 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError):
             configured = False
         if configured:
-            doc = gw.propose(request())
+            start = time.monotonic()
+            try:
+                doc = gw.propose(request())
+            except (OSError, ValueError):
+                doc = {"failure": {"code": "GATEWAY_REQUEST_FAILED"}}
+            latency_ms = round((time.monotonic() - start) * 1000)
             proposal = doc.get("proposal") or {}
-            after = gw.ready()
+            try:
+                after = gw.ready()
+            except (OSError, ValueError):
+                after = {}
             checks = {
                 "status_ok": doc.get("status") == "OK",
                 "kind_valid": proposal.get("kind") in KINDS,
@@ -101,7 +112,21 @@ def main(argv: list[str] | None = None) -> int:
                 "input_tokens": cal.reported(doc, "input_tokens"),
                 "output_tokens": cal.reported(doc, "output_tokens"),
                 "model_id_reported": (doc.get("provider") or {}).get("model_id_reported"),
+                "latency_ms": latency_ms,
             }
+    if os.environ.get("GITHUB_RUN_ID"):
+        result.update(
+            build_sha=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],
+            run_attempt=os.environ["GITHUB_RUN_ATTEMPT"], provider="google",
+        )
+        model = result.get("model_id_reported")
+        if model is not None and (not isinstance(model, str) or not re.fullmatch(r"gemini-[a-z0-9.-]{1,80}", model)):
+            result["model_id_reported"] = None
+            result["checks"]["model_id_reported"] = False
+            result["status"] = "FAILED"
+        for key in ("proposal_kind", "failure_code"):
+            if result.get(key) is not None and not re.fullmatch(r"[A-Za-z_]{1,40}", str(result[key])):
+                result[key] = None
     Path(args.out).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"status: {result['status']}")
     return {"PASSED": 0, "FAILED": 1}.get(result["status"], 2)
