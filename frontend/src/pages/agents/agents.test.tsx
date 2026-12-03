@@ -17,10 +17,10 @@ const model = {
   capabilities: { structured_output: true, api_key: "sk-should-not-render" },
   context_limit_tokens: 128000,
   max_output_tokens: 4096,
-  temperature: 0,
+  temperature: "0",
   tokenizer_strategy: "provider",
-  cost_state: "UNKNOWN",
-  allowed_destination_class: "EU",
+  cost: { state: "UNKNOWN", input_per_mtok: null, output_per_mtok: null, currency: null },
+  allowed_destination_class: "INTERNAL",
   fallback_profile_id: "mp-0",
   fingerprint: "abcdef0123456789abcdef",
   secret_ref: { provider: "vault", ref: "llm/acme", version: "1" },
@@ -108,6 +108,12 @@ describe("Agent Profiles", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]!.secret_ref).toEqual({ provider: "vault", ref: "llm/acme" });
     expect(bodies[0]!.context_limit_tokens).toBe(128000);
+    // Contract shapes: immutable version chain via base_version_no, decimal temperature as text, nested cost with null prices.
+    expect(bodies[0]!.base_version_no).toBe(2);
+    expect(bodies[0]!.temperature).toBe("0");
+    expect(bodies[0]!.cost).toEqual({ state: "UNKNOWN", input_per_mtok: null, output_per_mtok: null, currency: null });
+    expect(bodies[0]!.capabilities).toEqual({ structured_output: true, reasoning_tokens: false, cached_tokens: false });
+    expect(bodies[0]!.allowed_destination_class).toBe("INTERNAL");
     expect(JSON.stringify(bodies[0])).not.toMatch(/api_key|password/);
     expect((await screen.findByTestId("agents-notice")).textContent).toMatch(/does not approve or activate/);
   });

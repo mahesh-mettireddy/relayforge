@@ -9,7 +9,17 @@ const WRITE = [...READ, "contract:write", "contract:publish", "run:create"];
 
 const act = (o: Record<string, unknown> = {}) => ({ id: "ac-1", effective_status: "ACTIVE", contract_revision_id: "rev-p", expires_at: "2999-01-01T00:00:00Z", stale_reason: null, capability_ids: [], ...o });
 type Routes = Record<string, (r: Request) => Response | Promise<Response>>;
-const draftRev = { id: "rev-d", revision_no: 3, state: "DRAFT", revision: 5, content_hash: "h".repeat(64), input_schema: { type: "object" }, default_mode: "shadow", prompt_version_id: "pv-1", capability_ids: ["cap-1"] };
+const PV = "11111111-1111-4111-8111-111111111111";
+const MP = "22222222-2222-4222-8222-222222222222";
+const PO = "33333333-3333-4333-8333-333333333333";
+const PR = "44444444-4444-4444-8444-444444444444";
+const CAP = "55555555-5555-4555-8555-555555555555";
+const draftRev = {
+  id: "rev-d", revision_no: 3, state: "DRAFT", revision: 5, content_hash: "h".repeat(64),
+  input_schema: { type: "object" }, output_schema: {}, business_assertions: {}, budgets: { TOKENS: 1000 }, default_mode: "shadow",
+  approval_policy: {}, evaluation_requirements: {}, step_graph: {}, capability_ids: [CAP],
+  prompt_version_id: PV, model_profile_id: MP, policy_version_id: PO, privacy_version_id: PR,
+};
 
 function detail(permissions: string[], routes: Routes = {}, draft: Record<string, unknown> = draftRev) {
   return renderPage(<StudioPage />, {
@@ -21,7 +31,7 @@ function detail(permissions: string[], routes: Routes = {}, draft: Record<string
         "GET /v1/contracts/c-1/revisions": () => json(page([{ id: "rev-d", revision_no: 3, state: "DRAFT" }, { id: "rev-p", revision_no: 2, state: "PUBLISHED", content_hash: "p".repeat(64) }])),
         "GET /v1/contracts/c-1/revisions/rev-d": () => json(draft, 200, { etag: `"${String(draft.revision)}"` }),
         "GET /v1/capabilities": () => json(page([{ id: "cap-1", capability_key: "orders.read", effect_class: "READ", validation_state: "VALIDATED" }, { id: "cap-2", capability_key: "orders.update", effect_class: "WRITE" }])),
-        "GET /v1/prompt-versions": () => json(page([{ id: "pv-1", name: "triage", version_no: 4, lifecycle: "APPROVED" }])),
+        "GET /v1/prompt-versions": () => json(page([{ id: PV, name: "triage", version_no: 4, lifecycle: "APPROVED" }])),
         "GET /v1/model-profiles": () => json(page([])),
         "GET /v1/policies": () => json(page([])),
         "GET /v1/privacy-policies": () => json(page([])),
@@ -65,7 +75,7 @@ describe("Workflow Studio list", () => {
     expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
   });
 
-  it("creates a contract with a name only and sends no client-invented draft content", async () => {
+  it("creates a contract with the full draft the contract requires and nothing invented", async () => {
     const user = userEvent.setup();
     const bodies: unknown[] = [];
     renderPage(<StudioPage />, {
@@ -76,6 +86,10 @@ describe("Workflow Studio list", () => {
         permissions: WRITE,
         routes: {
           "GET /v1/contracts": () => json(page([])),
+          "GET /v1/prompt-versions": () => json(page([{ id: PV, name: "triage", version_no: 4, lifecycle: "APPROVED" }])),
+          "GET /v1/model-profiles": () => json(page([{ id: MP, name: "extractor", version_no: 2, lifecycle: "APPROVED" }])),
+          "GET /v1/policies": () => json(page([{ id: PO, name: "default", version_no: 1, lifecycle: "APPROVED" }])),
+          "GET /v1/privacy-policies": () => json(page([{ id: PR, name: "pii", version_no: 1, lifecycle: "APPROVED" }])),
           "POST /v1/contracts": async (r) => {
             bodies.push(await r.clone().json());
             return json({ id: "c-9", name: "x" }, 201);
@@ -88,7 +102,21 @@ describe("Workflow Studio list", () => {
     const d = await screen.findByRole("dialog", { name: "New contract" });
     await user.type(within(d).getByLabelText("Name"), "invoice-triage");
     await user.click(within(d).getByRole("button", { name: "Create contract" }));
-    await waitFor(() => expect(bodies).toEqual([{ name: "invoice-triage", draft: {} }]));
+    expect(await within(d).findByText("Select a prompt version")).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    await user.selectOptions(await within(d).findByLabelText("Prompt version"), PV);
+    await user.selectOptions(within(d).getByLabelText("Model profile"), MP);
+    await user.selectOptions(within(d).getByLabelText("Policy version"), PO);
+    await user.selectOptions(within(d).getByLabelText("Privacy version"), PR);
+    await user.click(within(d).getByRole("button", { name: "Create contract" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      name: "invoice-triage",
+      draft: {
+        input_schema: {}, output_schema: {}, business_assertions: {}, budgets: {}, default_mode: "dry_run", approval_policy: {}, evaluation_requirements: {}, step_graph: {}, capability_ids: [],
+        prompt_version_id: PV, model_profile_id: MP, policy_version_id: PO, privacy_version_id: PR,
+      },
+    });
   });
 });
 
@@ -103,9 +131,9 @@ describe("Workflow Studio detail", () => {
     expect(within(table).queryByRole("button", { name: /edit/i })).not.toBeInTheDocument();
   });
 
-  it("states that the draft capability set is unavailable and lists model and prompt references", async () => {
+  it("shows the draft capability IDs and lists model and prompt references", async () => {
     detail(WRITE);
-    expect(await screen.findByTestId("draft-capabilities-unavailable")).toHaveTextContent("UNAVAILABLE");
+    expect(await screen.findByLabelText("Capability IDs (one per line)")).toHaveValue(CAP);
     expect(await screen.findByRole("option", { name: "triage v4 (APPROVED)" })).toBeInTheDocument();
   });
 
@@ -129,8 +157,9 @@ describe("Workflow Studio detail", () => {
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(seen[0]!.ifMatch).toBe('"5"');
     expect(seen[0]!.body.default_mode).toBe("shadow");
-    expect(seen[0]!.body).not.toHaveProperty("capability_ids");
-    expect(seen[0]!.body.prompt_version_id).toBe("pv-1");
+    expect(seen[0]!.body.capability_ids).toEqual([CAP]);
+    expect(seen[0]!.body.prompt_version_id).toBe(PV);
+    expect(seen[0]!.body.budgets).toEqual({ TOKENS: 1000 });
     expect((await screen.findByTestId("studio-notice")).textContent).toMatch(/does not publish/);
   });
 
@@ -213,14 +242,14 @@ describe("Workflow Studio detail", () => {
       },
     });
     await user.click(await screen.findByRole("tab", { name: "Compare" }));
-    await user.selectOptions(screen.getByLabelText("From"), "rev-p");
-    await user.selectOptions(screen.getByLabelText("To"), "rev-d");
+    await user.selectOptions(screen.getByLabelText("From"), "2");
+    await user.selectOptions(screen.getByLabelText("To"), "3");
     await user.click(screen.getByRole("button", { name: "Compare" }));
     const list = await screen.findByRole("list", { name: "Revision differences" });
     expect(list.textContent).toMatch(/budgets\.max_steps/);
     expect(within(list).getByText(/removed:/)).toBeInTheDocument();
     expect(within(list).getByText(/added:/)).toBeInTheDocument();
-    expect(urls[0]).toBe("?from=rev-p&to=rev-d");
+    expect(urls[0]).toBe("?from=2&to=3");
   });
 
   it("explains run eligibility: live needs an ACTIVE activation, dry run needs a published revision", async () => {

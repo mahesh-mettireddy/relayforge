@@ -10,7 +10,7 @@ import { KeyValue } from "../../components/KeyValue";
 import { EmptyState, ForbiddenState } from "../../components/PageState";
 import { Tabs } from "../../components/Tabs";
 import { useSession } from "../../session/SessionProvider";
-import { DraftForm } from "./draft";
+import { DraftForm, type DraftBodyT } from "./draft";
 import { isInvalid, parseActivation, parseCapabilities } from "./activationDto";
 import { evaluateRunGate, type RunMode } from "./runGate";
 import { useNow } from "./useNow";
@@ -50,8 +50,9 @@ function Compare({ id, revisions }: { id: string; revisions: Rec[] }) {
   const [to, setTo] = useState("");
   const [pair, setPair] = useState<{ from: string; to: string } | null>(null);
   const diff = useGetQuery<{ changes: unknown[] }>("/v1/contracts/{id}/diff", { id }, { enabled: pair !== null, query: { from: pair?.from, to: pair?.to } });
+  // The diff endpoint takes revision numbers (integers), not revision IDs.
   const opt = (r: Rec) => (
-    <option key={text(r, "id")} value={text(r, "id")}>
+    <option key={text(r, "id")} value={text(r, "revision_no")}>
       Revision {text(r, "revision_no") ?? "?"} ({text(r, "state") ?? "UNKNOWN"})
     </option>
   );
@@ -61,13 +62,13 @@ function Compare({ id, revisions }: { id: string; revisions: Rec[] }) {
         <Field id="cmp-from" label="From">
           <select id="cmp-from" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">Select</option>
-            {revisions.map(opt)}
+            {revisions.filter((r) => text(r, "revision_no") !== undefined).map(opt)}
           </select>
         </Field>
         <Field id="cmp-to" label="To">
           <select id="cmp-to" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">Select</option>
-            {revisions.map(opt)}
+            {revisions.filter((r) => text(r, "revision_no") !== undefined).map(opt)}
           </select>
         </Field>
         <button type="button" className={`${buttonCls} mb-3`} disabled={!from || !to} onClick={() => setPair({ from, to })}>
@@ -243,8 +244,8 @@ export function ContractDetail({ id }: { id: string }) {
   const draftId = text(draftSummary ?? {}, "id");
   const draft = useGetEtag<Rec>(REV_ONE, { id, revision_id: draftId ?? "" }, Boolean(draftId) && can("contract:read"));
 
-  const save = useApiMutation<unknown, { body: Rec; ifMatch: string }>({
-    mutator: (c, v, signal) => c.PUT("/v1/contracts/{id}/draft", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: objectField(v.body), signal }),
+  const save = useApiMutation<unknown, { body: DraftBodyT; ifMatch: string }>({
+    mutator: (c, v, signal) => c.PUT("/v1/contracts/{id}/draft", { params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: v.body, signal }),
   });
   const publish = useApiMutation<unknown, { ifMatch: string; draftId: string; hash: string }>({
     mutator: (c, v, signal) =>
@@ -303,7 +304,7 @@ export function ContractDetail({ id }: { id: string }) {
                   id: "draft",
                   label: "Draft",
                   content: !draftId ? (
-                    <EmptyState title="No draft revision" reason="Published revisions cannot be edited. The contract reference defines no way to start a new draft from a published revision." />
+                    <EmptyState title="No draft revision" reason="Published revisions cannot be edited. This page does not start a new draft from a published revision." />
                   ) : (
                     <QueryGate q={draft} endpoint={`GET /v1/contracts/${id}/revisions/${draftId}`} title="Draft">
                       {({ body }) => (

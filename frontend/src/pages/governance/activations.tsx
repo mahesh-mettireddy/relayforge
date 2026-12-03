@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
-import { objectField, type BodyOf } from "../../api/operations";
+import type { BodyOf } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -17,9 +17,7 @@ import {
   inputCls,
   JsonView,
   ListFooter,
-  looksLikeSecretConfig,
   newIdempotencyKey,
-  parseJsonObjectField,
   primaryCls,
   QueryGate,
   quoted,
@@ -41,6 +39,9 @@ export function ActivationStatus({ r }: { r: Rec }) {
   return <TextBadge label={s ?? "UNKNOWN"} tone={tone} />;
 }
 
+type RunMode = BodyOf<"/v1/activations", "post">["scope"]["modes"][number];
+const RUN_MODES: readonly RunMode[] = ["live", "shadow", "dry_run"];
+
 const STATUS_FILTERS = ["", "ACTIVE", "STALE", "REVOKED", "EXPIRED"];
 
 export function ActivationPanel() {
@@ -55,7 +56,7 @@ export function ActivationPanel() {
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [error, setError] = useState<DisplayError | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
-  const [f, setF] = useState({ contract_revision_id: "", eval_run_id: "", expires_at: "", scope: "{}", caps: [] as string[] });
+  const [f, setF] = useState({ contract_revision_id: "", eval_run_id: "", expires_at: "", modes: [] as RunMode[], caps: [] as string[] });
   const [formError, setFormError] = useState<string | undefined>();
   const caps = useListQuery("/v1/capabilities", { enabled: can("capability:read") && publishing, limit: 100 });
 
@@ -63,7 +64,7 @@ export function ActivationPanel() {
     mutator: (c, v, signal) => c.POST("/v1/activations/{id}/revoke", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: { reason: v.reason }, signal }),
   });
   const publish = useApiMutation<unknown, BodyOf<"/v1/activations", "post">>({
-    mutator: (c, body, signal) => c.POST("/v1/activations", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { ...body, scope: objectField(body.scope) }, signal }),
+    mutator: (c, body, signal) => c.POST("/v1/activations", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }),
   });
 
   const columns = useMemo<ColumnDef<Rec, unknown>[]>(
@@ -87,7 +88,7 @@ export function ActivationPanel() {
   );
   if (!can("activation:read")) return <ForbiddenState />;
 
-  const validPublish = f.contract_revision_id.trim() && f.eval_run_id.trim() && f.expires_at && f.caps.length > 0;
+  const validPublish = f.contract_revision_id.trim() && f.eval_run_id.trim() && f.expires_at && f.caps.length > 0 && f.modes.length > 0;
   return (
     <QueryGate q={q} endpoint="GET /v1/activations" title="Activations">
       {(page) => (
@@ -200,8 +201,7 @@ export function ActivationPanel() {
               noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                const scope = parseJsonObjectField(f.scope);
-                const msg = !validPublish ? "Contract revision, evaluation run, at least one capability and an expiry are required" : (scope.error ?? (looksLikeSecretConfig(scope.value) ? "Scope must not contain secret values" : undefined));
+                const msg = !validPublish ? "Contract revision, evaluation run, at least one capability, at least one mode and an expiry are required" : undefined;
                 setFormError(msg);
                 if (!msg) setConfirmPublish(true);
               }}
@@ -239,9 +239,24 @@ export function ActivationPanel() {
               <Field id="pa-exp" label="Expires">
                 <input id="pa-exp" type="datetime-local" className={inputCls} value={f.expires_at} onChange={(e) => setF({ ...f, expires_at: e.target.value })} />
               </Field>
-              <Field id="pa-scope" label="Scope (JSON)" error={formError}>
-                <textarea id="pa-scope" className={`${inputCls} mono`} rows={3} value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })} />
-              </Field>
+              <fieldset className="mb-3">
+                <legend className="text-sm font-medium">Scope: run modes</legend>
+                <ul>
+                  {RUN_MODES.map((m) => (
+                    <li key={m}>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={f.modes.includes(m)} onChange={(e) => setF({ ...f, modes: e.target.checked ? [...f.modes, m] : f.modes.filter((x) => x !== m) })} />
+                        {m}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {formError ? (
+                  <p role="alert" className="text-sm text-danger">
+                    {formError}
+                  </p>
+                ) : null}
+              </fieldset>
               <ChangeError error={error} />
               <button type="submit" className={primaryCls}>
                 Review and publish
@@ -252,19 +267,13 @@ export function ActivationPanel() {
             open={confirmPublish}
             onOpenChange={setConfirmPublish}
             title="Publish this activation?"
-            description={`Contract revision ${f.contract_revision_id}, evaluation run ${f.eval_run_id}, ${f.caps.length} capabilities, expires ${f.expires_at}. The server rejects it if evidence is incomplete or stale.`}
+            description={`Contract revision ${f.contract_revision_id}, evaluation run ${f.eval_run_id}, ${f.caps.length} capabilities, modes ${f.modes.join(", ")}, expires ${f.expires_at}. The server rejects it if evidence is incomplete or stale.`}
             confirmLabel="Publish activation"
             busy={publish.isPending}
             onConfirm={() => {
               setError(undefined);
-              const scope = parseJsonObjectField(f.scope);
-              if (scope.value === undefined) {
-                setConfirmPublish(false);
-                setFormError(scope.error ?? "Scope must be a JSON object");
-                return;
-              }
               publish.mutate(
-                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: scope.value },
+                { contract_revision_id: f.contract_revision_id.trim(), eval_run_id: f.eval_run_id.trim(), capability_ids: f.caps, expires_at: new Date(f.expires_at).toISOString(), scope: { modes: f.modes } },
                 {
                   onSuccess: async () => {
                     setConfirmPublish(false);

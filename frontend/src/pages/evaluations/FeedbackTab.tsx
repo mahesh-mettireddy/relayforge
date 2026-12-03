@@ -10,16 +10,21 @@ import { useSession } from "../../session/SessionProvider";
 import { Gate } from "./Gate";
 import { ifMatch, newKey, parseFeedback, type FeedbackItem } from "./lib";
 
+const REVIEW_STATES = ["PENDING", "ACCEPTED", "REJECTED"] as const;
+type ReviewState = (typeof REVIEW_STATES)[number];
+const FEEDBACK_KINDS = ["PLAN", "INCORRECT_RESULT", "FAILURE", "OTHER"] as const;
+type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+
 export function FeedbackTab() {
   const { can } = useSession();
   const qc = useQueryClient();
-  const [state, setState] = useState("");
+  const [state, setState] = useState<ReviewState | "">("");
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors[cursors.length - 1];
   const [target, setTarget] = useState<FeedbackItem | undefined>();
   const [decision, setDecision] = useState<"ACCEPT" | "REJECT">("REJECT");
   const [reason, setReason] = useState("");
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState<FeedbackKind | "">("");
   const [annotation, setAnnotation] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
@@ -43,7 +48,7 @@ export function FeedbackTab() {
     },
   });
   const submit = useApiMutation({
-    mutator: (client, v: { kind: string; annotation: string }) =>
+    mutator: (client, v: { kind: FeedbackKind; annotation: string }) =>
       client.POST("/v1/feedback", { params: { header: { "Idempotency-Key": newKey() } }, body: { kind: v.kind, annotation: v.annotation } }),
     onSuccess: () => {
       setKind("");
@@ -96,7 +101,7 @@ export function FeedbackTab() {
           id="fb-state"
           value={state}
           onChange={(e) => {
-            setState(e.target.value);
+            setState(REVIEW_STATES.find((s) => s === e.target.value) ?? "");
             setCursors([undefined]);
           }}
           className="min-h-8 rounded-md border border-line bg-surface px-2"
@@ -131,7 +136,7 @@ export function FeedbackTab() {
           onSubmit={(e) => {
             e.preventDefault();
             setSubmitted(false);
-            submit.mutate({ kind: kind.trim(), annotation: annotation.trim() });
+            if (kind !== "") submit.mutate({ kind, annotation: annotation.trim() });
           }}
         >
           <h3 id="fb-submit-h" className="font-semibold">
@@ -141,7 +146,14 @@ export function FeedbackTab() {
             <label htmlFor="fb-kind" className="block text-sm">
               Kind
             </label>
-            <input id="fb-kind" required value={kind} onChange={(e) => setKind(e.target.value)} className="min-h-8 w-full rounded-md border border-line bg-surface px-2" />
+            <select id="fb-kind" required value={kind} onChange={(e) => setKind(FEEDBACK_KINDS.find((k) => k === e.target.value) ?? "")} className="min-h-8 w-full rounded-md border border-line bg-surface px-2">
+              <option value="">Choose</option>
+              {FEEDBACK_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label htmlFor="fb-note" className="block text-sm">

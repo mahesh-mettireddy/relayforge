@@ -25,12 +25,6 @@ const str = <K extends string>(q: Query, k: K): { [P in K]?: string } => {
   if (typeof v !== "string") throw new QueryParamError(k, "type");
   return { [k]: v } as { [P in K]?: string };
 };
-const reqStr = <K extends string>(q: Query, k: K): { [P in K]: string } => {
-  const v = q[k];
-  if (v === undefined || v === "") throw new QueryParamError(k, "missing");
-  if (typeof v !== "string") throw new QueryParamError(k, "type");
-  return { [k]: v } as { [P in K]: string };
-};
 const int = <K extends string>(q: Query, k: K): { [P in K]?: number } => {
   const v = q[k];
   if (v === undefined) return {};
@@ -38,24 +32,37 @@ const int = <K extends string>(q: Query, k: K): { [P in K]?: number } => {
   if (!Number.isSafeInteger(n) || n < 0) throw new QueryParamError(k, "type");
   return { [k]: n } as { [P in K]?: number };
 };
+/** An optional string that must be one of the contract's enum values. */
+const oneOf = <K extends string, V extends string>(q: Query, k: K, allowed: readonly V[]): { [P in K]?: V } => {
+  const v = q[k];
+  if (v === undefined) return {};
+  const hit = allowed.find((a) => a === v);
+  if (hit === undefined) throw new QueryParamError(k, "type");
+  return { [k]: hit } as { [P in K]?: V };
+};
+const reqInt = <K extends string>(q: Query, k: K): { [P in K]: number } => {
+  const v = q[k];
+  if (v === undefined || v === "") throw new QueryParamError(k, "missing");
+  return { [k]: int(q, k)[k] } as { [P in K]: number };
+};
 /** Rejects names the operation does not declare. */
 function only(q: Query, allowed: readonly string[]): void {
   for (const k of Object.keys(q)) if (!allowed.includes(k)) throw new QueryParamError(k, "unknown");
 }
 const page = (q: Query) => ({ ...int(q, "limit"), ...str(q, "cursor") });
 
-export const toActivationsQuery = (q: Query): Q<"/v1/activations"> => (only(q, ["limit", "cursor", "status", "contract_id"]), { ...page(q), ...str(q, "status"), ...str(q, "contract_id") });
-export const toCapabilitiesQuery = (q: Query): Q<"/v1/capabilities"> => (only(q, ["limit", "cursor", "connector_id", "effect_class"]), { ...page(q), ...str(q, "connector_id"), ...str(q, "effect_class") });
-export const toConnectorsQuery = (q: Query): Q<"/v1/connectors"> => (only(q, ["limit", "cursor", "protocol", "lifecycle_state"]), { ...page(q), ...str(q, "protocol"), ...str(q, "lifecycle_state") });
+export const toActivationsQuery = (q: Query): Q<"/v1/activations"> => (only(q, ["limit", "cursor", "status", "contract_id"]), { ...page(q), ...oneOf(q, "status", ["ACTIVE", "STALE", "REVOKED", "EXPIRED"] as const), ...str(q, "contract_id") });
+export const toCapabilitiesQuery = (q: Query): Q<"/v1/capabilities"> => (only(q, ["limit", "cursor", "connector_id", "effect_class"]), { ...page(q), ...str(q, "connector_id"), ...oneOf(q, "effect_class", ["READ", "WRITE"] as const) });
+export const toConnectorsQuery = (q: Query): Q<"/v1/connectors"> => (only(q, ["limit", "cursor", "protocol", "lifecycle_state"]), { ...page(q), ...oneOf(q, "protocol", ["SQL", "FILE", "REST", "MCP", "BUILTIN"] as const), ...oneOf(q, "lifecycle_state", ["DISCONNECTED", "REGISTERED", "VALIDATING", "VALIDATED", "FAILED", "SHADOW_READY", "REVOKED", "STALE"] as const) });
 export const toContractsQuery = (q: Query): Q<"/v1/contracts"> => (only(q, ["limit", "cursor", "q"]), { ...page(q), ...str(q, "q") });
 export const toRevisionsQuery = (q: Query): Q<"/v1/contracts/{id}/revisions"> => (only(q, ["limit", "cursor"]), page(q));
 export const toGrantsQuery = (q: Query): Q<"/v1/grants"> => (only(q, ["limit", "cursor", "principal_id"]), { ...page(q), ...str(q, "principal_id") });
-export const toMembershipsQuery = (q: Query): Q<"/v1/memberships"> => (only(q, ["limit", "cursor", "status"]), { ...page(q), ...str(q, "status") });
+export const toMembershipsQuery = (q: Query): Q<"/v1/memberships"> => (only(q, ["limit", "cursor", "status"]), { ...page(q), ...oneOf(q, "status", ["ACTIVE", "REVOKED"] as const) });
 export const toModelProfilesQuery = (q: Query): Q<"/v1/model-profiles"> => (only(q, ["limit", "cursor"]), page(q));
-export const toPoliciesQuery = (q: Query): Q<"/v1/policies"> => (only(q, ["limit", "cursor", "diff_from"]), { ...page(q), ...str(q, "diff_from") });
+export const toPoliciesQuery = (q: Query): Q<"/v1/policies"> => (only(q, ["limit", "cursor", "diff_from"]), { ...page(q), ...int(q, "diff_from") });
 export const toPrivacyPoliciesQuery = (q: Query): Q<"/v1/privacy-policies"> => (only(q, ["limit", "cursor"]), page(q));
 export const toPromptVersionsQuery = (q: Query): Q<"/v1/prompt-versions"> => (only(q, ["limit", "cursor"]), page(q));
-export const toDiffQuery = (q: Query): Q<"/v1/contracts/{id}/diff"> => (only(q, ["from", "to"]), { ...reqStr(q, "from"), ...reqStr(q, "to") });
+export const toDiffQuery = (q: Query): Q<"/v1/contracts/{id}/diff"> => (only(q, ["from", "to"]), { ...reqInt(q, "from"), ...reqInt(q, "to") });
 
 export type Page = { items: unknown[]; next_cursor: string | null };
 type Result<D> = { data?: D; error?: unknown; response: Response };

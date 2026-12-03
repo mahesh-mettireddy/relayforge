@@ -131,7 +131,7 @@ describe("Members", () => {
 });
 
 describe("Retention and quotas", () => {
-  const settings = { revision: 8, max_concurrent_runs: 4, max_runs_per_hour: null, max_artifact_bytes_each: null, max_artifact_bytes_total: null, retention_days: { evidence: 365 }, run_budget_ceilings: {} };
+  const settings = { revision: 8, quotas: { max_concurrent_runs: 4, max_runs_per_hour: null, max_artifact_bytes_each: null, max_artifact_bytes_total: null }, retention_days: { evidence: 365 }, run_budget_ceilings: { COST: "10.50" } };
 
   it("shows unset quotas as not set rather than zero and saves with an explicit revision after confirmation", async () => {
     let patch: Request | undefined;
@@ -160,6 +160,29 @@ describe("Retention and quotas", () => {
     await waitFor(() => expect(patch).toBeDefined());
     expect(patch!.headers.get("if-match")).toBe('"8"');
     expect(body).toEqual({ quotas: { max_runs_per_hour: 60 } });
+  });
+
+  it("keeps budget ceilings as decimal strings and rejects non-decimal input", async () => {
+    let body: unknown;
+    renderSettings(["identity:read", "workspace:read", "workspace:write"], {
+      "GET /v1/workspace-settings": () => json(settings),
+      "PATCH /v1/workspace-settings": async (req) => {
+        body = await req.json();
+        return json({ ...settings, revision: 9 });
+      },
+    });
+    await openTab("Retention and quotas");
+    const cost = await screen.findByLabelText("COST");
+    expect(cost).toHaveValue("10.50");
+    await userEvent.clear(cost);
+    await userEvent.type(cost, "1e3");
+    expect(screen.getByRole("alert")).toHaveTextContent(/decimal numbers/);
+    expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
+    await userEvent.clear(cost);
+    await userEvent.type(cost, "12.250");
+    await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Save workspace settings" })).getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(body).toEqual({ run_budget_ceilings: { COST: "12.250" } }));
   });
 
   it("warns that shortening retention is destructive", async () => {
@@ -202,6 +225,20 @@ describe("Retention and quotas", () => {
 });
 
 describe("Audit export", () => {
+  const fillWindow = async () => {
+    await userEvent.type(await screen.findByLabelText(/^From/), "2025-01-01T00:00");
+    await userEvent.type(screen.getByLabelText(/^To/), "2025-01-02T00:00");
+  };
+
+  it("requires a time window and sends nothing without it", async () => {
+    let posts = 0;
+    renderSettings(["identity:read", "audit:export"], { "POST /v1/audit/exports": () => (posts++, json({ id: "ex-1", state: "REQUESTED" }, 202)) });
+    await openTab("Audit export");
+    await userEvent.click(await screen.findByRole("button", { name: "Request export" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Choose a From time/);
+    expect(posts).toBe(0);
+  });
+
   it("reports acceptance as not complete and sends the idempotency key", async () => {
     let post: Request | undefined;
     renderSettings(["identity:read", "audit:export"], {
@@ -211,16 +248,19 @@ describe("Audit export", () => {
       },
     });
     await openTab("Audit export");
+    await fillWindow();
     await userEvent.click(await screen.findByRole("button", { name: "Request export" }));
     expect(await screen.findByText(/It is not complete until the state is READY/)).toBeInTheDocument();
     expect(screen.getByText("ex-1")).toBeInTheDocument();
     expect(screen.getByText("REQUESTED")).toBeInTheDocument();
     expect(post!.headers.get("idempotency-key")).toBeTruthy();
+    expect(Object.keys(((await post!.json()) as { filter: object }).filter).sort()).toEqual(["from", "to"]);
   });
 
   it("shows unavailable when the endpoint is not served", async () => {
     renderSettings(["identity:read", "audit:export"]);
     await openTab("Audit export");
+    await fillWindow();
     await userEvent.click(await screen.findByRole("button", { name: "Request export" }));
     expect(await screen.findByTestId("unavailable")).toHaveTextContent("POST /v1/audit/exports");
   });
@@ -228,6 +268,7 @@ describe("Audit export", () => {
   it("shows a denial message on 403", async () => {
     renderSettings(["identity:read", "audit:export"], { "POST /v1/audit/exports": () => err(403, "FORBIDDEN") });
     await openTab("Audit export");
+    await fillWindow();
     await userEvent.click(await screen.findByRole("button", { name: "Request export" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/do not have permission/);
   });

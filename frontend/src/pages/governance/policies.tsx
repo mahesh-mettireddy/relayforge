@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
-import { objectField } from "../../api/operations";
+import type { BodyOf } from "../../api/operations";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
@@ -48,6 +48,54 @@ const CFG = {
   },
 } as const;
 
+type PolicyBody = BodyOf<"/v1/policies", "post">;
+type PrivacyBody = BodyOf<"/v1/privacy-policies", "post">;
+type Draft = { kind: "policy"; body: PolicyBody } | { kind: "privacy"; body: PrivacyBody };
+
+const DATA_CLASSES = ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"] as const;
+const DECIMAL = /^-?[0-9]+(\.[0-9]+)?$/;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === "string");
+const oneOf = (v: unknown, allowed: readonly string[]): boolean => typeof v === "string" && allowed.includes(v);
+const optStrings = (o: Record<string, unknown>, k: string) => o[k] === undefined || isStrings(o[k]);
+
+/** Shape checks that stop a request the contract cannot accept. Deeper limits stay with the server, which is authoritative. */
+function policyRulesError(v: unknown): string | undefined {
+  if (!Array.isArray(v)) return "Must be a JSON array of rules";
+  for (const r of v) {
+    if (!isObj(r) || typeof r.rule_id !== "string" || r.rule_id === "" || !oneOf(r.effect, ["ALLOW", "APPROVAL", "HARD_DENY"])) return "Each rule needs rule_id and effect (ALLOW, APPROVAL or HARD_DENY)";
+    if (!["capabilities", "destinations", "data_classes", "modes", "effects"].every((k) => optStrings(r, k))) return "Rule selectors must be arrays of strings";
+    if (r.effect !== "HARD_DENY" && !["capabilities", "destinations", "data_classes"].every((k) => Array.isArray(r[k]) && r[k].length > 0)) return "ALLOW and APPROVAL rules must name capabilities, destinations and data_classes";
+  }
+  return undefined;
+}
+function classificationRulesError(v: unknown): string | undefined {
+  if (!Array.isArray(v)) return "Must be a JSON array of classification rules";
+  const ok = v.every((r) => isObj(r) && typeof r.rule_id === "string" && typeof r.entity_type === "string" && oneOf(r.data_class, DATA_CLASSES) && oneOf(r.handling, ["ALLOW", "MASK", "PSEUDONYMIZE", "BLOCK"]) && (r.field === undefined || typeof r.field === "string"));
+  return ok ? undefined : "Each rule needs rule_id, entity_type, data_class and handling";
+}
+function recognizerConfigError(v: unknown): string | undefined {
+  if (!isObj(v) || !isStrings(v.entities) || typeof v.min_score !== "string" || !DECIMAL.test(v.min_score) || !Array.isArray(v.custom_recognizers)) return "Needs entities (array), min_score (decimal string) and custom_recognizers (array)";
+  const ok = v.custom_recognizers.every((c) => isObj(c) && typeof c.recognizer_id === "string" && oneOf(c.kind, ["REGEX", "DENY_LIST"]) && typeof c.pattern === "string" && oneOf(c.data_class, DATA_CLASSES));
+  return ok ? undefined : "Each custom recognizer needs recognizer_id, kind, pattern and data_class";
+}
+function destinationsError(v: unknown): string | undefined {
+  if (!Array.isArray(v)) return "Must be a JSON array of destination rules";
+  return v.every((d) => isObj(d) && typeof d.destination === "string" && oneOf(d.max_data_class, DATA_CLASSES)) ? undefined : "Each entry needs destination and max_data_class";
+}
+const FIELD_CHECK: Record<string, (v: unknown) => string | undefined> = {
+  rules: policyRulesError,
+  classification_rules: classificationRulesError,
+  recognizer_config: recognizerConfigError,
+  destination_allowlist: destinationsError,
+};
+const FIELD_DEFAULT: Record<string, string> = {
+  rules: "[]",
+  classification_rules: "[]",
+  recognizer_config: '{"entities": [], "custom_recognizers": []}',
+  destination_allowlist: "[]",
+};
+
 const content = (kind: Kind, r: Rec): Rec => Object.fromEntries(CFG[kind].fields.map(([k]) => [k, r[k]]));
 
 function CreateForm({ kind, versions, onDone, onCancel }: { kind: Kind; versions: Rec[]; onDone: () => void; onCancel: () => void }) {
@@ -55,32 +103,37 @@ function CreateForm({ kind, versions, onDone, onCancel }: { kind: Kind; versions
   const invalidate = useInvalidate();
   const [name, setName] = useState("");
   const [base, setBase] = useState("");
-  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(cfg.fields.map(([k]) => [k, "{}"])));
+  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(cfg.fields.map(([k]) => [k, FIELD_DEFAULT[k] ?? ""])));
   const [errs, setErrs] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<DisplayError | undefined>();
   const latest = useMemo(() => Math.max(0, ...versions.filter((v) => text(v, "name") === name.trim()).map((v) => Number(text(v, "version_no")) || 0)), [versions, name]);
-  const m = useApiMutation<unknown, Rec>({
-    mutator: (c, body, signal) => {
+  const m = useApiMutation<unknown, Draft>({
+    mutator: (c, d, signal) => {
       const params = { header: { "Idempotency-Key": newIdempotencyKey() } };
-      return kind === "policy"
-        ? c.POST("/v1/policies", { params, body: { name: body.name, rules: body.rules, base_version_no: body.base_version_no }, signal })
-        : c.POST("/v1/privacy-policies", { params, body: objectField(body), signal });
+      return d.kind === "policy" ? c.POST("/v1/policies", { params, body: d.body, signal }) : c.POST("/v1/privacy-policies", { params, body: d.body, signal });
     },
   });
   function submit(e: FormEvent) {
     e.preventDefault();
+    const parsed: Record<string, unknown> = {};
     const next: Record<string, string | undefined> = { name: name.trim() ? undefined : "Name is required" };
-    const body: Rec = { name: name.trim(), base_version_no: base === "" ? latest : Number(base) };
-    if (!Number.isInteger(body.base_version_no) || (body.base_version_no as number) < 0) next.base = "Base version is a whole number, 0 for a first version";
+    // Versions are immutable and numbered from 1. base_version_no is omitted for a first version.
+    const baseNo = base === "" ? (latest > 0 ? latest : undefined) : Number(base);
+    if (baseNo !== undefined && (!Number.isInteger(baseNo) || baseNo < 1)) next.base = "Base version is a whole number from 1. Leave it empty for a first version";
     for (const [k] of cfg.fields) {
       const p = parseJsonField(vals[k]!);
-      next[k] = p.error ?? (looksLikeSecretConfig(p.value) ? "Must not contain secret values" : undefined);
-      body[k] = p.value;
+      next[k] = p.error ?? (looksLikeSecretConfig(p.value) ? "Must not contain secret values" : FIELD_CHECK[k]?.(p.value));
+      parsed[k] = p.value;
     }
     setErrs(next);
     if (Object.values(next).some(Boolean)) return;
     setError(undefined);
-    m.mutate(body, {
+    const baseField = baseNo === undefined ? {} : { base_version_no: baseNo };
+    const draft: Draft =
+      kind === "policy"
+        ? { kind, body: { name: name.trim(), rules: parsed.rules as PolicyBody["rules"], ...baseField } }
+        : { kind, body: { name: name.trim(), classification_rules: parsed.classification_rules as PrivacyBody["classification_rules"], recognizer_config: parsed.recognizer_config as PrivacyBody["recognizer_config"], destination_allowlist: parsed.destination_allowlist as PrivacyBody["destination_allowlist"], ...baseField } };
+    m.mutate(draft, {
       onSuccess: async () => {
         await invalidate(cfg.path);
         onDone();
@@ -177,10 +230,9 @@ export function PolicyPanel({ kind }: { kind: Kind }) {
                 <div>
                   <KeyValue
                     items={[
-                      { label: "Author", value: text(selected, "author") ?? text(selected, "created_by"), mono: true },
+                      { label: "Author", value: text(selected, "author"), mono: true },
                       { label: "Fingerprint", value: text(selected, "fingerprint"), mono: true },
                       { label: "Lifecycle", value: text(selected, "lifecycle") },
-                      { label: "Revocation epoch", value: text(selected, "revocation_epoch") },
                       { label: "Previous version", value: text(selected, "diff_from_version_no") },
                       { label: "Summary", value: text(selected, "diff_summary") },
                     ]}

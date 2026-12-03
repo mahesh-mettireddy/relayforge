@@ -107,11 +107,11 @@ describe("Report", () => {
     const d = await screen.findByRole("dialog", { name: "Publish activation" });
     expect(posted).toBeUndefined();
     await userEvent.type(within(d).getByLabelText(/Capability IDs/), "cap-1, cap-2");
-    await userEvent.type(within(d).getByLabelText("Scope"), "workspace");
+    await userEvent.click(within(d).getByRole("checkbox", { name: "live" }));
     await userEvent.type(within(d).getByLabelText("Expires"), "2030-01-01T00:00");
     await userEvent.click(within(d).getByRole("button", { name: "Publish activation" }));
     expect(await within(d).findByRole("alert")).toHaveTextContent(/evidence is stale/);
-    expect(posted).toMatchObject({ eval_run_id: "run-1", contract_revision_id: "cr-1", capability_ids: ["cap-1", "cap-2"] });
+    expect(posted).toMatchObject({ eval_run_id: "run-1", contract_revision_id: "cr-1", capability_ids: ["cap-1", "cap-2"], scope: { modes: ["live"] } });
   });
 
   it("disables publishing without activation:publish", async () => {

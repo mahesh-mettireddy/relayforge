@@ -7,8 +7,8 @@ import { PageHeader } from "../../components/PageHeader";
 import { ForbiddenState } from "../../components/PageState";
 import { useSession } from "../../session/SessionProvider";
 import { ContractDetail } from "./detail";
-import { useCreateContract } from "./draft";
-import { ChangeError, Field, inputCls, ListFooter, primaryCls, QueryGate, rec, recs, text, useInvalidate, useListQuery } from "./kit";
+import { DraftForm, useCreateContract } from "./draft";
+import { Field, inputCls, ListFooter, primaryCls, QueryGate, rec, recs, text, useInvalidate, useListQuery } from "./kit";
 
 function ContractList() {
   const { can } = useSession();
@@ -79,37 +79,36 @@ function ContractList() {
           </>
         )}
       </QueryGate>
-      <Drawer open={creating} onOpenChange={setCreating} title="New contract" description="Creates the contract with an empty DRAFT revision. Edit and validate it on the next page.">
-        <form
-          aria-label="New contract"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim() || name.length > 120) return setNameError("Name is required (up to 120 characters)");
-            setNameError(undefined);
-            setError(undefined);
-            create.mutate(
-              { name: name.trim(), draft: {} },
-              {
-                onSuccess: async (c) => {
-                  await invalidate("/v1/contracts");
-                  setCreating(false);
-                  const id = text(rec(c), "id");
-                  if (id) void navigate(`/workflows/${id}`);
-                },
-                onError: (err) => setError(err.display),
-              },
-            );
-          }}
-        >
+      <Drawer open={creating} onOpenChange={setCreating} title="New contract" description="Creates the contract with a DRAFT revision. The contract requires every field below. Edit and validate it on the next page.">
+        <div>
           <Field id="nc-name" label="Name" error={nameError}>
             <input id="nc-name" className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <ChangeError error={error} />
-          <button type="submit" className={primaryCls} disabled={create.isPending}>
-            Create contract
-          </button>
-        </form>
+          <DraftForm
+            initial={{}}
+            readOnly={false}
+            saving={create.isPending}
+            error={error}
+            submitLabel="Create contract"
+            onSave={(draft) => {
+              if (!name.trim() || name.length > 120) return setNameError("Name is required (up to 120 characters)");
+              setNameError(undefined);
+              setError(undefined);
+              create.mutate(
+                { name: name.trim(), draft },
+                {
+                  onSuccess: async (c) => {
+                    await invalidate("/v1/contracts");
+                    setCreating(false);
+                    const id = text(rec(c), "id");
+                    if (id) void navigate(`/workflows/${id}`);
+                  },
+                  onError: (err) => setError(err.display),
+                },
+              );
+            }}
+          />
+        </div>
       </Drawer>
     </>
   );

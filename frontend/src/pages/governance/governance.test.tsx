@@ -8,8 +8,8 @@ const READ = ["identity:read", "policy:read", "privacy:read", "membership:read",
 const ALL = [...READ, "policy:write", "privacy:write", "membership:write", "grant:write", "activation:publish", "activation:revoke"];
 
 const policies = [
-  { id: "po-1", name: "default", version_no: 1, lifecycle: "APPROVED", rules: { deny: ["export"], allow: ["read"] }, fingerprint: "aa" },
-  { id: "po-2", name: "default", version_no: 2, lifecycle: "APPROVED", rules: { deny: ["export", "delete"], allow: ["read"] }, diff_from_version_no: 1, diff_summary: "deny delete", fingerprint: "bb" },
+  { id: "po-1", name: "default", version_no: 1, lifecycle: "APPROVED", rules: [{ rule_id: "r-export", effect: "HARD_DENY" }], diff_from_version_no: null, diff_summary: null, fingerprint: "aa" },
+  { id: "po-2", name: "default", version_no: 2, lifecycle: "APPROVED", rules: [{ rule_id: "r-export", effect: "HARD_DENY" }, { rule_id: "r-delete", effect: "HARD_DENY" }], diff_from_version_no: 1, diff_summary: "deny delete", fingerprint: "bb" },
 ];
 const activation = { id: "ac-1", status: "ACTIVE", effective_status: "STALE", stale_reason: "POLICY_CHANGED", contract_revision_id: "cr-1", eval_run_id: "ev-1", manifest_hash: "m".repeat(64), version_vector_hash: "v".repeat(64), revocation_epoch: 5, revision: 4, expires_at: "2030-01-01T00:00:00Z" };
 const membership = { id: "mb-1", principal: { id: "p-9", display_name: "Pat" }, role_key: "operator", status: "ACTIVE", revision: 2 };
@@ -83,7 +83,7 @@ describe("Governance Center", () => {
     await user.click(within(d).getByRole("button", { name: "Create revision" }));
     const err = await within(d).findByTestId("change-error");
     expect(err.textContent).toMatch(/revision changed since you loaded it/);
-    expect(bodies).toEqual([{ name: "default", base_version_no: 2, rules: {} }]);
+    expect(bodies).toEqual([{ name: "default", base_version_no: 2, rules: [] }]);
     expect(within(d).getByRole("button", { name: "Reload latest versions" })).toBeInTheDocument();
     expect(screen.queryByTestId("gov-notice")).not.toBeInTheDocument();
   });
@@ -161,6 +161,20 @@ describe("Governance Center", () => {
     await waitFor(() => expect(seen).toEqual([{ body: { status: "REVOKED", reason: "left team" }, ifMatch: '"2"' }]));
   });
 
+  it("adds a membership by issuer and subject, the contract's external principal reference", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    setup(ALL, { "POST /v1/memberships": async (r) => (bodies.push(await r.clone().json()), json({}, 201)) });
+    await user.click(await screen.findByRole("tab", { name: "Grants and memberships" }));
+    await user.click(await screen.findByRole("button", { name: "Add membership" }));
+    const d = await screen.findByRole("dialog", { name: "Add membership?" });
+    await user.type(within(d).getByLabelText("Issuer"), "https://idp.example");
+    await user.type(within(d).getByLabelText("Subject"), "user-1");
+    await user.type(within(d).getByLabelText("Role key"), "operator");
+    await user.click(within(d).getByRole("button", { name: "Add membership" }));
+    await waitFor(() => expect(bodies).toEqual([{ principal_ref: { issuer: "https://idp.example", subject: "user-1" }, role_key: "operator" }]));
+  });
+
   it("lists your effective permissions and states the limits of what is shown", async () => {
     const user = userEvent.setup();
     setup(READ);
@@ -171,7 +185,7 @@ describe("Governance Center", () => {
     expect(screen.getByText(/Outcome preview .* UNAVAILABLE/)).toBeInTheDocument();
   });
 
-  it("blocks publishing when the scope is not a JSON object and sends nothing", async () => {
+  it("blocks publishing until a run mode is chosen and sends nothing", async () => {
     const user = userEvent.setup();
     const posts: unknown[] = [];
     setup(ALL, { "POST /v1/activations": async (r) => (posts.push(await r.clone().json()), json({}, 201)) });
@@ -182,13 +196,27 @@ describe("Governance Center", () => {
     await user.type(within(d).getByLabelText(/Evaluation run ID/), "ev-1");
     await user.type(within(d).getByLabelText("Expires"), "2030-01-01T00:00");
     await user.click(await within(d).findByRole("checkbox", { name: /orders.read/ }));
-    const scope = within(d).getByLabelText(/Scope/);
-    await user.clear(scope);
-    await user.click(scope);
-    await user.paste("[1]");
     await user.click(within(d).getByRole("button", { name: "Review and publish" }));
-    expect(await within(d).findByText(/Must be a JSON object/)).toBeInTheDocument();
+    expect(await within(d).findByText(/at least one mode/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Publish this activation?" })).not.toBeInTheDocument();
     expect(posts).toHaveLength(0);
+  });
+
+  it("publishes with the contract scope shape { modes }", async () => {
+    const user = userEvent.setup();
+    const posts: { scope?: unknown }[] = [];
+    setup(ALL, { "POST /v1/activations": async (r) => (posts.push((await r.clone().json()) as { scope?: unknown }), json({}, 201)) });
+    await user.click(await screen.findByRole("tab", { name: "Activations" }));
+    await user.click(await screen.findByRole("button", { name: "Publish activation" }));
+    const d = await screen.findByRole("dialog", { name: "Publish activation" });
+    await user.type(within(d).getByLabelText("Contract revision ID"), "cr-1");
+    await user.type(within(d).getByLabelText(/Evaluation run ID/), "ev-1");
+    await user.type(within(d).getByLabelText("Expires"), "2030-01-01T00:00");
+    await user.click(await within(d).findByRole("checkbox", { name: /orders.read/ }));
+    await user.click(within(d).getByRole("checkbox", { name: "shadow" }));
+    await user.click(within(d).getByRole("button", { name: "Review and publish" }));
+    await user.click(await screen.findByRole("button", { name: "Publish activation", hidden: false }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.scope).toEqual({ modes: ["shadow"] });
   });
 });

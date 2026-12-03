@@ -52,8 +52,7 @@ export function MembersTab() {
     mutator: (client, v: { issuer: string; subject: string; role: string }) =>
       client.POST("/v1/memberships", {
         params: { header: { "Idempotency-Key": newKey() } },
-        body: { // The generated type leaves principal_ref's members unnamed; the contract is { issuer, subject } (API-111).
-        principal_ref: { issuer: v.issuer, subject: v.subject } as unknown as Record<string, undefined>, role_key: v.role },
+        body: { principal_ref: { issuer: v.issuer, subject: v.subject }, role_key: v.role },
       }),
     onSuccess: () => {
       setIssuer("");

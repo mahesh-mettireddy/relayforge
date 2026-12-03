@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ClientValidationError, toApiError } from "./errors";
-import { fetchList, fetchOne, isJsonObject, objectField, QueryParamError, toActivationsQuery, toDiffQuery } from "./operations";
+import { fetchList, fetchOne, isJsonObject, objectField, QueryParamError, toActivationsQuery, toConnectorsQuery, toDiffQuery, toPoliciesQuery } from "./operations";
 import { createApiClient } from "./client";
 import { parseJsonObjectField } from "../pages/studio/kit";
 
@@ -16,6 +16,15 @@ describe("query parameter conversion", () => {
     expect(() => toActivationsQuery({ limit: -1 })).toThrow(QueryParamError);
     expect(() => toActivationsQuery({ status: 3 })).toThrow(QueryParamError);
     expect(() => toDiffQuery({ from: "a" })).toThrow(QueryParamError);
+  });
+
+  it("checks enum values and sends revision numbers as integers", () => {
+    expect(() => toActivationsQuery({ status: "BOGUS" })).toThrow(QueryParamError);
+    expect(toConnectorsQuery({ protocol: "SQL", lifecycle_state: "SHADOW_READY" })).toEqual({ protocol: "SQL", lifecycle_state: "SHADOW_READY" });
+    expect(() => toConnectorsQuery({ protocol: "sql" })).toThrow(QueryParamError);
+    expect(toDiffQuery({ from: "2", to: 3 })).toEqual({ from: 2, to: 3 });
+    expect(() => toDiffQuery({ from: "rev-p", to: "3" })).toThrow(QueryParamError);
+    expect(toPoliciesQuery({ diff_from: "1" })).toEqual({ diff_from: 1 });
   });
 
   it("does not send a request when a parameter is invalid, and maps to a client error", () => {

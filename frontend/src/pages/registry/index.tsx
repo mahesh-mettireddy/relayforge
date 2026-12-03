@@ -45,8 +45,9 @@ import {
 } from "../studio/kit";
 
 const PROTOCOLS = ["SQL", "REST", "FILE", "MCP"] as const;
+type Protocol = (typeof PROTOCOLS)[number];
 
-const lifecycleOf = (c: Rec) => deep(c, ["lifecycle_state"], ["latest_revision", "lifecycle_state"], ["current_revision", "lifecycle_state"]);
+const lifecycleOf = (c: Rec) => deep(c, ["effective_state"], ["lifecycle_state"], ["latest_revision", "lifecycle_state"], ["current_revision", "lifecycle_state"]);
 const healthOf = (c: Rec) => deep(c, ["health", "health_state"], ["health_state"], ["latest_revision", "health_state"]);
 
 /** Lifecycle and health are separate indicators (UI-88). Health is not proof of semantic readiness. */
@@ -114,7 +115,7 @@ function ConnectorTable({ protocol }: { protocol: (typeof PROTOCOLS)[number] }) 
 
 interface FormState {
   name: string;
-  protocol: string;
+  protocol: Protocol;
   config: string;
   scopes: string;
   read: SecretRefValue;
@@ -123,7 +124,7 @@ interface FormState {
 const blank: FormState = { name: "", protocol: "REST", config: "{}", scopes: "", read: emptySecretRef, write: emptySecretRef };
 
 /** Register a connector or add a configuration revision. Secret REFERENCES only: no field accepts a secret value. */
-function ConnectorForm({ mode, initial, submitting, error, onSubmit, onCancel }: { mode: "register" | "revise"; initial?: Partial<FormState>; submitting: boolean; error: DisplayError | undefined; onSubmit: (v: { name: string; protocol: string; config: unknown; scopes: string[]; read: SecretRefValue; write: SecretRefValue }) => void; onCancel: () => void }) {
+function ConnectorForm({ mode, initial, submitting, error, onSubmit, onCancel }: { mode: "register" | "revise"; initial?: Partial<FormState>; submitting: boolean; error: DisplayError | undefined; onSubmit: (v: { name: string; protocol: Protocol; config: unknown; scopes: string[]; read: SecretRefValue; write: SecretRefValue }) => void; onCancel: () => void }) {
   const [s, setS] = useState<FormState>({ ...blank, ...initial });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   function submit(e: FormEvent) {
@@ -148,7 +149,7 @@ function ConnectorForm({ mode, initial, submitting, error, onSubmit, onCancel }:
             <input id="cn-name" className={inputCls} value={s.name} maxLength={120} onChange={(e) => setS({ ...s, name: e.target.value })} />
           </Field>
           <Field id="cn-protocol" label="Protocol">
-            <select id="cn-protocol" className={inputCls} value={s.protocol} onChange={(e) => setS({ ...s, protocol: e.target.value })}>
+            <select id="cn-protocol" className={inputCls} value={s.protocol} onChange={(e) => setS({ ...s, protocol: PROTOCOLS.find((p) => p === e.target.value) ?? s.protocol })}>
               {PROTOCOLS.map((p) => (
                 <option key={p}>{p}</option>
               ))}
@@ -187,7 +188,7 @@ function RegisterConnector({ onClose }: { onClose: () => void }) {
     mutator: (c, v, signal) =>
       c.POST("/v1/connectors", {
         params: { header: { "Idempotency-Key": key } },
-        body: { name: v.name, protocol: v.protocol, config: v.config, read_secret_ref: objectField(secretRefBody(v.read)), ...(v.write.ref ? { write_secret_ref: objectField(secretRefBody(v.write)) } : {}), network_scopes: v.scopes },
+        body: { name: v.name, protocol: v.protocol, config: objectField(v.config), read_secret_ref: secretRefBody(v.read), ...(v.write.ref ? { write_secret_ref: secretRefBody(v.write) } : {}), network_scopes: v.scopes },
         signal,
       }),
   });
@@ -228,7 +229,7 @@ function ConnectorDetail({ id }: { id: string }) {
     mutator: (c, { v, ifMatch, base }, signal) =>
       c.POST("/v1/connectors/{id}/revisions", {
         params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": ifMatch } },
-        body: { config: v.config, read_secret_ref: objectField(secretRefBody(v.read)), ...(v.write.ref ? { write_secret_ref: objectField(secretRefBody(v.write)) } : {}), network_scopes: v.scopes, base_revision_no: base },
+        body: { config: objectField(v.config), read_secret_ref: secretRefBody(v.read), ...(v.write.ref ? { write_secret_ref: secretRefBody(v.write) } : {}), network_scopes: v.scopes, base_revision_no: base },
         signal,
       }),
   });
@@ -251,12 +252,12 @@ function ConnectorDetail({ id }: { id: string }) {
       {({ body, etag }) => {
         const c = rec(body);
         const revisions = recs(c.revisions);
-        const latest = revisions[0] ?? rec(c.latest_revision ?? c.current_revision);
+        const latest = c.latest_revision ? rec(c.latest_revision) : (revisions[0] ?? rec(c.current_revision));
         const latestId = text(latest, "id");
         const latestNo = Number(text(latest, "revision_no") ?? text(c, "revision_no") ?? NaN);
         const connectorRevision = etag ?? (text(c, "revision") ? quoted(text(c, "revision")!) : undefined);
         const health = rec(c.health);
-        const validation = rec(c.validation_summary ?? c.validation);
+        const validation = rec(c.latest_validation ?? c.validation_summary ?? c.validation);
         const checks = recs(validation.checks);
         const notTested = Array.isArray(validation.not_tested) ? validation.not_tested : [];
         const writable = can("connector:write");

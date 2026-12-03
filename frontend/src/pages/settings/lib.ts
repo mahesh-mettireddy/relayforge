@@ -47,7 +47,8 @@ export interface SettingsView {
   /** undefined means not configured or not reported. It is shown as NOT SET, never as zero. */
   quotas: Record<QuotaKey, number | undefined>;
   retention: Record<string, number | undefined>;
-  budgets: Record<string, number | undefined>;
+  /** Decimal strings exactly as the contract sends them. Never converted to a number. */
+  budgets: Record<string, string | undefined>;
 }
 
 const numMap = (v: unknown): Record<string, number | undefined> => {
@@ -55,14 +56,20 @@ const numMap = (v: unknown): Record<string, number | undefined> => {
   return Object.fromEntries(Object.entries(o).map(([k, val]) => [k, num(val)]));
 };
 
+const DECIMAL_STRING = /^[0-9]+(\.[0-9]+)?$/;
+const decimalMap = (v: unknown): Record<string, string | undefined> => {
+  const o = rec(v) ?? {};
+  return Object.fromEntries(Object.entries(o).map(([k, val]) => [k, typeof val === "string" && DECIMAL_STRING.test(val) ? val : undefined]));
+};
+
 export function parseSettings(raw: unknown): SettingsView {
   const r = rec(raw) ?? {};
-  const q = rec(r.quotas) ?? r;
+  const q = rec(r.quotas) ?? {};
   const rev = r.revision;
   return {
     revision: typeof rev === "number" || (typeof rev === "string" && rev !== "") ? String(rev) : undefined,
     quotas: Object.fromEntries(QUOTA_FIELDS.map((f) => [f.key, num(q[f.key])])) as SettingsView["quotas"],
     retention: numMap(r.retention_days),
-    budgets: numMap(r.run_budget_ceilings),
+    budgets: decimalMap(r.run_budget_ceilings),
   };
 }

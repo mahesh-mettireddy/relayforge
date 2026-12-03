@@ -9,6 +9,9 @@ import { UnavailableState } from "../../components/UnavailableState";
 import { useSession } from "../../session/SessionProvider";
 import { activationBlockers, ifMatch, newKey, parseActivations, type Report } from "./lib";
 
+const RUN_MODES = ["live", "shadow", "dry_run"] as const;
+type RunMode = (typeof RUN_MODES)[number];
+
 const CODE_TEXT: Record<string, string> = {
   ACTIVATION_STALE: "The evidence is stale. Revalidate by starting a new evaluation run.",
   EVIDENCE_INCOMPLETE: "The evidence is incomplete or a critical check failed or is unknown.",
@@ -23,7 +26,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
   const [contract, setContract] = useState(report.contractRevisionId ?? "");
   const [caps, setCaps] = useState("");
   const [expires, setExpires] = useState("");
-  const [scope, setScope] = useState("");
+  const [modes, setModes] = useState<RunMode[]>([]);
   const [revoking, setRevoking] = useState<{ id: string; revision: string } | undefined>();
   const [reason, setReason] = useState("");
 
@@ -35,10 +38,10 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
   const refresh = () => void qc.invalidateQueries({ predicate: (q) => JSON.stringify(q.queryKey).includes("/v1/activations") });
 
   const publish = useApiMutation({
-    mutator: (client, v: { contract: string; caps: string[]; expires: string; scope: string }) =>
+    mutator: (client, v: { contract: string; caps: string[]; expires: string; modes: RunMode[] }) =>
       client.POST("/v1/activations", {
         params: { header: { "Idempotency-Key": newKey() } },
-        body: { contract_revision_id: v.contract, eval_run_id: runId, capability_ids: v.caps, expires_at: v.expires, scope: v.scope },
+        body: { contract_revision_id: v.contract, eval_run_id: runId, capability_ids: v.caps, expires_at: v.expires, scope: { modes: v.modes } },
       }),
     onSuccess: () => {
       setOpen(false);
@@ -59,7 +62,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
   });
 
   const capList = caps.split(",").map((s) => s.trim()).filter(Boolean);
-  const formReady = contract.trim() !== "" && capList.length > 0 && expires !== "" && scope.trim() !== "";
+  const formReady = contract.trim() !== "" && capList.length > 0 && expires !== "" && modes.length > 0;
   const blocked = blockers.length > 0;
   const err = publish.error?.display;
 
@@ -141,14 +144,13 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
         description="This makes the evaluated contract revision eligible for governed runs in the chosen scope. Individual actions still need their own approval. The result is shown only after the server confirms it."
         confirmLabel="Publish activation"
         busy={publish.isPending || !formReady}
-        onConfirm={() => publish.mutate({ contract: contract.trim(), caps: capList, expires: new Date(expires).toISOString(), scope: scope.trim() })}
+        onConfirm={() => publish.mutate({ contract: contract.trim(), caps: capList, expires: new Date(expires).toISOString(), modes })}
       >
         <div className="space-y-2">
           {(
             [
               ["Contract revision ID", contract, setContract, "act-contract"],
               ["Capability IDs (comma separated)", caps, setCaps, "act-caps"],
-              ["Scope", scope, setScope, "act-scope"],
             ] as const
           ).map(([label, value, set, id]) => (
             <div key={id}>
@@ -158,6 +160,15 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
               <input id={id} value={value} onChange={(e) => set(e.target.value)} className="mono min-h-8 w-full rounded-md border border-line bg-surface px-2" />
             </div>
           ))}
+          <fieldset>
+            <legend className="text-sm">Scope: run modes</legend>
+            {RUN_MODES.map((m) => (
+              <label key={m} className="mr-4 inline-flex items-center gap-2">
+                <input type="checkbox" checked={modes.includes(m)} onChange={(e) => setModes(e.target.checked ? [...modes, m] : modes.filter((x) => x !== m))} />
+                {m}
+              </label>
+            ))}
+          </fieldset>
           <div>
             <label htmlFor="act-exp" className="block text-sm">
               Expires

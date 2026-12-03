@@ -9,12 +9,29 @@ import { useSession } from "../../session/SessionProvider";
 import { ifMatch, newKey, parseSettings, QUOTA_FIELDS, type SettingsView } from "./lib";
 
 type Draft = Record<string, string>;
-const toDraft = (m: Record<string, number | undefined>): Draft => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === undefined ? "" : String(v)]));
-const parse = (s: string): number | undefined | "invalid" => {
+const toDraft = (m: Record<string, number | string | undefined>): Draft => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === undefined ? "" : String(v)]));
+/** Whole numbers within [min, max]. Quotas allow 0, retention is 1 to 3650 days. */
+const parseInt0 = (min: number, max = Number.MAX_SAFE_INTEGER) => (s: string): number | undefined | "invalid" => {
   if (s.trim() === "") return undefined;
   const n = Number(s);
-  return Number.isInteger(n) && n >= 0 ? n : "invalid";
+  return Number.isInteger(n) && n >= min && n <= max ? n : "invalid";
 };
+const parseQuota = parseInt0(0);
+const parseRetention = parseInt0(1, 3650);
+/** Budget ceilings are decimal strings. They are validated by shape and kept as text, never parsed to a float. */
+const parseBudget = (s: string): string | undefined | "invalid" => {
+  const t = s.trim();
+  if (t === "") return undefined;
+  return /^[0-9]+(\.[0-9]+)?$/.test(t) ? t : "invalid";
+};
+
+/** Drops keys the server did not report, so only configured values are sent back. */
+function defined<T>(m: Record<string, T | undefined>): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(m)) if (v !== undefined) out[k] = v;
+  return out;
+}
+const quotaUpdate = (m: Record<string, number>) => Object.fromEntries(QUOTA_FIELDS.flatMap((f) => (m[f.key] === undefined ? [] : [[f.key, m[f.key]]])));
 
 function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrite: boolean; onSaved: () => void }) {
   const [quotas, setQuotas] = useState<Draft>(toDraft(view.quotas));
@@ -25,8 +42,8 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
   const editable = canWrite && view.revision !== undefined;
   const disabledReason = !canWrite ? "Editing needs the workspace:write permission." : view.revision === undefined ? "The revision is UNKNOWN, so changes cannot be checked. Editing is disabled." : undefined;
 
-  const diff = (draft: Draft, orig: Record<string, number | undefined>) => {
-    const out: Record<string, number> = {};
+  const diff = <T extends number | string>(draft: Draft, orig: Record<string, T | undefined>, parse: (s: string) => T | undefined | "invalid") => {
+    const out: Record<string, T> = {};
     let invalid = false;
     for (const [k, s] of Object.entries(draft)) {
       const v = parse(s);
@@ -35,9 +52,9 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
     }
     return { out, invalid };
   };
-  const q = diff(quotas, view.quotas);
-  const r = diff(retention, view.retention);
-  const b = diff(budgets, view.budgets);
+  const q = diff(quotas, view.quotas, parseQuota);
+  const r = diff(retention, view.retention, parseRetention);
+  const b = diff(budgets, view.budgets, parseBudget);
   const invalid = q.invalid || r.invalid || b.invalid;
   const changed = Object.keys(q.out).length + Object.keys(r.out).length + Object.keys(b.out).length > 0;
   const shortened = Object.entries(r.out).some(([k, v]) => (view.retention[k] ?? Infinity) > v);
@@ -47,9 +64,9 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
       client.PATCH("/v1/workspace-settings", {
         params: { header: { "Idempotency-Key": newKey(), "If-Match": ifMatch(view.revision ?? "") } },
         body: {
-          ...(Object.keys(q.out).length ? { quotas: q.out } : {}),
-          ...(Object.keys(r.out).length ? { retention_days: { ...view.retention, ...r.out } } : {}),
-          ...(Object.keys(b.out).length ? { run_budget_ceilings: { ...view.budgets, ...b.out } } : {}),
+          ...(Object.keys(q.out).length ? { quotas: quotaUpdate(q.out) } : {}),
+          ...(Object.keys(r.out).length ? { retention_days: defined({ ...view.retention, ...r.out }) } : {}),
+          ...(Object.keys(b.out).length ? { run_budget_ceilings: defined({ ...view.budgets, ...b.out }) } : {}),
         },
       }),
     onSuccess: () => {
@@ -59,18 +76,18 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
   });
   const conflict = save.error?.display.kind === "conflict";
 
-  const field = (id: string, label: string, draft: Draft, set: (d: Draft) => void, key: string) => (
+  const field = (id: string, label: string, draft: Draft, set: (d: Draft) => void, key: string, parseField: (s: string) => unknown) => (
     <div key={id}>
       <label htmlFor={id} className="block text-sm">
         {label}
       </label>
       <input
         id={id}
-        inputMode="numeric"
+        inputMode={parseField === parseBudget ? "decimal" : "numeric"}
         disabled={!editable}
         value={draft[key] ?? ""}
         placeholder="NOT SET"
-        aria-invalid={parse(draft[key] ?? "") === "invalid"}
+        aria-invalid={parseField(draft[key] ?? "") === "invalid"}
         onChange={(e) => set({ ...draft, [key]: e.target.value })}
         className="mono min-h-8 w-48 rounded-md border border-line bg-surface px-2 disabled:opacity-70"
       />
@@ -94,21 +111,21 @@ function SettingsForm({ view, canWrite, onSaved }: { view: SettingsView; canWrit
       {disabledReason ? <p className="text-sm text-muted">{disabledReason}</p> : null}
       <fieldset className="space-y-2">
         <legend className="font-semibold">Quotas</legend>
-        {QUOTA_FIELDS.map((f) => field(`q-${f.key}`, f.label, quotas, setQuotas, f.key))}
+        {QUOTA_FIELDS.map((f) => field(`q-${f.key}`, f.label, quotas, setQuotas, f.key, parseQuota))}
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="font-semibold">Retention in days, per class</legend>
         {Object.keys(retention).length === 0 ? <p className="text-muted">No retention classes were reported.</p> : null}
-        {Object.keys(retention).map((k) => field(`r-${k}`, k, retention, setRetention, k))}
+        {Object.keys(retention).map((k) => field(`r-${k}`, k, retention, setRetention, k, parseRetention))}
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="font-semibold">Run budget ceilings, per kind</legend>
         {Object.keys(budgets).length === 0 ? <p className="text-muted">No budget ceilings were reported.</p> : null}
-        {Object.keys(budgets).map((k) => field(`b-${k}`, k, budgets, setBudgets, k))}
+        {Object.keys(budgets).map((k) => field(`b-${k}`, k, budgets, setBudgets, k, parseBudget))}
       </fieldset>
       {invalid ? (
         <p role="alert" className="text-danger">
-          Values must be whole numbers of zero or more.
+          Quotas are whole numbers of zero or more, retention is 1 to 3650 whole days, budget ceilings are decimal numbers such as 12.50.
         </p>
       ) : null}
       <button type="submit" disabled={!editable || !changed || invalid} className="min-h-8 rounded-md border border-focus px-3 font-semibold disabled:opacity-50">

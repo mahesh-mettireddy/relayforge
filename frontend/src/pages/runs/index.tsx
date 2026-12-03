@@ -274,7 +274,7 @@ function RunDetail({ id }: { id: string }) {
                 { id: "errors", label: "Errors", content: <ReceiptsAndErrors runId={id} canReconcile={canReconcile} mode="errors" /> },
                 { id: "commands", label: "Commands", content: <CommandsPanel runId={id} /> },
                 { id: "artifacts", label: "Artifacts", content: <ArtifactsPanel runId={id} /> },
-                { id: "audit", label: "Audit", content: <AuditPanel runId={id} /> },
+                { id: "audit", label: "Audit", content: <AuditPanel runId={id} runCreatedAt={run.created_at} /> },
               ]}
             />
           </>

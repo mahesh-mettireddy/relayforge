@@ -10,17 +10,18 @@ export function AuditTab() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [eventType, setEventType] = useState("");
+  const [rangeError, setRangeError] = useState<string | undefined>();
   const [exportId, setExportId] = useState<string | undefined>();
 
   const request = useApiMutation({
-    mutator: (client) =>
+    mutator: (client, v: { from: string; to: string }) =>
       client.POST("/v1/audit/exports", {
         params: { header: { "Idempotency-Key": newKey() } },
         body: {
           format,
           filter: {
-            ...(from ? { from: new Date(from).toISOString() } : {}),
-            ...(to ? { to: new Date(to).toISOString() } : {}),
+            from: v.from,
+            to: v.to,
             ...(eventType.trim() ? { event_type: eventType.trim() } : {}),
           },
         },
@@ -44,7 +45,14 @@ export function AuditTab() {
           e.preventDefault();
           request.reset();
           setExportId(undefined);
-          request.mutate();
+          const f = from ? new Date(from) : undefined;
+          const t = to ? new Date(to) : undefined;
+          if (!f || !t || f.getTime() > t.getTime()) {
+            setRangeError("Choose a From time that is not after the To time");
+            return;
+          }
+          setRangeError(undefined);
+          request.mutate({ from: f.toISOString(), to: t.toISOString() });
         }}
       >
         <div>
@@ -58,13 +66,13 @@ export function AuditTab() {
         </div>
         <div>
           <label htmlFor="exp-from" className="block text-sm">
-            From
+            From (required)
           </label>
           <input id="exp-from" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className="min-h-8 rounded-md border border-line bg-surface px-2" />
         </div>
         <div>
           <label htmlFor="exp-to" className="block text-sm">
-            To
+            To (required)
           </label>
           <input id="exp-to" type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} className="min-h-8 rounded-md border border-line bg-surface px-2" />
         </div>
@@ -74,6 +82,11 @@ export function AuditTab() {
           </label>
           <input id="exp-type" value={eventType} onChange={(e) => setEventType(e.target.value)} className="min-h-8 w-full rounded-md border border-line bg-surface px-2" />
         </div>
+        {rangeError ? (
+          <p role="alert" className="text-danger">
+            {rangeError}
+          </p>
+        ) : null}
         <button type="submit" disabled={request.isPending} className="min-h-8 rounded-md border border-focus px-3 font-semibold disabled:opacity-50">
           Request export
         </button>

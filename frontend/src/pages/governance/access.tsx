@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import type { DisplayError } from "../../api/client";
-import { objectField, type BodyOf } from "../../api/operations";
+import type { BodyOf } from "../../api/operations";
 import { useApiMutation } from "../../api/hooks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
@@ -31,7 +31,7 @@ const principalOf = (r: Rec) => deep(r, ["principal", "display_name"], ["princip
 
 type MembershipChange = { kind: "revoke" | "role" | "add"; target?: Rec };
 
-type MembershipBody = { principal_ref: Record<string, string>; role_key: string };
+type MembershipBody = BodyOf<"/v1/memberships", "post">;
 
 export function MembershipPanel() {
   const { can } = useSession();
@@ -40,7 +40,8 @@ export function MembershipPanel() {
   const [change, setChange] = useState<MembershipChange | null>(null);
   const [reason, setReason] = useState("");
   const [role, setRole] = useState("");
-  const [principal, setPrincipal] = useState("");
+  const [issuer, setIssuer] = useState("");
+  const [subject, setSubject] = useState("");
   const [error, setError] = useState<DisplayError | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
   const writable = can("membership:write");
@@ -49,7 +50,7 @@ export function MembershipPanel() {
     mutator: (c, v, signal) => c.PATCH("/v1/memberships/{id}", { params: { path: { id: v.id }, header: { "Idempotency-Key": newIdempotencyKey(), "If-Match": v.ifMatch } }, body: v.body, signal }),
   });
   const add = useApiMutation<unknown, MembershipBody>({
-    mutator: (c, body, signal) => c.POST("/v1/memberships", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { ...body, principal_ref: objectField(body.principal_ref) }, signal }),
+    mutator: (c, body, signal) => c.POST("/v1/memberships", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body, signal }),
   });
 
   const columns = useMemo<ColumnDef<Rec, unknown>[]>(
@@ -93,7 +94,7 @@ export function MembershipPanel() {
       if (e.display.kind === "conflict") void invalidate("/v1/memberships");
     };
     if (change.kind === "add") {
-      add.mutate({ principal_ref: { id: principal.trim() }, role_key: role.trim() }, { onSuccess: () => done("Membership created. The revocation epoch was bumped by the server."), onError: fail });
+      add.mutate({ principal_ref: { issuer: issuer.trim(), subject: subject.trim() }, role_key: role.trim() }, { onSuccess: () => done("Membership created. The revocation epoch was bumped by the server."), onError: fail });
       return;
     }
     const t = change.target!;
@@ -114,7 +115,7 @@ export function MembershipPanel() {
           ) : null}
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {writable ? (
-              <button type="button" className={primaryCls} onClick={() => { setError(undefined); setRole(""); setPrincipal(""); setReason(""); setChange({ kind: "add" }); }}>
+              <button type="button" className={primaryCls} onClick={() => { setError(undefined); setRole(""); setIssuer(""); setSubject(""); setReason(""); setChange({ kind: "add" }); }}>
                 Add membership
               </button>
             ) : (
@@ -142,8 +143,11 @@ export function MembershipPanel() {
           >
             {change?.kind === "add" ? (
               <>
-                <Field id="mb-principal" label="Principal ID">
-                  <input id="mb-principal" className={inputCls} value={principal} onChange={(e) => setPrincipal(e.target.value)} />
+                <Field id="mb-issuer" label="Issuer">
+                  <input id="mb-issuer" className={inputCls} value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+                </Field>
+                <Field id="mb-subject" label="Subject">
+                  <input id="mb-subject" className={inputCls} value={subject} onChange={(e) => setSubject(e.target.value)} />
                 </Field>
                 <Field id="mb-role" label="Role key">
                   <input id="mb-role" className={inputCls} value={role} onChange={(e) => setRole(e.target.value)} />

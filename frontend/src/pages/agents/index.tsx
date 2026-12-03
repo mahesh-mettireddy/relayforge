@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DisplayError } from "../../api/client";
 import { useApiMutation } from "../../api/hooks";
-import { objectField } from "../../api/operations";
+import { objectField, type BodyOf } from "../../api/operations";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
@@ -14,14 +14,13 @@ import {
   buttonCls,
   ChangeError,
   deep,
-  dropSecrets,
   emptySecretRef,
   Field,
   inputCls,
   JsonView,
   ListFooter,
   newIdempotencyKey,
-  parseJsonField,
+  parseJsonObjectField,
   primaryCls,
   QueryGate,
   rec,
@@ -33,12 +32,16 @@ import {
   useInvalidate,
   useListQuery,
   validateSecretRef,
-  looksLikeSecretConfig,
   type Rec,
   type SecretRefValue,
 } from "../studio/kit";
 
 type Kind = "model" | "prompt";
+type ModelBody = BodyOf<"/v1/model-profiles", "post">;
+type PromptBody = BodyOf<"/v1/prompt-versions", "post">;
+type Created = { kind: "model"; body: ModelBody } | { kind: "prompt"; body: PromptBody };
+const DESTINATION_CLASSES = ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"] as const;
+const DECIMAL = /^-?[0-9]+(\.[0-9]+)?$/;
 const PATH = { model: "/v1/model-profiles", prompt: "/v1/prompt-versions" } as const;
 const WRITE: Record<Kind, string> = { model: "profile:write", prompt: "profile:write" };
 
@@ -101,7 +104,9 @@ interface ModelForm {
   name: string;
   provider: string;
   model_id: string;
-  capabilities: string;
+  structured_output: boolean;
+  reasoning_tokens: boolean;
+  cached_tokens: boolean;
   region: string;
   context: string;
   output: string;
@@ -118,20 +123,24 @@ interface ModelForm {
 
 function modelFormFrom(base: Rec | null): ModelForm {
   const r = base ?? {};
+  const caps = rec(r.capabilities);
+  const cost = rec(r.cost);
   return {
     name: text(r, "name") ?? "",
     provider: text(r, "provider") ?? "",
     model_id: text(r, "model_id") ?? "",
-    capabilities: JSON.stringify(dropSecrets(r.capabilities ?? {})),
+    structured_output: caps.structured_output === true,
+    reasoning_tokens: caps.reasoning_tokens === true,
+    cached_tokens: caps.cached_tokens === true,
     region: text(r, "region") ?? "",
     context: text(r, "context_limit_tokens") ?? "",
     output: text(r, "max_output_tokens") ?? "",
     temperature: text(r, "temperature") ?? "",
     tokenizer: text(r, "tokenizer_strategy") ?? "",
-    costState: text(r, "cost_state") === "KNOWN" ? "KNOWN" : "UNKNOWN",
-    inCost: text(r, "input_cost_per_mtok_amount") ?? "",
-    outCost: text(r, "output_cost_per_mtok_amount") ?? "",
-    currency: text(r, "cost_currency") ?? "",
+    costState: cost.state === "KNOWN" ? "KNOWN" : "UNKNOWN",
+    inCost: text(cost, "input_per_mtok") ?? "",
+    outCost: text(cost, "output_per_mtok") ?? "",
+    currency: text(cost, "currency") ?? "",
     destination: text(r, "allowed_destination_class") ?? "",
     fallback: text(r, "fallback_profile_id") ?? "",
     secret: emptySecretRef,
@@ -141,42 +150,47 @@ function modelFormFrom(base: Rec | null): ModelForm {
 const posInt = (s: string) => /^[1-9]\d*$/.test(s.trim());
 
 /** New immutable version. There is no in-place edit of a stored version (UI-93). No raw provider keys are collected (UI-94). */
-function ModelProfileForm({ base, profiles, submitting, error, onSubmit, onCancel }: { base: Rec | null; profiles: Rec[]; submitting: boolean; error: DisplayError | undefined; onSubmit: (body: Rec) => void; onCancel: () => void }) {
+function ModelProfileForm({ base, profiles, submitting, error, onSubmit, onCancel }: { base: Rec | null; profiles: Rec[]; submitting: boolean; error: DisplayError | undefined; onSubmit: (body: ModelBody) => void; onCancel: () => void }) {
   const [f, setF] = useState<ModelForm>(() => modelFormFrom(base));
   const [errs, setErrs] = useState<Record<string, string | undefined>>({});
   const set = <K extends keyof ModelForm>(k: K, v: ModelForm[K]) => setF((s) => ({ ...s, [k]: v }));
   function submit(e: FormEvent) {
     e.preventDefault();
-    const caps = parseJsonField(f.capabilities);
+    const costKnown = f.costState === "KNOWN";
+    const destination = DESTINATION_CLASSES.find((c) => c === f.destination);
     const next: Record<string, string | undefined> = {
       name: f.name.trim() ? undefined : "Name is required",
       provider: f.provider.trim() ? undefined : "Provider is required",
       model_id: f.model_id.trim() ? undefined : "Model ID is required",
-      capabilities: caps.error ?? (looksLikeSecretConfig(caps.value) ? "Capabilities must not contain secret values" : undefined),
       context: posInt(f.context) ? undefined : "Enter a whole number above zero",
       output: posInt(f.output) ? undefined : "Enter a whole number above zero",
-      temperature: f.temperature === "" || (Number(f.temperature) >= 0 && Number(f.temperature) <= 2) ? undefined : "Temperature is between 0 and 2",
+      // Decimal strings are sent as typed. Money and temperature are never converted to floating point.
+      temperature: f.temperature === "" || (DECIMAL.test(f.temperature) && !f.temperature.startsWith("-") && f.temperature.split(".")[0]!.length === 1 && Number(f.temperature) <= 2) ? undefined : "Temperature is a decimal between 0 and 2",
       tokenizer: f.tokenizer.trim() ? undefined : "Tokenizer strategy is required",
-      destination: f.destination.trim() ? undefined : "Destination class is required",
+      destination: destination ? undefined : "Choose a destination class",
+      inCost: !costKnown || DECIMAL.test(f.inCost) ? undefined : "Enter a decimal amount",
+      outCost: !costKnown || DECIMAL.test(f.outCost) ? undefined : "Enter a decimal amount",
+      currency: !costKnown || /^[A-Z]{3}$/.test(f.currency) ? undefined : "Enter a 3 letter code such as EUR",
       secret: validateSecretRef(f.secret, true),
     };
     setErrs(next);
-    if (Object.values(next).some(Boolean)) return;
+    if (Object.values(next).some(Boolean) || destination === undefined) return;
+    const baseNo = Number(text(base ?? {}, "version_no"));
     onSubmit({
       name: f.name.trim(),
       provider: f.provider.trim(),
       model_id: f.model_id.trim(),
-      capabilities: caps.value,
+      capabilities: { structured_output: f.structured_output, reasoning_tokens: f.reasoning_tokens, cached_tokens: f.cached_tokens },
       ...(f.region.trim() ? { region: f.region.trim() } : {}),
       context_limit_tokens: Number(f.context),
       max_output_tokens: Number(f.output),
-      ...(f.temperature !== "" ? { temperature: Number(f.temperature) } : {}),
+      ...(f.temperature !== "" ? { temperature: f.temperature } : {}),
       tokenizer_strategy: f.tokenizer.trim(),
-      cost_state: f.costState,
-      ...(f.costState === "KNOWN" ? { input_cost_per_mtok_amount: f.inCost, output_cost_per_mtok_amount: f.outCost, cost_currency: f.currency } : {}),
-      allowed_destination_class: f.destination.trim(),
+      cost: costKnown ? { state: "KNOWN", input_per_mtok: f.inCost, output_per_mtok: f.outCost, currency: f.currency } : { state: "UNKNOWN", input_per_mtok: null, output_per_mtok: null, currency: null },
+      allowed_destination_class: destination,
       ...(f.fallback ? { fallback_profile_id: f.fallback } : {}),
       secret_ref: secretRefBody(f.secret),
+      ...(Number.isInteger(baseNo) && baseNo >= 1 ? { base_version_no: baseNo } : {}),
     });
   }
   const txt = (id: keyof ModelForm & string, label: string, extra: { hint?: string; type?: string } = {}) => (
@@ -190,13 +204,19 @@ function ModelProfileForm({ base, profiles, submitting, error, onSubmit, onCance
       {txt("name", "Name")}
       {txt("provider", "Provider")}
       {txt("model_id", "Model ID")}
-      <Field id="mp-capabilities" label="Capability flags (JSON)" error={errs.capabilities}>
-        <textarea id="mp-capabilities" className={`${inputCls} mono`} rows={2} value={f.capabilities} onChange={(e) => set("capabilities", e.target.value)} />
-      </Field>
+      <fieldset className="mb-3">
+        <legend className="text-sm font-medium">Provider capability flags</legend>
+        {(["structured_output", "reasoning_tokens", "cached_tokens"] as const).map((k) => (
+          <label key={k} className="mr-4 inline-flex items-center gap-2">
+            <input type="checkbox" checked={f[k]} onChange={(e) => set(k, e.target.checked)} />
+            {k}
+          </label>
+        ))}
+      </fieldset>
       {txt("region", "Region (optional)")}
       {txt("context", "Context budget (tokens)")}
       {txt("output", "Output budget (tokens)")}
-      {txt("temperature", "Temperature (optional)")}
+      {txt("temperature", "Temperature (optional)", { hint: "A decimal between 0 and 2, sent as text." })}
       {txt("tokenizer", "Tokenizer strategy")}
       <Field id="mp-costState" label="Cost metadata">
         <select id="mp-costState" className={inputCls} value={f.costState} onChange={(e) => set("costState", e.target.value as "KNOWN" | "UNKNOWN")}>
@@ -211,7 +231,16 @@ function ModelProfileForm({ base, profiles, submitting, error, onSubmit, onCance
           {txt("currency", "Currency (3 letters)")}
         </>
       ) : null}
-      {txt("destination", "Allowed destination class")}
+      <Field id="mp-destination" label="Allowed destination class" error={errs.destination}>
+        <select id="mp-destination" className={inputCls} value={f.destination} onChange={(e) => set("destination", e.target.value)} aria-invalid={errs.destination ? true : undefined}>
+          <option value="">Choose</option>
+          {DESTINATION_CLASSES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field id="mp-fallback" label="Fallback profile (optional)" hint="A fallback is an explicit, separately approved profile. The system never switches provider silently.">
         <select id="mp-fallback" className={inputCls} value={f.fallback} onChange={(e) => set("fallback", e.target.value)}>
           <option value="">None</option>
@@ -236,22 +265,23 @@ function ModelProfileForm({ base, profiles, submitting, error, onSubmit, onCance
   );
 }
 
-function PromptForm({ base, submitting, error, onSubmit, onCancel }: { base: Rec | null; submitting: boolean; error: DisplayError | undefined; onSubmit: (body: Rec) => void; onCancel: () => void }) {
+function PromptForm({ base, submitting, error, onSubmit, onCancel }: { base: Rec | null; submitting: boolean; error: DisplayError | undefined; onSubmit: (body: PromptBody) => void; onCancel: () => void }) {
   const [name, setName] = useState(text(base ?? {}, "name") ?? "");
   const [tpl, setTpl] = useState(text(base ?? {}, "template_ref") ?? "");
   const [vars, setVars] = useState(JSON.stringify(rec(base).variables_schema ?? {}));
   const [errs, setErrs] = useState<Record<string, string | undefined>>({});
   function submit(e: FormEvent) {
     e.preventDefault();
-    const v = parseJsonField(vars);
+    const v = parseJsonObjectField(vars);
     const next = {
       name: name.trim() ? undefined : "Name is required",
-      tpl: /^[0-9a-f-]{8,64}$/i.test(tpl.trim()) ? undefined : "Enter the template artifact ID",
+      tpl: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tpl.trim()) ? undefined : "Enter the template artifact ID (a UUID)",
       vars: v.error,
     };
     setErrs(next);
     if (Object.values(next).some(Boolean)) return;
-    onSubmit({ name: name.trim(), template_ref: tpl.trim(), variables_schema: v.value });
+    const baseNo = Number(text(base ?? {}, "version_no"));
+    onSubmit({ name: name.trim(), template_ref: tpl.trim(), variables_schema: objectField(v.value), ...(Number.isInteger(baseNo) && baseNo >= 1 ? { base_version_no: baseNo } : {}) });
   }
   return (
     <form onSubmit={submit} noValidate aria-label="New prompt version">
@@ -303,7 +333,7 @@ function Inspector({ kind, row, history, onNewVersion }: { kind: Kind; row: Rec;
                 { label: "Output budget (tokens)", value: text(row, "max_output_tokens") },
                 { label: "Temperature", value: text(row, "temperature") },
                 { label: "Tokenizer strategy", value: text(row, "tokenizer_strategy") },
-                { label: "Cost", value: text(row, "cost_state") === "KNOWN" ? `${text(row, "input_cost_per_mtok_amount") ?? "?"} in / ${text(row, "output_cost_per_mtok_amount") ?? "?"} out per Mtok ${text(row, "cost_currency") ?? ""}` : "UNKNOWN" },
+                { label: "Cost", value: costText(row.cost) },
                 { label: "Destination class", value: text(row, "allowed_destination_class") },
                 { label: "Compatibility test status", value: deep(row, ["compatibility_status"], ["compatibility", "status"]) },
                 {
@@ -342,6 +372,13 @@ function Inspector({ kind, row, history, onNewVersion }: { kind: Kind; row: Rec;
   );
 }
 
+/** Prices are decimal strings from the contract and are shown as received. */
+function costText(v: unknown): string {
+  const c = rec(v);
+  if (c.state !== "KNOWN") return "UNKNOWN";
+  return `${text(c, "input_per_mtok") ?? "?"} in / ${text(c, "output_per_mtok") ?? "?"} out per Mtok ${text(c, "currency") ?? ""}`.trim();
+}
+
 function refText(v: unknown): string | undefined {
   const r = rec(v);
   return text(r, "provider") ? `${text(r, "provider")}:${text(r, "ref") ?? ""}${text(r, "version") ? `@${text(r, "version")}` : ""}` : undefined;
@@ -357,10 +394,10 @@ export default function AgentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const profiles = useListQuery(PATH.model, { enabled: can("profile:read"), limit: 100 });
   const prompts = useListQuery(PATH.prompt, { enabled: can("profile:read"), limit: 100 });
-  const create = useApiMutation<unknown, { kind: Kind; body: Rec; key: string }>({
+  const create = useApiMutation<unknown, Created & { key: string }>({
     mutator: (c, v, signal) => {
-      const init = { params: { header: { "Idempotency-Key": v.key } }, body: objectField(v.body), signal };
-      return v.kind === "model" ? c.POST("/v1/model-profiles", { ...init, body: objectField(v.body) }) : c.POST("/v1/prompt-versions", init);
+      const params = { header: { "Idempotency-Key": v.key } };
+      return v.kind === "model" ? c.POST("/v1/model-profiles", { params, body: v.body, signal }) : c.POST("/v1/prompt-versions", { params, body: v.body, signal });
     },
   });
   const denied = !can("profile:read");
@@ -406,10 +443,10 @@ export default function AgentsPage() {
       <Drawer open={creating !== null} onOpenChange={(o) => !o && setCreating(null)} title={tab === "model" ? "New model profile version" : "New prompt version"} description="Creates a new immutable version. Credentials are referenced by name only.">
         {creating ? (
           (() => {
-            const submit = (body: Rec) => {
+            const submit = (created: Created) => {
               setError(undefined);
               create.mutate(
-                { kind: tab, body, key: newIdempotencyKey() },
+                { ...created, key: newIdempotencyKey() },
                 {
                   onSuccess: async () => {
                     setCreating(null);
@@ -421,9 +458,9 @@ export default function AgentsPage() {
               );
             };
             return tab === "model" ? (
-              <ModelProfileForm base={creating.base} profiles={modelOptions} submitting={create.isPending} error={error} onSubmit={submit} onCancel={() => setCreating(null)} />
+              <ModelProfileForm base={creating.base} profiles={modelOptions} submitting={create.isPending} error={error} onSubmit={(body) => submit({ kind: "model", body })} onCancel={() => setCreating(null)} />
             ) : (
-              <PromptForm base={creating.base} submitting={create.isPending} error={error} onSubmit={submit} onCancel={() => setCreating(null)} />
+              <PromptForm base={creating.base} submitting={create.isPending} error={error} onSubmit={(body) => submit({ kind: "prompt", body })} onCancel={() => setCreating(null)} />
             );
           })()
         ) : null}

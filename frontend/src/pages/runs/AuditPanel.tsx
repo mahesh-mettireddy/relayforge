@@ -40,13 +40,13 @@ const columns: ColumnDef<AuditRow, unknown>[] = [
   { id: "outcome", header: "Outcome", accessorFn: (r) => r.outcome ?? "UNKNOWN" },
 ];
 
-/** Audit export: a 202 only means the request was accepted. READY is shown only when the status endpoint says so (UI-110). */
-function AuditExportControl({ runId }: { runId: string }) {
+/** Audit export of this run, from its creation to now (the contract requires a time window). A 202 only means the request was accepted. READY is shown only when the status endpoint says so (UI-110). */
+function AuditExportControl({ runId, runCreatedAt }: { runId: string; runCreatedAt: string }) {
   const { can } = useSession();
   const [exportId, setExportId] = useState<string | undefined>();
   const start = useApiMutation({
     mutator: (client) =>
-      client.POST("/v1/audit/exports", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { filter: { run_id: runId }, format: "ndjson" } }),
+      client.POST("/v1/audit/exports", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { filter: { from: runCreatedAt, to: new Date().toISOString(), run_id: runId }, format: "ndjson" } }),
     onSuccess: (d) => {
       const id = toRecord(d)?.id;
       if (typeof id === "string") setExportId(id);
@@ -81,7 +81,7 @@ function AuditExportControl({ runId }: { runId: string }) {
   );
 }
 
-export function AuditPanel({ runId }: { runId: string }) {
+export function AuditPanel({ runId, runCreatedAt }: { runId: string; runCreatedAt: string }) {
   const cur = useCursor();
   const query = useApiQuery({
     key: ["GET", "/v1/audit", { run_id: runId, cursor: cur.cursor }],
@@ -89,7 +89,7 @@ export function AuditPanel({ runId }: { runId: string }) {
   });
   return (
     <div>
-      <AuditExportControl runId={runId} />
+      <AuditExportControl runId={runId} runCreatedAt={runCreatedAt} />
       <QueryBoundary query={query} endpoint="GET /v1/audit" label="Audit trail">
         {(page) => (
           <>
