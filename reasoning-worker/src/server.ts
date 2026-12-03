@@ -3,7 +3,7 @@ import { ReplayCache, verifyServiceToken } from "./auth.js";
 import type { Settings } from "./config.js";
 import { SYSTEM_PROMPT, buildUserMessage } from "./prompt.js";
 import { parseModelProposal } from "./proposal.js";
-import { UNKNOWN_COUNT, type FailureCode, type ModelProvider, type ProviderUsage } from "./provider.js";
+import { UNKNOWN_COUNT, type FailureCode, type ProviderDiagnostic, type ModelProvider, type ProviderUsage } from "./provider.js";
 import { validateProposalRequest } from "./validate.js";
 
 export interface GatewayDeps {
@@ -106,12 +106,12 @@ export function createGateway(deps: GatewayDeps): Server {
       if (!v.ok) return send(res, 422, { code: "VALIDATION_FAILED", detail: v.reason });
 
       const pr = v.value;
-      const failed = (code: FailureCode, retryable: boolean, usage: ProviderUsage | null, model: string | null, latency: number | null) =>
+      const failed = (code: FailureCode, retryable: boolean, usage: ProviderUsage | null, model: string | null, latency: number | null, diagnostic?: ProviderDiagnostic) =>
         send(res, 200, {
           request_id: pr.request_id,
           status: "FAILED",
           proposal: null,
-          failure: { code, retryable, safe_message: SAFE_MESSAGES[code] },
+          failure: { code, retryable, safe_message: SAFE_MESSAGES[code], ...(diagnostic ? { diagnostic } : {}) },
           usage: usageDoc(usage, latency),
           provider: { model_id_reported: model },
         });
@@ -131,7 +131,7 @@ export function createGateway(deps: GatewayDeps): Server {
       if (!out.ok) {
         availability = out.code === "MODEL_UNAVAILABLE" || out.code === "PROVIDER_ERROR" ? "unavailable" : availability;
         log(out.code);
-        return failed(out.code, out.retryable, out.usage, out.modelIdReported, latency);
+        return failed(out.code, out.retryable, out.usage, out.modelIdReported, latency, out.diagnostic);
       }
       availability = "available"; // the provider answered. Schema validity is a separate fact.
       const pp = parseModelProposal(out.text, pr);

@@ -114,6 +114,12 @@ def main(argv: list[str] | None = None) -> int:
                 "model_id_reported": (doc.get("provider") or {}).get("model_id_reported"),
                 "latency_ms": latency_ms,
             }
+            diagnostic = (doc.get("failure") or {}).get("diagnostic")
+            if diagnostic in (
+                "AUTHENTICATION", "PERMISSION", "MODEL_NOT_FOUND", "QUOTA_OR_RATE_LIMIT",
+                "PROXY", "TLS", "DNS", "EGRESS_DENIED", "PROVIDER_REJECTED",
+            ):
+                result["provider_diagnostic"] = diagnostic
     if os.environ.get("GITHUB_RUN_ID"):
         result.update(
             build_sha=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],

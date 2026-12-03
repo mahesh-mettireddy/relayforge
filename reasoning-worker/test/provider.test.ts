@@ -45,6 +45,33 @@ describe("PiProvider against a local wire-format server (test only)", () => {
     expect(s.headers["authorization"]).toBe("Bearer wire-api-key-value");
   });
 
+  it.each([
+    [401, "AUTHENTICATION"], [403, "PERMISSION"], [404, "MODEL_NOT_FOUND"],
+    [429, "QUOTA_OR_RATE_LIMIT"], [400, "PROVIDER_REJECTED"],
+  ] as const)("reports a fixed diagnostic for HTTP %s", async (status, diagnostic) => {
+    const { provider } = await setup({ kind: "http", status, body: '{"error":{"message":"private payload"}}' });
+    const outcome = await provider.complete(CALL);
+    expect(outcome).toMatchObject({ ok: false, diagnostic });
+    expect(JSON.stringify(outcome)).not.toContain("private payload");
+  });
+
+  it.each([
+    ["ERR_TLS_CERT_ALTNAME_INVALID", "TLS"],
+    ["UND_ERR_PROXY", "PROXY"],
+    ["ENOTFOUND", "DNS"],
+  ] as const)("keeps only a fixed transport diagnostic for %s", async (code, diagnostic) => {
+    const provider = new PiProvider({
+      providerId: "google", modelId: "gemini-3.1-flash-lite",
+      allowedHost: "generativelanguage.googleapis.com", apiKey: "synthetic-key",
+    }, { base: async () => {
+      const cause = Object.assign(new Error("private transport detail"), { code });
+      throw new TypeError("fetch failed", { cause });
+    } });
+    const outcome = await provider.complete(CALL);
+    expect(outcome).toMatchObject({ ok: false, diagnostic });
+    expect(JSON.stringify(outcome)).not.toContain("private transport detail");
+  });
+
   it("maps a 429 to a retryable MODEL_RATE_LIMITED and does not retry inside the library", async () => {
     const { w, provider } = await setup({ kind: "http", status: 429, body: '{"error":{"message":"rate limit LEAK-ME"}}', headers: { "retry-after": "1" } });
     const out = await provider.complete(CALL);

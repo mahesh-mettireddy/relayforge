@@ -16,10 +16,36 @@ export interface ProviderUsage {
 export const UNKNOWN_COUNT: Count = { state: "UNKNOWN", value: null };
 export const UNKNOWN_PROVIDER_USAGE: ProviderUsage = { input_tokens: UNKNOWN_COUNT, output_tokens: UNKNOWN_COUNT };
 
+export type ProviderDiagnostic =
+  | "AUTHENTICATION" | "PERMISSION" | "MODEL_NOT_FOUND" | "QUOTA_OR_RATE_LIMIT"
+  | "PROXY" | "TLS" | "DNS" | "EGRESS_DENIED" | "PROVIDER_REJECTED";
+
+function httpDiagnostic(status: number): ProviderDiagnostic {
+  switch (status) {
+    case 401: return "AUTHENTICATION";
+    case 403: return "PERMISSION";
+    case 404: return "MODEL_NOT_FOUND";
+    case 407: return "PROXY";
+    case 429: return "QUOTA_OR_RATE_LIMIT";
+    default: return "PROVIDER_REJECTED";
+  }
+}
+
+function transportDiagnostic(error: unknown): ProviderDiagnostic | undefined {
+  if (error instanceof EgressDenied) return "EGRESS_DENIED";
+  for (let current = error, depth = 0; current instanceof Error && depth < 4; depth++, current = current.cause) {
+    const code = "code" in current ? current.code : undefined;
+    if (/^ERR_TLS_|^CERT_|^UNABLE_TO_VERIFY_|^SELF_SIGNED_|^DEPTH_ZERO_SELF_SIGNED_|^UNABLE_TO_GET_ISSUER_CERT/.test(String(code))) return "TLS";
+    if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "DNS";
+    if (code === "UND_ERR_PROXY" || /^Proxy response \(\d{3}\)/.test(current.message)) return "PROXY";
+  }
+  return undefined;
+}
+
 export type FailureCode = "MODEL_UNAVAILABLE" | "PROVIDER_ERROR" | "MODEL_TIMEOUT" | "MODEL_RATE_LIMITED" | "MODEL_OUTPUT_INVALID";
 export type ProviderOutcome =
   | { ok: true; text: string; usage: ProviderUsage; modelIdReported: string | null }
-  | { ok: false; code: FailureCode; retryable: boolean; usage: ProviderUsage; modelIdReported: string | null };
+  | { ok: false; diagnostic?: ProviderDiagnostic | undefined; code: FailureCode; retryable: boolean; usage: ProviderUsage; modelIdReported: string | null };
 
 export interface ProviderCall {
   system: string;
@@ -47,7 +73,7 @@ export interface PiProviderDeps {
   base?: typeof globalThis.fetch;
 }
 
-const fail = (code: FailureCode, retryable: boolean, usage: ProviderUsage = UNKNOWN_PROVIDER_USAGE, modelIdReported: string | null = null): ProviderOutcome => ({
+const fail = (code: FailureCode, retryable: boolean, usage: ProviderUsage = UNKNOWN_PROVIDER_USAGE, modelIdReported: string | null = null): Extract<ProviderOutcome, { ok: false }> => ({
   ok: false, code, retryable, usage, modelIdReported,
 });
 
@@ -136,10 +162,21 @@ export class PiProvider implements ModelProvider {
     const fetch = isGemini ? observeGeminiVersion(this.fetchImpl, (version) => {
       if (geminiVersions.size < 2) geminiVersions.add(version);
     }) : this.fetchImpl;
+    let diagnostic: ProviderDiagnostic | undefined;
+    const observedFetch: typeof globalThis.fetch = async (input, init) => {
+      try {
+        const response = await fetch(input, init);
+        if (!response.ok) diagnostic = httpDiagnostic(response.status);
+        return response;
+      } catch (error) {
+        diagnostic = transportDiagnostic(error);
+        throw error;
+      }
+    };
     try {
       const msg = await this.models.complete(model, context, {
         apiKey: this.cfg.apiKey,
-        fetch,
+        fetch: observedFetch,
         signal: AbortSignal.timeout(call.timeoutMs),
         timeoutMs: call.timeoutMs,
         maxRetries: 0,
@@ -150,16 +187,16 @@ export class PiProvider implements ModelProvider {
         : typeof msg.responseModel === "string" && msg.responseModel.length <= 200 ? msg.responseModel : null;
       if (msg.stopReason === "error" || msg.stopReason === "aborted") {
         const c = classify(msg.errorMessage);
-        return fail(c.code, c.retryable, usage, reported);
+        return { ...fail(c.code, c.retryable, usage, reported), diagnostic };
       }
       if (msg.stopReason !== "stop") return fail("MODEL_OUTPUT_INVALID", false, usage, reported); // length, toolUse, pending, deferred
       if (msg.content.some((b) => b.type === "toolCall")) return fail("MODEL_OUTPUT_INVALID", false, usage, reported);
       const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
       return { ok: true, text, usage, modelIdReported: reported };
     } catch (e) {
-      if (e instanceof EgressDenied) return fail("PROVIDER_ERROR", false);
+      if (e instanceof EgressDenied) return { ...fail("PROVIDER_ERROR", false), diagnostic };
       const c = classify(e instanceof Error ? e.message : undefined);
-      return fail(c.code, c.retryable);
+      return { ...fail(c.code, c.retryable), diagnostic };
     }
   }
 }
