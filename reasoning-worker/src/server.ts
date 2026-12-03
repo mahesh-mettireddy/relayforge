@@ -106,12 +106,13 @@ export function createGateway(deps: GatewayDeps): Server {
       if (!v.ok) return send(res, 422, { code: "VALIDATION_FAILED", detail: v.reason });
 
       const pr = v.value;
-      const failed = (code: FailureCode, retryable: boolean, usage: ProviderUsage | null, model: string | null, latency: number | null, diagnostic?: ProviderDiagnostic) =>
+      const failed = (code: FailureCode, retryable: boolean, usage: ProviderUsage | null, model: string | null, latency: number | null, diagnostic?: ProviderDiagnostic, httpStatus?: number, googleReason?: string) =>
         send(res, 200, {
           request_id: pr.request_id,
           status: "FAILED",
           proposal: null,
-          failure: { code, retryable, safe_message: SAFE_MESSAGES[code], ...(diagnostic ? { diagnostic } : {}) },
+          failure: { code, retryable, safe_message: SAFE_MESSAGES[code], ...(diagnostic ? { diagnostic } : {}),
+            ...(httpStatus ? { http_status: httpStatus } : {}), ...(googleReason ? { google_reason: googleReason } : {}) },
           usage: usageDoc(usage, latency),
           provider: { model_id_reported: model },
         });
@@ -131,7 +132,7 @@ export function createGateway(deps: GatewayDeps): Server {
       if (!out.ok) {
         availability = out.code === "MODEL_UNAVAILABLE" || out.code === "PROVIDER_ERROR" ? "unavailable" : availability;
         log(out.code);
-        return failed(out.code, out.retryable, out.usage, out.modelIdReported, latency, out.diagnostic);
+        return failed(out.code, out.retryable, out.usage, out.modelIdReported, latency, out.diagnostic, out.httpStatus, out.googleReason);
       }
       availability = "available"; // the provider answered. Schema validity is a separate fact.
       const pp = parseModelProposal(out.text, pr);

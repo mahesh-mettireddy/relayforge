@@ -114,7 +114,17 @@ def main(argv: list[str] | None = None) -> int:
                 "model_id_reported": (doc.get("provider") or {}).get("model_id_reported"),
                 "latency_ms": latency_ms,
             }
-            diagnostic = (doc.get("failure") or {}).get("diagnostic")
+            failure = doc.get("failure") or {}
+            http_status = failure.get("http_status")
+            if type(http_status) is int and 300 <= http_status <= 599:
+                result["provider_http_status"] = http_status
+            reason = failure.get("google_reason")
+            if reason in (
+                "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "SERVICE_DISABLED",
+                "CONSUMER_INVALID", "BILLING_DISABLED", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED",
+            ):
+                result["provider_google_reason"] = reason
+            diagnostic = failure.get("diagnostic")
             if diagnostic in (
                 "AUTHENTICATION", "PERMISSION", "MODEL_NOT_FOUND", "QUOTA_OR_RATE_LIMIT",
                 "PROXY", "TLS", "DNS", "EGRESS_DENIED", "PROVIDER_REJECTED",

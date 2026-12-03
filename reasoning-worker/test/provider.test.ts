@@ -51,7 +51,22 @@ describe("PiProvider against a local wire-format server (test only)", () => {
   ] as const)("reports a fixed diagnostic for HTTP %s", async (status, diagnostic) => {
     const { provider } = await setup({ kind: "http", status, body: '{"error":{"message":"private payload"}}' });
     const outcome = await provider.complete(CALL);
-    expect(outcome).toMatchObject({ ok: false, diagnostic });
+    expect(outcome).toMatchObject({ ok: false, diagnostic, httpStatus: status });
+    expect(JSON.stringify(outcome)).not.toContain("private payload");
+  });
+
+  it("preserves only an allowlisted Google ErrorInfo reason on HTTP 400", async () => {
+    const provider = new PiProvider({
+      providerId: "google", modelId: "gemini-3.1-flash-lite",
+      allowedHost: "generativelanguage.googleapis.com", apiKey: "synthetic-key",
+    }, { base: async () => Response.json({ error: {
+      code: 400, message: "private payload", details: [
+        { "@type": "type.googleapis.com/google.rpc.ErrorInfo", domain: "googleapis.com", reason: "API_KEY_INVALID" },
+      ],
+    } }, { status: 400 }) });
+    const outcome = await provider.complete(CALL);
+    expect(outcome).toMatchObject({ ok: false, httpStatus: 400,
+      googleReason: "API_KEY_INVALID", diagnostic: "AUTHENTICATION" });
     expect(JSON.stringify(outcome)).not.toContain("private payload");
   });
 

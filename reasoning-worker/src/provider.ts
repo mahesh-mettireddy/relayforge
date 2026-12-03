@@ -20,6 +20,38 @@ export type ProviderDiagnostic =
   | "AUTHENTICATION" | "PERMISSION" | "MODEL_NOT_FOUND" | "QUOTA_OR_RATE_LIMIT"
   | "PROXY" | "TLS" | "DNS" | "EGRESS_DENIED" | "PROVIDER_REJECTED";
 
+const GOOGLE_ERROR_REASONS = [
+  "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "SERVICE_DISABLED",
+  "CONSUMER_INVALID", "BILLING_DISABLED", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED",
+] as const;
+type GoogleErrorReason = (typeof GOOGLE_ERROR_REASONS)[number];
+
+async function googleErrorReason(response: Response): Promise<GoogleErrorReason | undefined> {
+  if (!response.headers.get("content-type")?.startsWith("application/json")) return;
+  const reader = response.clone().body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let body = "", bytes = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 8192) return;
+      body += decoder.decode(chunk.value, { stream: true });
+    }
+    const details: unknown = JSON.parse(body + decoder.decode()).error?.details;
+    if (!Array.isArray(details)) return;
+    return GOOGLE_ERROR_REASONS.find(reason => details.some(detail =>
+      detail?.["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" &&
+      detail.domain === "googleapis.com" && detail.reason === reason));
+  } catch {
+    // Pi handles the original response. Evidence only carries known Google reasons.
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
 function httpDiagnostic(status: number): ProviderDiagnostic {
   switch (status) {
     case 401: return "AUTHENTICATION";
@@ -45,7 +77,7 @@ function transportDiagnostic(error: unknown): ProviderDiagnostic | undefined {
 export type FailureCode = "MODEL_UNAVAILABLE" | "PROVIDER_ERROR" | "MODEL_TIMEOUT" | "MODEL_RATE_LIMITED" | "MODEL_OUTPUT_INVALID";
 export type ProviderOutcome =
   | { ok: true; text: string; usage: ProviderUsage; modelIdReported: string | null }
-  | { ok: false; diagnostic?: ProviderDiagnostic | undefined; code: FailureCode; retryable: boolean; usage: ProviderUsage; modelIdReported: string | null };
+  | { ok: false; diagnostic?: ProviderDiagnostic | undefined; httpStatus?: number | undefined; googleReason?: GoogleErrorReason | undefined; code: FailureCode; retryable: boolean; usage: ProviderUsage; modelIdReported: string | null };
 
 export interface ProviderCall {
   system: string;
@@ -163,10 +195,19 @@ export class PiProvider implements ModelProvider {
       if (geminiVersions.size < 2) geminiVersions.add(version);
     }) : this.fetchImpl;
     let diagnostic: ProviderDiagnostic | undefined;
+    let httpStatus: number | undefined;
+    let googleReason: GoogleErrorReason | undefined;
     const observedFetch: typeof globalThis.fetch = async (input, init) => {
       try {
         const response = await fetch(input, init);
-        if (!response.ok) diagnostic = httpDiagnostic(response.status);
+        if (!response.ok) {
+          httpStatus = response.status;
+          diagnostic = httpDiagnostic(httpStatus);
+          if (isGemini) {
+            googleReason = await googleErrorReason(response);
+            if (googleReason === "API_KEY_INVALID") diagnostic = "AUTHENTICATION";
+          }
+        }
         return response;
       } catch (error) {
         diagnostic = transportDiagnostic(error);
@@ -187,16 +228,16 @@ export class PiProvider implements ModelProvider {
         : typeof msg.responseModel === "string" && msg.responseModel.length <= 200 ? msg.responseModel : null;
       if (msg.stopReason === "error" || msg.stopReason === "aborted") {
         const c = classify(msg.errorMessage);
-        return { ...fail(c.code, c.retryable, usage, reported), diagnostic };
+        return { ...fail(c.code, c.retryable, usage, reported), diagnostic, httpStatus, googleReason };
       }
       if (msg.stopReason !== "stop") return fail("MODEL_OUTPUT_INVALID", false, usage, reported); // length, toolUse, pending, deferred
       if (msg.content.some((b) => b.type === "toolCall")) return fail("MODEL_OUTPUT_INVALID", false, usage, reported);
       const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
       return { ok: true, text, usage, modelIdReported: reported };
     } catch (e) {
-      if (e instanceof EgressDenied) return { ...fail("PROVIDER_ERROR", false), diagnostic };
+      if (e instanceof EgressDenied) return { ...fail("PROVIDER_ERROR", false), diagnostic, httpStatus, googleReason };
       const c = classify(e instanceof Error ? e.message : undefined);
-      return { ...fail(c.code, c.retryable), diagnostic };
+      return { ...fail(c.code, c.retryable), diagnostic, httpStatus, googleReason };
     }
   }
 }
