@@ -7,4 +7,4 @@ Governed AI workflows against SQL, file, REST and MCP systems. Backend (`backend
 - Operations (backup, restore, release engineering): `docs/operations/` and `docs/runbooks/`.
 - Supply chain checks: `python scripts/ops/supply_chain/cli.py --help`.
 - Release gate and CI scripts: `scripts/ci/`, with tests in `tests/ci/`; operations tests in `tests/operations/`.
-- Third-party licences: `THIRD_PARTY_NOTICES.md`. No project licence file has been chosen yet; that is a decision for the owner.
+- Third-party licences: `THIRD_PARTY_NOTICES.md`. Original project code is licensed under [Apache-2.0](LICENSE). Dependencies retain their own licences.
