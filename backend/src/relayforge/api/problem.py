@@ -6,6 +6,7 @@ Messages are fixed text. A failure never echoes a submitted value, a token, a qu
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import MutableMapping
 from typing import Annotated, Any
@@ -212,6 +213,9 @@ class RequestContextMiddleware:
         rid = supplied if REQUEST_ID_PATTERN.match(supplied) else uuid.uuid4().hex
         state: MutableMapping[str, Any] = scope.setdefault("state", {})
         state["request_id"] = rid
+        admission_started = (
+            time.monotonic_ns() if scope["method"] == "POST" and scope.get("path") == "/v1/runs" else None
+        )
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -220,6 +224,17 @@ class RequestContextMiddleware:
                 if b"cache-control" not in names:
                     extra.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": [*message["headers"], *extra]}
+                if admission_started is not None:
+                    # Admission ends at the response start after the store commits.
+                    # The route is static and no caller-supplied value enters the log.
+                    log.info(
+                        "%s",
+                        json.dumps({
+                            "event": "run_admission",
+                            "status_code": message["status"],
+                            "duration_ms": (time.monotonic_ns() - admission_started) / 1_000_000,
+                        }),
+                    )
             await send(message)
 
         if scope["method"] in ("POST", "PUT", "PATCH"):

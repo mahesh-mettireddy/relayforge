@@ -58,6 +58,10 @@ def make_app() -> FastAPI:
     async def echo(body: dict[str, Any]) -> dict[str, Any]:
         return body
 
+    @app.post("/v1/runs", status_code=202)
+    async def admit() -> dict[str, Any]:
+        return {}
+
     @app.get("/boom")
     def boom() -> None:
         raise RuntimeError("secret-token-1234 in a message")
@@ -71,6 +75,24 @@ def test_request_id_is_kept_when_valid_and_generated_otherwise() -> None:
     generated = client.post("/echo", json={}, headers={"X-Request-ID": "has space"}).headers["x-request-id"]
     assert len(generated) == 32
     assert client.post("/echo", json={}, headers={"X-Request-ID": "x" * 65}).headers["x-request-id"] != "x" * 65
+
+
+def test_admission_diagnostic_records_timing_and_status_without_request_values(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = TestClient(make_app())
+    headers = {"X-Request-ID": "fixture-sensitive", "Authorization": "Bearer fixture-sensitive"}
+    with caplog.at_level(logging.INFO, logger="relayforge.api"):
+        assert client.post("/v1/runs?fixture-sensitive", headers=headers).status_code == 202
+        assert client.post("/v1/runs", content=b"x" * 101, headers=headers).status_code == 413
+        assert client.post("/echo", json={}).status_code == 200
+
+    events = [json.loads(record.getMessage()) for record in caplog.records if record.name == "relayforge.api"]
+    assert [event["status_code"] for event in events] == [202, 413]
+    for event in events:
+        assert set(event) == {"event", "status_code", "duration_ms"}
+        assert event["event"] == "run_admission"
+        assert event["duration_ms"] >= 0
 
 
 def test_oversized_bodies_get_413_with_the_envelope_even_without_content_length() -> None:
