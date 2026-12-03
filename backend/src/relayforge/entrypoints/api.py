@@ -25,6 +25,7 @@ import platform
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 
 import psycopg
@@ -285,6 +286,34 @@ def _check_role(dsn: str) -> None:
         log.warning("database not reachable at startup: role check skipped, /health/ready reports 503")
 
 
+class _SafeServerExceptions(logging.Filter):
+    """The server may re-log an exception after the API sent a safe error envelope."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.exc_info and (exception_type := record.exc_info[0]) is not None:
+            record.msg = "server exception: %s"
+            record.args = (exception_type.__name__,)
+        elif isinstance(record.msg, str) and "Traceback (most recent call last):" in record.msg:
+            # Starlette sends an already formatted traceback with a failed lifespan event.
+            record.msg = "server exception: application lifespan failed"
+            record.args = ()
+        else:
+            return True
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        return True
+
+
+def _server_log_config() -> dict[str, object]:
+    from uvicorn.config import LOGGING_CONFIG
+
+    config = deepcopy(LOGGING_CONFIG)
+    config["filters"] = {"safe_server_exceptions": {"()": _SafeServerExceptions}}
+    config["loggers"]["uvicorn.error"]["filters"] = ["safe_server_exceptions"]
+    return config
+
+
 def main() -> int:
     import uvicorn
 
@@ -297,7 +326,10 @@ def main() -> int:
         sys.stderr.write(f"configuration error: {exc}\n")
         return 2
     log.info("api starting as rf_api on %s:%s", settings.host, settings.port)
-    uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False)
+    uvicorn.run(
+        app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False,
+        log_config=_server_log_config(),
+    )
     return 0
 
 

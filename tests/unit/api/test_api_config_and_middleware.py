@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import logging
+import sys
 from typing import Any
 
 import pytest
@@ -9,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from relayforge.api.problem import RequestContextMiddleware, install_error_handlers
+from relayforge.entrypoints import api
 from relayforge.entrypoints.api import ApiConfigError, ApiSettings, main
 
 
@@ -94,6 +97,30 @@ def test_unexpected_errors_return_a_generic_envelope_that_leaks_nothing() -> Non
     assert body["code"] == "INTERNAL_ERROR" and "secret-token" not in r.text and set(body) == {
         "code", "message", "request_id", "retryable"}
     assert r.headers["x-request-id"] == body["request_id"]
+
+
+def test_server_exception_log_keeps_severity_without_request_data() -> None:
+    try:
+        raise ValueError("fixture payload value")
+    except ValueError:
+        record = logging.LogRecord(
+            "uvicorn.error", logging.ERROR, __file__, 1, "fixture request text", (), sys.exc_info(),
+            sinfo="fixture stack information",
+        )
+
+    assert api._SafeServerExceptions().filter(record)  # noqa: SLF001
+    assert logging.Formatter("%(levelname)s %(message)s").format(record) == "ERROR server exception: ValueError"
+
+
+def test_server_log_redacts_preformatted_lifespan_tracebacks() -> None:
+    sanitizer = api._SafeServerExceptions()  # noqa: SLF001
+    message = '  + Exception Group Traceback (most recent call last):\n  | fixture configuration value'
+    failed = logging.LogRecord("uvicorn.error", logging.ERROR, __file__, 1, message, (), None)
+    started = logging.LogRecord("uvicorn.error", logging.INFO, __file__, 1, "Application startup complete.", (), None)
+    assert sanitizer.filter(failed)
+    assert sanitizer.filter(started)
+    assert failed.getMessage() == "server exception: application lifespan failed"
+    assert started.getMessage() == "Application startup complete."
 
 
 def test_middleware_replays_the_body_exactly_once() -> None:
