@@ -98,8 +98,8 @@ class PgProvisioningRepository:
                     "input_schema": {
                         "type": "object",
                         "additionalProperties": False,
-                        "properties": {"trade_ref": {"type": "string"}},
-                        "required": ["trade_ref"],
+                        "properties": {"business_date": {"type": "string", "format": "date"}},
+                        "required": ["business_date"],
                     },
                     "output_schema": {"type": "array", "items": {"type": "object"}},
                 }

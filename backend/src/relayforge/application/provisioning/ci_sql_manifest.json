@@ -8,20 +8,28 @@
   },
   "queries": [
     {
-      "name": "ledger_by_trade",
-      "sql": "SELECT trade_ref, amount, currency FROM settlement_ledger_v WHERE trade_ref = %(trade_ref)s",
-      "params": {"trade_ref": "str"}
+      "name": "ledger_by_date",
+      "sql": "SELECT trade_ref, amount, currency FROM settlement_ledger_v WHERE business_date = %(business_date)s::date ORDER BY trade_ref, revision, amount, currency",
+      "params": {
+        "business_date": "str"
+      }
     }
   ],
   "capability": {
-    "key": "ledger.read_by_trade",
+    "key": "ledger.read_by_date",
     "destination": "example-postgres:5432",
     "data_classification": "INTERNAL",
     "adapter_id": "sql"
   },
   "validation": {
-    "query": "ledger_by_trade",
-    "params": {"trade_ref": "SYN-T-000001"},
-    "expected_fields": ["trade_ref", "amount", "currency"]
+    "query": "ledger_by_date",
+    "params": {
+      "business_date": "2026-12-01"
+    },
+    "expected_fields": [
+      "trade_ref",
+      "amount",
+      "currency"
+    ]
   }
 }
