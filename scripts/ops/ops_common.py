@@ -20,7 +20,7 @@ from typing import Optional, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "ci"))
-from redact_logs import redact as _redact_text  # noqa: E402
+from redact_logs import redact as redact  # noqa: E402
 
 MANIFEST_NAME = "manifest.json"
 MANIFEST_DIGEST_NAME = "manifest.json.sha256"
@@ -48,28 +48,10 @@ EPHEMERAL_PREFIXES: tuple[str, ...] = ("/tmp", "/var/tmp", "/dev/shm", "/run", "
 EPHEMERAL_FSTYPES = frozenset({"tmpfs", "ramfs", "devtmpfs"})
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
-_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
 
 
 class OpsError(Exception):
     """A refusal or failure. The message is already safe to print."""
-
-
-# Defence in depth on top of scripts/ci/redact_logs.py. The tools do not print these today.
-_EXTRA_PATTERNS = (
-    (re.compile(r"(?i)\b(PGPASSWORD\s*=\s*)\S+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)\b(PASSWORD\s+)'[^']*'"), r"\1'[REDACTED]'"),
-    (re.compile(r"(?i)(-pass(?:in|out)?\s+(?:pass|env|file|fd):)\S+"), r"\1[REDACTED]"),
-    (re.compile(r"(?m)^([^\s:#]+:\d+|\*):([^\s:]+|\*):([^\s:]+):\S+$"), r"\1:\2:\3:[REDACTED]"),
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), "[REDACTED]"),
-)
-
-
-def redact(text: str) -> str:
-    text = _URL_USERINFO.sub(r"\1[REDACTED]@", _redact_text(text))
-    for rx, repl in _EXTRA_PATTERNS:
-        text = rx.sub(repl, text)
-    return text
 
 
 def safe_stderr(text: str, limit: int = 500) -> str:

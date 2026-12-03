@@ -10,6 +10,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+from redact_logs import redact_xml
+
 
 def project_of(classname: str, name: str) -> str | None:
     """Read the project prefix used by reporters configured to include it in a title."""
@@ -57,15 +59,11 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     with open(args.junit, encoding="utf-8") as fh:
-        raw = fh.read()
-    for var in args.scrub_env:
-        value = os.environ.get(var, "")
-        if value:
-            raw = raw.replace(value, "[REDACTED]")
+        sanitized = redact_xml(fh.read(), tuple(os.environ.get(var, "") for var in args.scrub_env))
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
-        fh.write(raw)
-    findings = evaluate(ET.fromstring(raw), args.require_project)
+        fh.write(sanitized)
+    findings = evaluate(ET.fromstring(sanitized), args.require_project)  # noqa: S314 (sanitized CI XML)
     for f in findings:
         print(f"::error::{f}")
     if findings:

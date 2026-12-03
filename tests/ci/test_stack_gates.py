@@ -1,6 +1,7 @@
 """FEAT-002: stack verification, Playwright JUnit gate, Dex test identity and workflow wiring."""
 import importlib.util
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 
 def load(name, rel):
@@ -108,6 +110,43 @@ class PlaywrightJunitTest(unittest.TestCase):
 
     def test_project_in_test_name(self):
         self.assertEqual(pw_junit.project_of("a.spec.ts", "[stack-auth] › t"), "stack-auth")
+
+    def test_failed_junit_is_sanitized_before_upload_and_annotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = pathlib.Path(directory, "raw.xml")
+            output = pathlib.Path(directory, "clean.xml")
+            report.write_text(
+                '<testsuites><testsuite hostname="stack"><testcase name="synthetic&amp;value">'
+                '<failure>PGPASSWORD=fixture-db Secret log</failure>'
+                '<system-out>Cookie: fixture-cookie</system-out></testcase></testsuite></testsuites>',
+                encoding="utf-8",
+            )
+            result = subprocess.run(  # noqa: S603 (fixed command and temporary fixture paths)
+                [
+                    sys.executable, str(ROOT / "scripts/ci/check_playwright_junit.py"),
+                    str(report), "--scrub-env", "TEST_PASSWORD", "--out", str(output),
+                ],
+                check=False, capture_output=True, text=True,
+                env={**os.environ, "TEST_PASSWORD": "synthetic&value"},
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("failed:", result.stdout)
+            safe = output.read_text(encoding="utf-8")
+            ET.fromstring(safe)  # noqa: S314 (generated test report)
+            for marker in ("fixture-db", "fixture-cookie", "synthetic&amp;value", "synthetic&value"):
+                self.assertNotIn(marker, safe + result.stdout)
+
+    def test_service_log_redaction_removes_known_password_and_preserves_other_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = pathlib.Path(directory, "service.log")
+            log.write_text("server started\nsubmitted fixture-pass\n", encoding="utf-8")
+            result = subprocess.run(  # noqa: S603 (fixed command and temporary fixture path)
+                [sys.executable, str(ROOT / "scripts/ci/redact_logs.py"), "--scrub-env", "TEST_PASSWORD", str(log)],
+                check=True, capture_output=True, text=True,
+                env={**os.environ, "TEST_PASSWORD": "fixture-pass"},
+            )
+            self.assertEqual(log.read_text(encoding="utf-8"), "server started\nsubmitted [REDACTED]\n")
+            self.assertNotIn("fixture-pass", result.stdout + result.stderr)
 
 
 class DexIdentityTest(unittest.TestCase):
