@@ -25,6 +25,8 @@ IMPLEMENTED = {
     "api_113", "api_114", "api_117",
     "api_034", "api_035", "api_036", "api_037", "api_050", "api_051", "api_052", "api_053",
     "api_060", "api_061", "api_062", "api_063", "api_064", "api_070", "api_071", "api_072",
+    "api_030", "api_031", "api_032", "api_033", "api_046", "api_047", "api_048", "api_055", "api_090", "api_091", "api_092", "api_100", "api_101",
+    "api_110", "api_111", "api_112", "api_115", "api_116", "api_003", "api_093", "api_080", "api_081", "api_082",
 }
 # Added by TASK-19 and not part of the public contract (browser login flow).
 NOT_IN_CONTRACT = {("get", "/auth/login"), ("get", "/auth/callback"), ("post", "/auth/session/rotate")}
@@ -171,9 +173,14 @@ def test_operation_matches_the_contract(generated: dict[str, Any], op_id: str) -
     # request body: presence, required properties and property names of the object schema
     assert ("requestBody" in want) == ("requestBody" in got)
     if "requestBody" in want:
-        w = want["requestBody"]["content"]["application/json"]["schema"]
-        g = got["requestBody"]["content"]["application/json"]["schema"]
-        assert canon(generated, g) == canon(CONTRACT, w), (op_id, "request body")
+        wanted, served = want["requestBody"]["content"], got["requestBody"]["content"]
+        assert set(served) == set(wanted), (op_id, "request media types")
+        for media in wanted:
+            assert canon(generated, served[media]["schema"]) == canon(CONTRACT, wanted[media]["schema"]), (
+                op_id,
+                "request body",
+                media,
+            )
         assert bool(want["requestBody"].get("required")) == bool(got["requestBody"].get("required"))
     # declared responses: the same status codes, the same success media type
     assert set(got["responses"]) == set(want["responses"]), (op_id, sorted(got["responses"]), sorted(want["responses"]))

@@ -340,11 +340,19 @@ RunAccepted            { run_id: Id, status: "QUEUED", status_link: string, even
 CancelRequest          { expected_control_revision?: int, reason?: string(..500) }
 ContextSectionView     { kind: "TRUSTED_INSTRUCTIONS"|"TASK_STATE"|"TOOL_SCHEMAS"|"EVIDENCE"|"HISTORY", item_count: int(>=0), estimated_tokens: int(>=0) }
 ContextFactRef         { entity_id: Id, revision_no: int(>=1), provenance_ref: string(..200)|null }
-ContextNote            { kind: "COMPACTION"|"INVALIDATION", code: string(1..100), detail: string(..300)|null }
+ContextNote            { kind: "COMPACTION"|"RETRIEVAL"|"INVALIDATION", code: string(1..100), detail: string(..300)|null }   // detail holds counts and reasons, never a query text or a value
+ContextDependencyRef   { dep_type: string(1..50), dep_id: string(1..100), revision_no: int(>=0) }
+ContextBudgetView      { context_limit: int(>=0), output_reserve: int(>=0), safety_margin: int(>=0), working_input_limit: int(>=0),
+                         granted: map<string, int(>=0)> }   // the token allocation per section that the context engine granted
+ContextModelCall       { id: Id, model_profile_id: Id, outcome: "PROPOSAL"|"FAILED"|"DISCARDED_STALE", failure_code: string(..100)|null,
+                         reserved_tokens: int(>=0), usage: Usage, started_at: Ts, finished_at: Ts|null }   // usage is UNKNOWN, never zero, when the provider reported none
 ContextEnvelopeView    { envelope_id: Id, step_id: Id|null, plan_revision_no: int(>=1), envelope_hash: hex(64), dependency_vector_hash: hex(64),
                          composition: ContextSectionView[], fact_revisions: ContextFactRef[], selected_capability_ids: Id[],
                          notes: ContextNote[], token_budget: int(>=1), estimated_input_tokens: int(>=0), input_tokens: Count,
-                         invalidated_at: Ts|null, invalidation_reason: string(..200)|null, created_at: Ts }   // metadata only, never prompt text
+                         invalidated_at: Ts|null, invalidation_reason: string(..200)|null,
+                         dependency_revisions: ContextDependencyRef[], budget: ContextBudgetView|null,
+                         sanitization: map<string, int(>=0)>, destination_class: Classification|null, estimator: string(..64)|null,
+                         model_calls: ContextModelCall[], created_at: Ts }   // metadata only, never prompt text. sanitization holds counters by category.
 RunContext             { run_id: Id, step_id: Id|null, envelopes: ContextEnvelopeView[] }
 RunEventDataRunCreated       { status: "QUEUED", mode: RunMode, contract_revision_id: Id }
 RunEventDataStatusChanged    { from: RunStatus, to: RunStatus, event: string(..100), reason_code: string(..100)|null }
@@ -495,9 +503,9 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 | API-027 (A) | `GET /v1/contracts/{id}` | `contract:read` | none | `Contract` with the latest published and the open draft revision IDs | 200, 404 | ETag | none | L1 |
 | API-028 (A) | `POST /v1/contracts/{id}/draft` | `contract:write` | `ContractDraftCreate` | `201 ContractRevision`, a new DRAFT with the next `revision_no`, copied from the base revision (default: the latest published one). | 201, 404, 409 `STATE_CONFLICT` (a draft already exists), 412, 422 | IK, IM on contract | `contract.draft_created` | L1 |
 | API-030 | `GET /v1/model-profiles` | `profile:read` | `limit`, `cursor` | `Page<ModelProfile>` safe metadata only | 200 | none | none | L1 |
-| API-031 | `POST /v1/model-profiles` | `profile:write` | `ModelProfileCreate` (provider, model ID, capabilities, region, context limit, temperature, output cap, tokenizer strategy, cost metadata, destination class, fallback profile, secret ref) | `201 ModelProfile` immutable version | 201, 409 `DUPLICATE_NAME`, 422 `MODEL_UNSUPPORTED` when structured output is not supported | IK | `model_profile.created` | L1 |
+| API-031 | `POST /v1/model-profiles` | `profile:write` | `ModelProfileCreate` (provider, model ID, capabilities, region, context limit, temperature, output cap, tokenizer strategy, cost metadata, destination class, fallback profile, secret ref) | `201 ModelProfile` immutable version | 201, 409 `DUPLICATE_NAME` (the name exists and no base version is named) or `REVISION_CONFLICT` (stale base version), 422 `MODEL_UNSUPPORTED` when structured output is not supported | IK, base version as explicit field | `model_profile.created` | L1 |
 | API-032 | `GET /v1/prompt-versions` | `profile:read` | `limit`, `cursor` | `Page<PromptVersion>` safe metadata | 200 | none | none | L1 |
-| API-033 | `POST /v1/prompt-versions` | `profile:write` | `PromptVersionCreate` | `201 PromptVersion` immutable | 201, 422 | IK | `prompt_version.created` | L1 |
+| API-033 | `POST /v1/prompt-versions` | `profile:write` | `PromptVersionCreate` | `201 PromptVersion` immutable | 201, 409 `DUPLICATE_NAME`/`REVISION_CONFLICT`, 422 | IK, base version as explicit field | `prompt_version.created` | L1 |
 | API-034 | `GET /v1/policies` | `policy:read` | `limit`, `cursor`, `diff_from?` | `Page<Policy>` with revision diffs | 200 | none | none | L1 |
 | API-035 | `POST /v1/policies` | `policy:write` | `PolicyCreate` (`name`, `rules`, optional `base_version_no`) | `201 Policy` immutable version, bumps the revocation epoch (DATA-CAS-03) | 201, 409 `REVISION_CONFLICT`, 422 | IK, base version as explicit field | `policy.created` with diff summary | L1 |
 | API-036 | `GET /v1/privacy-policies` | `privacy:read` | `limit`, `cursor` | `Page<PrivacyPolicy>` | 200 | none | none | L1 |
@@ -540,7 +548,7 @@ Legend. IK: `Idempotency-Key` required (API-C-08). IM: `If-Match` required, 428 
 | API-070 | `GET /v1/activations` | `activation:read` | `limit`, `cursor`, `status?`, `contract_id?` | `Page<Activation>` with `effective_status` and stale reason | 200 | none | none | L1 |
 | API-071 | `POST /v1/activations` | `activation:publish` | `ActivationCreate` | `201 Activation` ACTIVE with manifest hash. Requires complete current evidence and no critical failed or unknown checks. The activator is not the evaluation author. | 201, 422 `EVIDENCE_INCOMPLETE`, 409 `ACTIVATION_STALE`, 403 | IK | `activation.published` | L2 |
 | API-072 | `POST /v1/activations/{id}/revoke` | `activation:revoke` | `ReasonRequest` | `200 Activation` REVOKED, revocation epoch bumped | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `activation.revoked` | L2 |
-| API-080 | `POST /v1/feedback` | `feedback:write` | `FeedbackCreate` | `201 Feedback` in review state PENDING (sanitized before storage) | 201, 422 `PRIVACY_BLOCKED` | IK | `feedback.submitted` | L3 |
+| API-080 | `POST /v1/feedback` | `feedback:write` | `FeedbackCreate` | `201 Feedback` in review state PENDING (screened before storage, never stored when the text holds an identifier or a secret) | 201, 403 `PRIVACY_BLOCKED` (ERR-051), 422 | IK | `feedback.submitted` | L3 |
 | API-081 | `GET /v1/feedback` | `feedback:read` | `limit`, `cursor`, `review_state?` | `Page<Feedback>` | 200 | none | none | L3 |
 | API-082 | `POST /v1/feedback/{id}/review` | `feedback:review` | `FeedbackReview` | `200 Feedback` | 200, 409 `STATE_CONFLICT`, 412 | IK, IM | `feedback.reviewed` | L3 |
 

@@ -24,6 +24,9 @@ log = logging.getLogger("relayforge.api")
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 MAX_BODY_BYTES = 262_144
+MAX_ARTIFACT_BYTES = 8 * 1024 * 1024  # the hard cap of one artifact. The workspace quota can only lower it.
+UPLOAD_PATH = "/v1/artifacts"
+MULTIPART_OVERHEAD_BYTES = 65_536
 
 STATUS_FOR_CODE: dict[str, int] = {
     "VALIDATION_FAILED": 422,
@@ -33,6 +36,7 @@ STATUS_FOR_CODE: dict[str, int] = {
     "PAYLOAD_TOO_LARGE": 413,
     "UNSUPPORTED_MEDIA_TYPE": 415,
     "FORBIDDEN": 403,
+    "PRIVACY_BLOCKED": 403,
     "MODE_FORBIDS_WRITE": 403,
     "NOT_FOUND": 404,
     "IDEMPOTENCY_KEY_REUSED": 409,
@@ -41,6 +45,8 @@ STATUS_FOR_CODE: dict[str, int] = {
     "RUN_TERMINAL": 409,
     "STATE_CONFLICT": 409,
     "DUPLICATE_NAME": 409,
+    "MODEL_UNSUPPORTED": 422,
+    "RECONCILIATION_NOT_ALLOWED": 409,
     "PRECONDITION_FAILED": 412,
     "PRECONDITION_REQUIRED": 428,
     "NOT_IMPLEMENTED": 501,
@@ -217,8 +223,12 @@ class RequestContextMiddleware:
             await send(message)
 
         if scope["method"] in ("POST", "PUT", "PATCH"):
+            limit = self.max_body
+            if scope["method"] == "POST" and scope.get("path") == UPLOAD_PATH:
+                # API-101 is the one route with a large body.
+                limit = max(limit, MAX_ARTIFACT_BYTES + MULTIPART_OVERHEAD_BYTES)
             declared = headers.get("content-length")
-            too_large = declared is not None and declared.isdigit() and int(declared) > self.max_body
+            too_large = declared is not None and declared.isdigit() and int(declared) > limit
             body = b""
             more = not too_large
             while more:
@@ -227,7 +237,7 @@ class RequestContextMiddleware:
                     return
                 body += message.get("body", b"")
                 more = message.get("more_body", False)
-                if len(body) > self.max_body:
+                if len(body) > limit:
                     too_large = True
                     break
             if too_large:
