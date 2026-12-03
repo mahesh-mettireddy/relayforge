@@ -46,6 +46,8 @@ test("every route runs under the ingress CSP with no violation and no CSP consol
   }
   // Overlays inject portals and styles at runtime.
   await page.goto("/");
+  // The shortcut listener mounts with the app shell. Wait for the shell before pressing the key.
+  await expect(page.getByRole("button", { name: /command palette/i })).toBeVisible();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
   await page.keyboard.press("Escape");
