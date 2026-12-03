@@ -59,6 +59,8 @@ class EvalSettings:
     thresholds: Mapping[str, Any] | None
     runtime_version: str
     app_version: str
+    # The verified declaration of the threshold file (EVAL-12). It is frozen into each run's environment.
+    threshold_declaration: Mapping[str, Any] | None = None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -339,6 +341,7 @@ class EvalApiStore:
                         "app_version": self._settings.app_version,
                     },
                     runtime_version=self._settings.runtime_version,
+                    threshold_declaration=self._settings.threshold_declaration,
                 )
             except NotFound as exc:
                 raise StoreError("NOT_FOUND", "The dataset was not found.") from exc
@@ -365,6 +368,8 @@ class EvalApiStore:
             key=key,
             request=body,
             work=work,
+            # A scoped evaluator holds eval:run for one named dataset. A tenant-wide grant still matches.
+            resource_id=UUID(str(body["dataset_id"])),
         )
 
     _RUN = (

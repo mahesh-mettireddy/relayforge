@@ -7,6 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from relayforge.application.evaluation.dataset import DatasetBundle, DatasetError, build_bundle
+from relayforge.application.evaluation.declaration import (
+    ThresholdDeclaration,
+    ThresholdDeclarationError,
+    parse,
+    verify,
+)
+from relayforge.application.evaluation.verdict import ThresholdError, validate_thresholds
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -32,3 +39,22 @@ def load_dataset_dir(root: Path) -> DatasetBundle:
                 )
             docs.append(doc)
     return build_bundle(manifest, thresholds, docs)
+
+
+def load_declared_thresholds(
+    thresholds_path: Path, declaration_path: Path
+) -> tuple[dict[str, Any], ThresholdDeclaration]:
+    """Read a threshold file and refuse it unless it is exactly the declared one (EVAL-12)."""
+    try:
+        raw = thresholds_path.read_bytes()
+        doc = json.loads(raw)
+        declaration = parse(json.loads(declaration_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise ThresholdDeclarationError("the thresholds or their declaration are unreadable") from exc
+    if not isinstance(doc, dict):
+        raise ThresholdDeclarationError("the thresholds file is not a JSON object")
+    try:
+        validate_thresholds(doc)
+    except ThresholdError as exc:
+        raise ThresholdDeclarationError(str(exc)) from exc
+    return doc, verify(declaration, raw=raw, thresholds=doc)

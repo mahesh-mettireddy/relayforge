@@ -76,15 +76,18 @@ def declared_environment(
     declared_at: str,
     external_measurements: Mapping[str, Any] | None = None,
     runtime_version: str,
+    threshold_declaration: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The document stored in `eval_runs.environment` when the run is created. Nothing roles can
     update later."""
     if not splits or any(s not in SPLITS for s in splits):
         raise ValueError("splits are TRAIN_DEV and HOLDOUT")
-    return {
+    declared_time = threshold_declaration["declared_at"] if threshold_declaration else declared_at
+    env: dict[str, Any] = {
         "thresholds": dict(thresholds),
         "threshold_hash": threshold_hash(thresholds).hex(),
-        "threshold_declared_at": declared_at,
+        # With a declaration, the time that matters is when the thresholds were declared, not the run.
+        "threshold_declared_at": declared_time,
         "splits": list(splits),
         "grader_version": GRADER_VERSION,
         "candidate_config": dict(candidate_config),
@@ -92,6 +95,9 @@ def declared_environment(
         "runtime_version": runtime_version,
         "mode": "offline-shadow-path",
     }
+    if threshold_declaration is not None:
+        env["threshold_declaration"] = dict(threshold_declaration)
+    return env
 
 
 def _verify(header: RunHeader, dataset_hash: bytes, stored_hash: bytes) -> None:
@@ -104,6 +110,15 @@ def _verify(header: RunHeader, dataset_hash: bytes, stored_hash: bytes) -> None:
         raise EvalIntegrityError("thresholds changed after the run was declared (EVAL-12)")
     if header.grader_hash != grader_hash():
         raise EvalIntegrityError("grader differs from the grader hash declared for the run")
+    declaration = env.get("threshold_declaration")
+    if declaration is not None:
+        # The run was declared against a threshold declaration: every declared hash must still hold.
+        if declaration["threshold_hash"] != env["threshold_hash"]:
+            raise EvalIntegrityError("thresholds differ from the declared threshold hash (EVAL-12)")
+        if declaration.get("grader_hash") not in (None, header.grader_hash.hex()):
+            raise EvalIntegrityError("grader differs from the declared configuration")
+        if declaration.get("dataset_hash") not in (None, header.dataset_hash.hex()):
+            raise EvalIntegrityError("dataset differs from the declared configuration")
     if dataset_hash != header.dataset_hash or stored_hash != header.dataset_hash:
         raise EvalIntegrityError("dataset content differs from the declared version (EVAL-03)")
 

@@ -148,6 +148,7 @@ class PgEvalAdmin:
         runtime_version: str,
         external_measurements: Mapping[str, Any] | None = None,
         now: datetime | None = None,
+        threshold_declaration: Mapping[str, Any] | None = None,
     ) -> UUID:
         """Declare a run. Thresholds, splits, grader and configuration are frozen in the row before it starts
         (EVAL-12): no role holds UPDATE on `environment`, `config_hash` or `grader_hash`."""
@@ -160,6 +161,7 @@ class PgEvalAdmin:
             declared_at=declared_at,
             external_measurements=external_measurements,
             runtime_version=runtime_version,
+            threshold_declaration=threshold_declaration,
         )
         with self._connect() as conn, tenant_transaction(conn, ctx.tenant_id):
             row = conn.execute(

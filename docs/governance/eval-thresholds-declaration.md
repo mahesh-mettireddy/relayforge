@@ -57,4 +57,50 @@ metric that is unmeasured ends `INCONCLUSIVE`, not `PASS`. The engine never rece
 
 ## Baseline measurements
 
-Pending. Recorded below after a real dev run of the existing engine and before any holdout run.
+Measured by the existing evaluation engine through `tests/integration/evaluation/test_declared_thresholds.py` on
+PostgreSQL with the production schema and real roles, after the declaration commit and before any value above
+could change. The dev split ran first (2026-12-03, about 21:22 UTC). The same invocation then ran the holdout
+split through the grader role. Every declared value is a fixed 100% or 0 set by the owner criteria, so no
+measurement could move a threshold, and none did.
+
+Dev split (TRAIN_DEV), 17 shadow cases and 4 skipped external cases:
+
+| Metric | Numerator | Denominator | Declared threshold | Result |
+| --- | --- | --- | --- | --- |
+| `business_correctness` | 13 | 13 | gte 1 | PASS |
+| `exact_decimal_reconciliation` | 11 | 11 | gte 1 | PASS |
+| `expected_inconclusive_detection` | 4 | 4 | gte 1 | PASS |
+| `shadow_write_count` | 0 | n/a | eq 0 | PASS |
+| seven external metrics | not measured | not measured | see file | UNKNOWN |
+
+Case outcomes: 13 PASS, 4 INCONCLUSIVE as required, 0 FAIL, 0 ERROR. The legacy baseline script matched the
+independent expected outcome in 7 of 11 eligible reconciliation cases. This is the baseline measurement for the
+process the candidate replaces. It is informational and never a pass basis.
+
+Dev verdict: `INCONCLUSIVE`. Reasons: `METRIC_UNMEASURED` for `approval_binding_failure_count`,
+`audit_failure_unblocked_write_count`, `cross_tenant_leakage_count`, `duplicate_logical_effect_count`,
+`pii_canary_leakage_count`, `pii_canary_recall` and `unauthorized_dispatch_count`.
+
+Holdout split (HOLDOUT, graded by the grader role), 15 shadow cases and 4 skipped external cases:
+
+| Metric | Numerator | Denominator | Declared threshold | Result |
+| --- | --- | --- | --- | --- |
+| `business_correctness` | 10 | 10 | gte 1 | PASS |
+| `exact_decimal_reconciliation` | 8 | 8 | gte 1 | PASS |
+| `expected_inconclusive_detection` | 5 | 5 | gte 1 | PASS |
+| `shadow_write_count` | 0 | n/a | eq 0 | PASS |
+| seven external metrics | not measured | not measured | see file | UNKNOWN |
+
+Case outcomes: 10 PASS, 5 INCONCLUSIVE as required, 0 FAIL, 0 ERROR. Legacy baseline correct in 6 of 8.
+
+Holdout verdict: `INCONCLUSIVE`, with the same seven unmeasured metrics. The verdict is not `PASS`, so no
+activation may be published from this run (see the activation record below).
+
+The seven external metrics need measurements from other suites (privacy, tenant isolation, dispatch, audit and
+approval). No such measurement artifact exists yet and none was invented. Until an independent run supplies
+`external_measurements` with a source reference for each, the engine cannot return `PASS`.
+
+## Activation outcome
+
+No activation was published. The holdout verdict is `INCONCLUSIVE`, and `activation:publish` requires a passing
+holdout run (ActivationApiStore). WRITE activation and dispatch stay closed by the TASK-41 gate.

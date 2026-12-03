@@ -1,6 +1,7 @@
 """Evidence engine: independent grading, thresholds and run verdicts (TASK-28)."""
 
 from relayforge.application.evaluation.dataset import DatasetBundle, DatasetError, build_bundle
+from relayforge.application.evaluation.declaration import ThresholdDeclaration, ThresholdDeclarationError
 from relayforge.application.evaluation.grading import GRADER_VERSION, grade_case, grader_hash
 from relayforge.application.evaluation.model import (
     CaseGrade,
@@ -29,6 +30,8 @@ __all__ = [
     "EvalIntegrityError",
     "EvaluationService",
     "Observation",
+    "ThresholdDeclaration",
+    "ThresholdDeclarationError",
     "OutcomeClass",
     "ResultFacts",
     "RunVerdict",
