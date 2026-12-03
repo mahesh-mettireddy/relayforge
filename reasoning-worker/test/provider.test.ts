@@ -97,3 +97,49 @@ describe("usageFrom", () => {
     expect(usageFrom({ input: Number.NaN, output: -3 }).output_tokens.state).toBe("UNKNOWN");
   });
 });
+
+it("uses the guarded fetch for the built-in Gemini Flash-Lite adapter", async () => {
+  const requests: Request[] = [];
+  const provider = new PiProvider({
+    providerId: "google",
+    modelId: "gemini-2.5-flash-lite",
+    allowedHost: "generativelanguage.googleapis.com",
+    apiKey: "synthetic-google-key",
+  }, {
+    base: async (input, init) => {
+      requests.push(new Request(input, init));
+      const chunk = {
+        candidates: [{
+          index: 0,
+          content: { role: "model", parts: [{ text: '{"kind":"finish"}' }] },
+          finishReason: "STOP",
+        }],
+        usageMetadata: {
+          promptTokenCount: 19, cachedContentTokenCount: 3, candidatesTokenCount: 7, totalTokenCount: 26,
+        },
+      };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  });
+
+  const outcome = await provider.complete(CALL);
+  expect(outcome).toMatchObject({
+    ok: true,
+    text: '{"kind":"finish"}',
+    usage: { input_tokens: { state: "ACTUAL", value: 19 }, output_tokens: { state: "ACTUAL", value: 7 } },
+  });
+  expect(requests).toHaveLength(1);
+  const request = requests[0]!;
+  const url = new URL(request.url);
+  expect(url.origin).toBe("https://generativelanguage.googleapis.com");
+  expect(url.pathname).toBe("/v1beta/models/gemini-2.5-flash-lite:streamGenerateContent");
+  expect(request.redirect).toBe("error");
+  expect(request.headers.get("x-goog-api-key")).toBe("synthetic-google-key");
+  expect(request.url).not.toContain("synthetic-google-key");
+  const body: unknown = await request.json();
+  expect(JSON.stringify(body)).not.toContain("synthetic-google-key");
+  expect(body).toMatchObject({ generationConfig: { maxOutputTokens: CALL.maxOutputTokens } });
+  expect(body).not.toHaveProperty("tools");
+});
