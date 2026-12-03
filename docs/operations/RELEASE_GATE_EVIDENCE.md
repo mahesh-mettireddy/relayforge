@@ -130,3 +130,18 @@ candidate can lower `min_tests`, drop identities or edit the workflow that produ
 feedback for the author, not proof. To make it a merge gate, run it from the base branch's checkout (policy, manifest
 and scripts from base) against the candidate SHA, for example from a `pull_request_target` workflow without checking out
 the PR head. That is not set up here. An unknown `RELEASE_GATE_MODE` fails the job with a `ValueError`.
+
+## Promotion checklist for the integration candidate
+
+1. Keep PR #46 open while closing release-blocking findings. Finish the authenticated browser, protected live
+   evaluation, and full-stack chaos and performance evidence. Resolve the image findings and obtain the independent
+   G2 review. Record the exact candidate SHA and run attempts. Scoped reviews of individual fixes do not complete
+   Rounds A, B or C.
+2. Establish an approved base-side promotion gate, then have the owner verify the candidate in `promotion` mode
+   and confirm the route to `main`. PR #46 currently targets `chore/ci-strategy`. Merging it would advance that branch.
+3. After an authorized protected promotion, run the mandatory workflows on the resulting `main` SHA. Generate the
+   release bundle through a reviewed evidence producer and require G3 in `release` mode on that exact SHA before
+   publishing or deploying. The release-bundle producer still needs approval and implementation.
+4. Record the last verified image digests and migration revision before deployment. Use the documented compatibility
+   check and bounded worker drain for rollback. Use the restore and reconciliation procedure when database state
+   requires recovery. See [Deployment runbooks](../DEPLOYMENT.md#12-runbooks).
