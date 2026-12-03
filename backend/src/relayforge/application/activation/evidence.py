@@ -60,9 +60,11 @@ def check_evidence(
         reasons.append("RUN_HAS_WRITES")
     if SPLIT_HOLDOUT not in env.get("splits", []):
         reasons.append("NO_HOLDOUT_EVIDENCE")  # holdout runs feed activation decisions (spec 3.3)
+    declaration = env.get("threshold_declaration")
     if (
         config_hash_of(env) != ev.config_hash
         or threshold_hash(env["thresholds"]).hex() != env["threshold_hash"]
+        or (declaration is not None and declaration.get("threshold_hash") != env["threshold_hash"])
     ):
         reasons.append("DECLARATION_CHANGED")  # EVAL-12
     if ev.dataset_hash != current_dataset_hash:
