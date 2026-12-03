@@ -22,8 +22,10 @@ export default defineConfig({
   use: {
     baseURL: baseURL ?? "http://127.0.0.1:4173",
     ignoreHTTPSErrors: Boolean(baseURL),
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    // Against the real stack the run types a password, so traces, screenshots and video must never be kept.
+    trace: baseURL ? "off" : "retain-on-failure",
+    screenshot: baseURL ? "off" : "only-on-failure",
+    video: "off",
   },
   projects: baseURL
     ? [

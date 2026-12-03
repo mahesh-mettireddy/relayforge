@@ -126,8 +126,9 @@ jobs:
           : "${E2E_PASSWORD:?the throwaway Dex identity was not created}"
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
-          # Traces and screenshots would capture the typed password, so they are off for this run.
-          npx playwright test --trace off --screenshot off
+          # Traces and screenshots would capture the typed password. The CLI has --trace but no --screenshot,
+          # so playwright.config.ts turns screenshot and video off whenever E2E_BASE_URL is set.
+          npx playwright test --trace off
       - name: Gate on the Playwright JUnit and write the sanitized copy
         if: always()
         run: |
