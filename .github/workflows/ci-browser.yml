@@ -79,6 +79,7 @@ jobs:
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
       COMPOSE_PROFILES: app,demo
+      RF_OIDC_REDIRECT_URI: http://localhost:8080/auth/callback?workspace=ci-workspace
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -106,7 +107,7 @@ jobs:
           docker run --rm --network relayforge_control --entrypoint temporal temporalio/admin-tools:1.26.2 \
             operator cluster health --address temporal:7233
       - name: Provision the CI identity (supported entry point)
-        run: python3 scripts/ci/provision_ci_identity.py
+        run: python3 scripts/ci/provision_ci_identity.py --workspace-isolation
       - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
         # Fails closed. Verifies the identity created by the provisioning step above. Never skipped, never softened.
         run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080

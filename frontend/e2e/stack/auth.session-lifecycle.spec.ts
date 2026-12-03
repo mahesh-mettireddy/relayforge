@@ -39,7 +39,9 @@ test("a mutation without the CSRF header is refused by the server", async ({ pag
 test("switching to a workspace outside the session's memberships is refused", async ({ page }) => {
   await signIn(page);
   const before = await requireIdentity(page);
-  const denied = await send(page, "POST", "/v1/session/workspace", { workspace_id: crypto.randomUUID() }, {
+  const foreign = process.env.E2E_FOREIGN_WORKSPACE_ID;
+  if (process.env.CI) expect(foreign, "CI must provision a separate workspace for a different principal").toBeTruthy();
+  const denied = await send(page, "POST", "/v1/session/workspace", { workspace_id: foreign ?? crypto.randomUUID() }, {
     Origin: new URL(page.url()).origin,
   });
   expect(denied.status()).toBe(403);
@@ -59,7 +61,6 @@ test("workspace switch changes data scope and a foreign run is refused", async (
   expect(spaces.some(({ id }) => id === current.workspace_id)).toBe(true);
   const other = spaces.find(({ id }) => id !== current.workspace_id)!;
   const runsA = (await (await get(page, OPS.api_041.path)).json()) as { items: Array<{ id: string }> };
-  test.skip(runsA.items.length === 0, "no run in the current workspace to test cross-workspace read isolation. Seed one");
 
   // Cookie-authenticated requests use the server session's workspace.
   await page.goto("/");
@@ -72,6 +73,7 @@ test("workspace switch changes data scope and a foreign run is refused", async (
   const runsB = (await (await get(page, OPS.api_041.path)).json()) as { items: Array<{ id: string }> };
   const idsA = new Set(runsA.items.map((r) => r.id));
   for (const r of runsB.items) expect(idsA.has(r.id), `run ${r.id} appears in both workspaces`).toBe(false);
+  expect(runsA.items.length, "CI must seed a run to verify cross-workspace read isolation").toBeGreaterThan(0);
   const cross = await get(page, `/v1/runs/${encodeURIComponent(runsA.items[0]!.id)}`);
   expect([403, 404], `cross-workspace read returned ${cross.status()}`).toContain(cross.status());
   await page.goto("/runs");

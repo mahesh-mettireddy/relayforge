@@ -2,6 +2,11 @@
 # Creates throwaway, per-run secret files for the CI Compose stack under .ci-secrets/ (gitignored).
 # Values are random and never printed. Nothing here is a real credential.
 set -euo pipefail
+callback=${RF_OIDC_REDIRECT_URI:-http://localhost:8080/auth/callback}
+case "$callback" in
+  http://localhost:8080/auth/callback|"http://localhost:8080/auth/callback?workspace=ci-workspace") ;;
+  *) echo "unsupported CI OIDC callback" >&2; exit 2 ;;
+esac
 umask 077
 d=.ci-secrets
 mkdir -p "$d"
@@ -35,7 +40,7 @@ staticClients:
     name: RelayForge CI
     secret: ${client_secret}
     redirectURIs:
-      - http://localhost:8080/auth/callback
+      - "${callback}"
 YAML
 # Containers run as non-root users (backend UID 10001, Dex, Gateway) and read these bind-mounted files, so the
 # files must be world-readable. The 0700 directory still keeps other host users out.

@@ -53,6 +53,17 @@ class BuildCommandTest(unittest.TestCase):
         self.assertIn("RELAYFORGE_PROVISIONING_ISSUERS=http://localhost:9/dex", c)
         self.assertEqual(c[c.index("--issuer") + 1], "http://localhost:9/dex")
 
+    def test_isolation_workspaces_have_distinct_slugs_and_foreign_subject(self):
+        second = prov.build_command({"E2E_DEX_USER_ID": UID}, workspace="ci-workspace-secondary")
+        foreign = prov.build_command({"E2E_DEX_USER_ID": UID}, workspace="ci-workspace-foreign", foreign=True)
+        self.assertEqual(second[second.index("--workspace") + 1], "ci-workspace-secondary")
+        self.assertEqual(second[second.index("--dex-user-id") + 1], UID)
+        self.assertEqual(foreign[foreign.index("--workspace") + 1], "ci-workspace-foreign")
+        foreign_id = foreign[foreign.index("--dex-user-id") + 1]
+        self.assertEqual(str(uuid.UUID(foreign_id)), foreign_id)
+        self.assertNotEqual(foreign_id, UID)
+        self.assertEqual(foreign[foreign.index("--role") + 1], "operator")
+
     def test_wrapper_reads_secret_inside_the_container_and_no_password_in_argv(self):
         c = self.cmd(E2E_PASSWORD="s3cret-value-xyz")  # noqa: S106 synthetic
         wrapper = c[c.index("-ec") + 1]
