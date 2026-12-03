@@ -1,0 +1,10 @@
+--- a/.github/workflows/ci-fast.yml
++++ b/.github/workflows/ci-fast.yml
+@@ -45,6 +45,7 @@
+           python scripts/ci/check_traceability.py
+           python scripts/ci/sync_kiro_specs.py --check
+           python scripts/gen_openapi.py --check
++          python scripts/ci/check_write_gate.py
+           python -m unittest discover -s tests/ci -p 'test_*.py'
+ 
+   backend:

@@ -166,6 +166,21 @@ def test_callback_rejects_state_mismatch_and_missing_login_cookie(stack, env) ->
     assert r.status_code == 401 and SESSION_COOKIE not in stack.client.cookies
 
 
+def test_callback_failure_is_logged_with_code_and_request_id_only(stack, env, caplog) -> None:  # type: ignore[no-untyped-def]
+    user = make_user(env)
+    stack.client.get("/auth/login")
+    stack.holder.next_token = stack.keys.token(sub=user.subject, aud="other")
+    with caplog.at_level("WARNING", logger="relayforge.api.auth.router"):
+        r = stack.client.get("/auth/callback", params={"code": "secret-code-value", "state": "forged-state"})
+    assert r.status_code == 401
+    records = [x for x in caplog.records if x.name == "relayforge.api.auth.router"]
+    assert len(records) == 1 and records[0].levelname == "WARNING"
+    text = records[0].getMessage()
+    assert text == f"login callback failed code=AUTH_INVALID request_id={r.json()['request_id']}"
+    assert "secret-code-value" not in caplog.text and "forged-state" not in caplog.text
+    assert user.subject not in caplog.text and stack.holder.next_token not in caplog.text
+
+
 def test_callback_rejects_wrong_nonce_audience_issuer_and_expiry(stack, env) -> None:  # type: ignore[no-untyped-def]
     user = make_user(env)
     for claims, code in (({"nonce": "replayed"}, "AUTH_INVALID"), ({"aud": "other"}, "AUTH_INVALID"),

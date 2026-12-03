@@ -1,0 +1,89 @@
+name: ci-t06
+# T06 on the production database path: postgres:16.6-bookworm (the image in deploy/compose/compose.yml) whose first
+# start runs deploy/postgres/01-roles.sh with the pg_* secret files, then the real Alembic revisions (fresh init and an
+# upgrade from 0002), then tests/operations/live. Evidence job, not part of the release policy stages until a green run
+# on the candidate commit proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md). Every credential is generated at run time.
+on:
+  pull_request:
+  push:
+    branches: [main, chore/ci-strategy, 'integration/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-t06-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  production-roles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RF_T06_HOST: 127.0.0.1
+      RF_T06_PORT: "55436"
+      RF_T06_LIVE: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Generate throwaway secrets and start postgres:16.6-bookworm with the production init script
+        run: |
+          bash scripts/ci/make_ci_secrets.sh
+          chmod -R a+rX .ci-secrets
+          echo "RF_T06_SECRETS_DIR=$PWD/.ci-secrets" >> "$GITHUB_ENV"
+          docker run -d --name rf-t06-pg -e POSTGRES_USER=rf_admin -e POSTGRES_PASSWORD_FILE=/run/secrets/pg_admin \
+            -v "$PWD/.ci-secrets:/run/secrets:ro" \
+            -v "$PWD/deploy/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro" \
+            -p 127.0.0.1:55436:5432 \
+            --health-cmd "pg_isready -U rf_admin -d postgres" --health-interval 5s --health-timeout 5s --health-retries 20 \
+            postgres:16.6-bookworm
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t06-pg)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t06-pg)" = healthy ]
+          docker exec rf-t06-pg psql -U rf_admin -d postgres -Atc "select version()" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sync locked backend dependencies
+        working-directory: backend
+        run: uv sync --frozen
+      - name: T06 production roles, RLS, grants, fresh init and upgrade
+        working-directory: backend
+        env:
+          RF_T06_EVIDENCE_DIR: ${{ github.workspace }}/t06-prod-evidence
+        run: |
+          mkdir -p "$RF_T06_EVIDENCE_DIR"
+          uv run pytest ../tests/operations/live -rA -q --junitxml=../t06-prod-junit.xml
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Backup and restore round trip on a native cluster (no skips allowed)
+        run: |
+          python -m pip install --require-hashes --no-deps -r scripts/ci/ops-requirements.txt
+          RF_PG_BIN="$(python -c 'import pgserver, pathlib; print(pathlib.Path(pgserver.__file__).parent / "pginstall" / "bin")')"
+          test -x "$RF_PG_BIN/pg_dump"
+          export RF_PG_BIN
+          python -m pytest tests/operations/test_backup_restore_pg.py -rA -q -p no:cacheprovider --junitxml=t06-backup-junit.xml
+      - name: Tests must have run (a missing database must never read as a pass)
+        run: python3 scripts/ci/check_junit_executed.py t06-prod-junit.xml:19 t06-backup-junit.xml:1
+      - name: Failure annotations (readable without authentication)
+        if: always()
+        run: |
+          for f in t06-prod-junit.xml t06-backup-junit.xml; do [ -f "$f" ] && python3 scripts/ci/junit_annotations.py "$f" || true; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: t06-prod-evidence
+          path: |
+            t06-prod-junit.xml
+            t06-backup-junit.xml
+            t06-prod-evidence/
+          retention-days: 7
+          if-no-files-found: error
+      - if: always()
+        run: docker rm -f rf-t06-pg || true

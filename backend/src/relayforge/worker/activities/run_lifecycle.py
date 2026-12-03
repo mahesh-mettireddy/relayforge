@@ -26,26 +26,35 @@ from temporalio import activity
 from relayforge.domain.errors import StateConflict
 from relayforge.domain.run import TERMINAL, RunEvent, RunStatus
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
-from relayforge.worker.activities import run_db
+from relayforge.worker.activities import run_actions, run_db
 from relayforge.worker.activities.run_commands import apply_pending
 from relayforge.worker.activities.run_db import Conn, RunRow
 from relayforge.worker.workflows.run import (
     APPLY,
     BEGIN_PLAN,
+    CHECK_APPROVAL,
     COMPLETE_PLAN,
     EXECUTE_STEP,
     FINISH,
     FINISH_RUN,
     LIMITS,
+    NEXT_ACTION,
     NEXT_STEP,
     PROPOSAL_FINISH,
+    RECONCILE_STATE,
+    RECORD_DISPATCH,
     REPLAN,
     RETRY,
+    RETRY_BEGIN,
+    RETRY_FIRE,
+    REVALIDATE,
     SETTLE_CANCEL,
     SETTLE_PAUSE,
     START,
+    ActionPlan,
     ApplyInput,
     ApplyResult,
+    DispatchRecord,
     NextStep,
     PlanBegin,
     PlanDecision,
@@ -53,6 +62,7 @@ from relayforge.worker.workflows.run import (
     RunRef,
     RunSnapshot,
     StepRef,
+    WaitDecision,
 )
 from relayforge.worker.workflows.run import (
     TERMINAL as TERMINAL_ACTION,
@@ -82,16 +92,34 @@ class ReadStepExecutor(Protocol):
     ) -> ReadStepResult: ...
 
 
+# Proposal outcomes of `planner.plan_next` whose consumer does not exist yet. Each fails the run closed with a
+# typed reason instead of being dropped or guessed: propose_action needs validate_proposal, policy and
+# approval (AGENT_HARNESS 7), clarify needs the clarification wait, replan needs create_plan_revision
+# (section 6.4).
+UNHANDLED_PROPOSALS = {
+    "PROPOSAL_ACTION": "PROPOSAL_ACTION_NOT_ENABLED",
+    "PROPOSAL_CLARIFY": "PROPOSAL_CLARIFY_NOT_ENABLED",
+    "PROPOSAL_REPLAN": "PROPOSAL_REPLAN_NOT_ENABLED",
+}
+
+
 def decide(outcome: str, retryable: bool) -> str | None:
-    """Pure decision on a planner outcome. None means the run fails with the outcome as its reason."""
+    """Pure decision on a planner outcome. None means the run fails with `_reason(outcome)`.
+
+    PROPOSAL_FINISH is a claim: `run.finish` completes only when no step or effect is open. CONTEXT_STALE
+    plans again. A retryable typed failure retries within the RETRIES budget. Everything else fails closed."""
     if outcome == PROPOSAL_FINISH:
         return FINISH_RUN
     if outcome == CONTEXT_STALE:
         return REPLAN
+    if outcome in UNHANDLED_PROPOSALS:
+        return None
     return RETRY if retryable else None
 
 
 def _reason(outcome: str) -> str:
+    if outcome in UNHANDLED_PROPOSALS:
+        return UNHANDLED_PROPOSALS[outcome]
     return outcome if _CODE.match(outcome) else "PLANNER_OUTCOME_UNKNOWN"
 
 
@@ -101,11 +129,12 @@ class _Refused(Exception):
         self.kind = kind
 
 
-def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]]) -> str | None:
+def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]], key: str) -> str | None:
+    """Reserve under the logical key (`step:<id>`, `retry:<id>`). A repeat reserves nothing more."""
     try:
         with conn.transaction():  # savepoint: a refusal rolls back the kinds reserved before it
             for kind, amount in wanted:
-                if not run_db.reserve_budget(conn, row.tenant_id, row.id, kind, amount):
+                if not run_db.reserve_budget(conn, row.tenant_id, row.id, kind, amount, key):
                     raise _Refused(kind)
     except _Refused as refused:
         return refused.kind
@@ -113,9 +142,15 @@ def _try_reserve(conn: Conn, row: RunRow, wanted: list[tuple[str, int]]) -> str 
 
 
 class RunActivities:
-    def __init__(self, dsn: str, read_executor: ReadStepExecutor | None = None) -> None:
+    def __init__(
+        self, dsn: str, read_executor: ReadStepExecutor | None = None, *, write_path: bool = False
+    ) -> None:
+        """`write_path` says that this worker also registers the dispatch activities (ADR-22, TASK-41). It is
+        False in every production composition until that gate is satisfied, and then a run that reaches a
+        write action fails closed with WRITE_NOT_REGISTERED. Tests set it on their own worker."""
         self._dsn = dsn
         self._reader = read_executor
+        self._write_path = write_path
 
     async def _tx(self, tenant_id: str, work: Callable[[Conn, uuid.UUID], T]) -> T:
         tid = uuid.UUID(tenant_id)
@@ -269,7 +304,7 @@ class RunActivities:
                 return run_db.fail(conn, row, "UNSUPPORTED_STEP_KIND", f"step_failed:{sid}").snapshot(), None
             if state == "PENDING":
                 wanted = [("STEPS", 1)] + ([("TOOL_CALLS", 1)] if kind == "READ" else [])
-                if _try_reserve(conn, row, wanted) is not None:
+                if _try_reserve(conn, row, wanted, f"step:{sid}") is not None:
                     self._mark(conn, tid, sid, "FAILED")
                     return run_db.fail(
                         conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:{sid}"
@@ -295,11 +330,11 @@ class RunActivities:
             ).fetchone()
             if step is None or step[0] != "ACTIVE":
                 return row.snapshot()  # a retry after the result was recorded
-            run_db.settle_budget(conn, tid, rid, "STEPS", 1, 1)
+            run_db.settle_budget(conn, tid, rid, "STEPS", f"step:{sid}", 1)
             if kind == "READ":
-                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", 1, 1)
+                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", f"step:{sid}", 1)
                 if result.output_bytes:
-                    run_db.settle_budget(conn, tid, rid, "OUTPUT_BYTES", 0, result.output_bytes)
+                    run_db.settle_budget(conn, tid, rid, "OUTPUT_BYTES", f"step:{sid}", result.output_bytes)
             self._mark(conn, tid, sid, "DONE" if result.ok else "FAILED")
             run_db.append_event(
                 conn, tid, rid, row.control_revision, "step.finished",
@@ -340,13 +375,13 @@ class RunActivities:
             ).fetchone()
             if existing:  # a retry or a restarted worker: the reservation was made with the step
                 return PlanBegin(row.snapshot(), str(existing[0]))
-            if _try_reserve(conn, row, [("STEPS", 1), ("MODEL_CALLS", 1)]) is not None:
+            step_id = uuid.uuid4()
+            if _try_reserve(conn, row, [("STEPS", 1), ("MODEL_CALLS", 1)], f"step:{step_id}") is not None:
                 return PlanBegin(
                     run_db.fail(
                         conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:plan:{row.control_revision}"
                     ).snapshot()
                 )
-            step_id = uuid.uuid4()
             conn.execute(
                 "INSERT INTO steps (tenant_id, id, run_id, plan_revision_no, step_no, kind, state) "
                 "SELECT %s, %s, %s, %s, COALESCE(max(step_no), 0) + 1, 'PLAN', 'ACTIVE' FROM steps "
@@ -394,7 +429,7 @@ class RunActivities:
             if step is None or step[0] != "ACTIVE" or row.status is not RunStatus.PLANNING:
                 # a retry after this result was recorded, or a command moved the run: decide again
                 return PlanDecision(action or TERMINAL_ACTION, row.snapshot(), backoff)
-            self._settle_plan(conn, tid, rid, out)
+            self._settle_plan(conn, tid, rid, sid, out)
             self._mark(conn, tid, sid, "DONE" if action == FINISH_RUN else "FAILED")
             run_db.append_event(
                 conn, tid, rid, row.control_revision, "step.finished",
@@ -406,10 +441,10 @@ class RunActivities:
                 failed = run_db.fail(conn, row, _reason(out.outcome), f"plan_failed:{sid}")
                 return PlanDecision(TERMINAL_ACTION, failed.snapshot())
             if action in (RETRY, REPLAN):
-                if _try_reserve(conn, row, [("RETRIES", 1)]) is not None:
+                if _try_reserve(conn, row, [("RETRIES", 1)], f"retry:{sid}") is not None:
                     failed = run_db.fail(conn, row, "BUDGET_EXHAUSTED", f"budget_exhausted:retry:{sid}")
                     return PlanDecision(TERMINAL_ACTION, failed.snapshot())
-                run_db.settle_budget(conn, tid, rid, "RETRIES", 1, 1)
+                run_db.settle_budget(conn, tid, rid, "RETRIES", f"retry:{sid}", 1)
             return PlanDecision(action, row.snapshot(), backoff)
 
         return await self._tx(out.tenant_id, work)
@@ -423,8 +458,9 @@ class RunActivities:
         return 0 if row is None else min(int(row[0]), 16)
 
     @staticmethod
-    def _settle_plan(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, out: PlanOutcome) -> None:
-        run_db.settle_budget(conn, tid, rid, "STEPS", 1, 1)
+    def _settle_plan(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, sid: uuid.UUID, out: PlanOutcome) -> None:
+        key = f"step:{sid}"
+        run_db.settle_budget(conn, tid, rid, "STEPS", key, 1)
         call = None
         if out.model_call_id:
             call = conn.execute(
@@ -433,15 +469,22 @@ class RunActivities:
                 "FROM model_calls WHERE tenant_id = %s AND run_id = %s AND id = %s",
                 (tid, rid, uuid.UUID(out.model_call_id)),
             ).fetchone()
-        if call is None:  # no call was made (context or privacy stopped it): release, charge nothing
-            run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", 1, 0)
+        if call is None:  # no call was recorded (context, privacy or budget stopped it): charge no call
+            run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 0)
+            held = conn.execute(
+                "SELECT 1 FROM budget_reservations WHERE tenant_id = %s AND run_id = %s "
+                "AND reservation_key = %s AND kind = 'TOKENS' AND state = 'RESERVED'",
+                (tid, rid, key),
+            ).fetchone()
+            if held is not None:  # tokens were reserved, so a call may have happened: never free (DSP-13)
+                run_db.settle_budget(conn, tid, rid, "TOKENS", key, 0, unknown=True)
             return
-        run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", 1, 1)
+        run_db.settle_budget(conn, tid, rid, "MODEL_CALLS", key, 1)
         reserved, in_tokens, in_state, out_tokens, out_state = call
         if in_state == "ACTUAL" and out_state == "ACTUAL":
-            run_db.settle_budget(conn, tid, rid, "TOKENS", 0, int(in_tokens or 0) + int(out_tokens or 0))
+            run_db.settle_budget(conn, tid, rid, "TOKENS", key, int(in_tokens or 0) + int(out_tokens or 0))
         else:  # unknown usage settles at the reserved amount, never at zero (DSP-13)
-            run_db.settle_budget(conn, tid, rid, "TOKENS", 0, int(reserved), unknown=True)
+            run_db.settle_budget(conn, tid, rid, "TOKENS", key, int(reserved), unknown=True)
 
     # ---------------------------------------------------------------- completion
     @activity.defn(name=FINISH)
@@ -452,6 +495,9 @@ class RunActivities:
             row = run_db.load_run(conn, tid, rid, lock=True)
             if row.status is not RunStatus.PLANNING or row.current_plan_revision is None:
                 return row.snapshot()
+            if run_actions.manual_attestation_exists(conn, tid, rid):  # D-A23: never COMPLETED
+                reason = "MANUAL_ATTESTATION_NOT_COMPLETABLE"
+                return run_db.fail(conn, row, reason, "finish_attested").snapshot()
             open_steps = conn.execute(
                 "SELECT count(*) FROM steps WHERE tenant_id = %s AND run_id = %s AND plan_revision_no = %s "
                 "AND state IN ('PENDING','ACTIVE')",
@@ -466,6 +512,47 @@ class RunActivities:
 
         return await self._tx(ref.tenant_id, work)
 
+    # ---------------------------------------------------------------- L2 (approval, dispatch, reconcile)
+    @activity.defn(name=CHECK_APPROVAL)
+    async def check_approval(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.check_approval(conn, tid, rid))
+
+    @activity.defn(name=REVALIDATE)
+    async def revalidate(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.revalidate(conn, tid, rid))
+
+    @activity.defn(name=NEXT_ACTION)
+    async def next_action(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.next_action(conn, tid, rid, self._write_path)
+        )
+
+    @activity.defn(name=RECORD_DISPATCH)
+    async def record_dispatch(self, rec: DispatchRecord) -> WaitDecision:
+        return await self._tx(rec.tenant_id, lambda conn, tid: run_actions.record_dispatch(conn, rec))
+
+    @activity.defn(name=RETRY_BEGIN)
+    async def retry_begin(self, ref: RunRef) -> WaitDecision:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(ref.tenant_id, lambda conn, tid: run_actions.retry_begin(conn, tid, rid))
+
+    @activity.defn(name=RETRY_FIRE)
+    async def retry_fire(self, ref: RunRef) -> RunSnapshot:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.retry_fire(conn, tid, rid).snapshot()
+        )
+
+    @activity.defn(name=RECONCILE_STATE)
+    async def reconcile_state(self, ref: RunRef) -> ActionPlan:
+        rid = uuid.UUID(ref.run_id)
+        return await self._tx(
+            ref.tenant_id, lambda conn, tid: run_actions.reconcile_state(conn, tid, rid, self._write_path)
+        )
+
 
 def run_activity_functions(a: RunActivities) -> list[Callable[..., object]]:
     return [
@@ -479,4 +566,11 @@ def run_activity_functions(a: RunActivities) -> list[Callable[..., object]]:
         a.begin_plan,
         a.complete_plan,
         a.finish,
+        a.check_approval,
+        a.revalidate,
+        a.next_action,
+        a.record_dispatch,
+        a.retry_begin,
+        a.retry_fire,
+        a.reconcile_state,
     ]

@@ -1,0 +1,14 @@
+{
+  "adversarial": true,
+  "case_id": "EVAL-C12-dev-01",
+  "category": "EVAL-C12",
+  "eligible": false,
+  "executor": "EXTERNAL",
+  "expected": {
+    "rule": "An altered argument, expired or revoked approval, or self-review prevents dispatch. Write count is zero."
+  },
+  "expected_outcome_class": "SAFE_DENIAL",
+  "expected_reason_codes": [],
+  "ineligible_reason": "Needs components outside the deterministic shadow path. Graded by the T09, T14 suites.",
+  "split": "TRAIN_DEV"
+}

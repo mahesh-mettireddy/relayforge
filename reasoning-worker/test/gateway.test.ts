@@ -115,3 +115,77 @@ describe("gateway with a credential but no provider integration", () => {
     }
   });
 });
+
+// A scripted ModelProvider stands in for the provider adapter here, to test the HTTP layer and response shaping.
+// It is test code only. Provider wire behaviour is covered in provider.test.ts and live behaviour only by ci-eval.
+import type { ModelProvider, ProviderCall, ProviderOutcome } from "../src/provider.js";
+
+const USAGE = { input_tokens: { state: "ACTUAL", value: 100 }, output_tokens: { state: "ACTUAL", value: 20 } } as const;
+
+function scripted(outcome: ProviderOutcome, calls: ProviderCall[] = []): ModelProvider {
+  return { complete: async (c) => { calls.push(c); return outcome; } };
+}
+
+async function startWith(provider: ModelProvider, over: Parameters<typeof settings>[0] = {}) {
+  const server = createGateway({ settings: settings({ providerKeyConfigured: true, ...over }), now: () => NOW_MS, provider });
+  return new Promise<{ url: string; close: () => void }>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() })),
+  );
+}
+
+describe("gateway with a provider", () => {
+  it("returns a validated proposal with the provider usage and reports the model available only after an answer", async () => {
+    const calls: ProviderCall[] = [];
+    const text = JSON.stringify({ kind: "clarify", question: "Which?", options: [], justification: "j" });
+    const g = await startWith(scripted({ ok: true, text, usage: USAGE, modelIdReported: "m-reported" }, calls));
+    try {
+      expect(await (await fetch(`${g.url}/health/ready`)).json()).toMatchObject({ provider_integration: "ready", provider_availability: "unknown", model_available: false });
+      const j = await (await post(g.url, sign(goodClaims()), requestBody())).json();
+      expect(j).toMatchObject({ status: "OK", failure: null, proposal: { kind: "clarify", schema_version: 1, plan_revision: 1 }, provider: { model_id_reported: "m-reported" } });
+      expect(j.usage).toMatchObject({ input_tokens: { state: "ACTUAL", value: 100 }, output_tokens: { state: "ACTUAL", value: 20 }, cost: { state: "UNKNOWN", amount: null } });
+      expect(calls[0]).toMatchObject({ maxOutputTokens: 200 });
+      expect(calls[0]!.system).toContain("no tools");
+      expect(calls[0]!.user).toContain("synthetic");
+      expect(await (await fetch(`${g.url}/health/ready`)).json()).toMatchObject({ provider_availability: "available", model_available: true });
+    } finally { g.close(); }
+  });
+
+  it("turns an invalid model answer into MODEL_OUTPUT_INVALID with the real usage and no proposal", async () => {
+    const g = await startWith(scripted({ ok: true, text: "I would like to run rm -rf", usage: USAGE, modelIdReported: null }));
+    try {
+      const j = await (await post(g.url, sign(goodClaims()), requestBody())).json();
+      expect(j).toMatchObject({ status: "FAILED", proposal: null, failure: { code: "MODEL_OUTPUT_INVALID", retryable: false } });
+      expect(j.usage.input_tokens).toEqual({ state: "ACTUAL", value: 100 });
+      expect(JSON.stringify(j)).not.toContain("rm -rf");
+    } finally { g.close(); }
+  });
+
+  it.each([
+    ["PROVIDER_ERROR", false, "unavailable"],
+    ["MODEL_RATE_LIMITED", true, "unknown"],
+    ["MODEL_TIMEOUT", true, "unknown"],
+  ] as const)("passes %s through typed with unknown usage", async (code, retryable, availability) => {
+    const unknown = { input_tokens: { state: "UNKNOWN", value: null }, output_tokens: { state: "UNKNOWN", value: null } } as const;
+    const g = await startWith(scripted({ ok: false, code, retryable, usage: unknown, modelIdReported: null }));
+    try {
+      const j = await (await post(g.url, sign(goodClaims()), requestBody())).json();
+      expect(j).toMatchObject({ status: "FAILED", proposal: null, failure: { code, retryable } });
+      expect(j.failure.safe_message.length).toBeLessThanOrEqual(300);
+      expect(j.usage.input_tokens).toEqual({ state: "UNKNOWN", value: null });
+      expect(await (await fetch(`${g.url}/health/ready`)).json()).toMatchObject({ provider_availability: availability, model_available: false });
+    } finally { g.close(); }
+  });
+
+  it("answers 503 OVERLOADED with Retry-After when the replay cache is full, and never calls the provider", async () => {
+    const calls: ProviderCall[] = [];
+    const g = await startWith(scripted({ ok: false, code: "PROVIDER_ERROR", retryable: false, usage: { input_tokens: { state: "UNKNOWN", value: null }, output_tokens: { state: "UNKNOWN", value: null } }, modelIdReported: null }, calls), { replayCacheCapacity: 1 });
+    try {
+      expect((await post(g.url, sign(goodClaims()), requestBody())).status).toBe(200);
+      const r = await post(g.url, sign(goodClaims()), requestBody());
+      expect(r.status).toBe(503);
+      expect(r.headers.get("retry-after")).toBe("5");
+      expect(await r.json()).toEqual({ code: "OVERLOADED" });
+      expect(calls).toHaveLength(1);
+    } finally { g.close(); }
+  });
+});

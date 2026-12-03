@@ -7,7 +7,12 @@
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
-		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy same-origin
+		-Server
 	}
 	# Own handle block: handle blocks are mutually exclusive, so the catch-all proxy never sees /healthz.
 	handle /healthz {
@@ -16,10 +21,17 @@
 	handle /dex/* {
 		reverse_proxy dex:5556
 	}
-	handle {
+	# API, session and health paths go to the API. flush_interval -1 disables buffering so SSE
+	# (/v1/runs/{id}/events) streams immediately.
+	@api path /v1/* /auth/* /health/*
+	handle @api {
 		reverse_proxy api:8000 {
 			flush_interval -1
 		}
+	}
+	# Everything else is the static SPA (with SPA fallback in the frontend container).
+	handle {
+		reverse_proxy frontend:8080
 	}
 	# api and dex are in optional profiles. When an upstream is absent, report 503 instead of a bare 502.
 	handle_errors {

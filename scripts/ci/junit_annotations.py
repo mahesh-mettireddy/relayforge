@@ -13,15 +13,19 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from redact_logs import redact  # noqa: E402
 
 
-def main(path: str) -> int:
-    p = pathlib.Path(path)
-    if not p.exists():
-        print("::error::no junit file produced (tests did not run)")
+def main(*paths: str) -> int:
+    roots = []
+    for path in paths:
+        p = pathlib.Path(path)
+        if not p.exists():
+            print(f"::error::no junit file produced (tests did not run): {path}")
+            continue
+        roots.append(ET.parse(p).getroot())
+    if not roots:
         return 0
-    root = ET.parse(p).getroot()
     total = fail = skip = 0
     lines = []
-    for case in root.iter("testcase"):
+    for case in (c for root in roots for c in root.iter("testcase")):
         total += 1
         name = f"{case.get('classname', '')}.{case.get('name', '')}"
         bad = case.find("failure") if case.find("failure") is not None else case.find("error")
@@ -43,4 +47,4 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))

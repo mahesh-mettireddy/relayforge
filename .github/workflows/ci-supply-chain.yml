@@ -1,0 +1,324 @@
+name: ci-supply-chain
+# Clean-clone production image builds (api, worker, frontend, caddy, gateway), image content verification, Trivy image
+# scans, Syft CycloneDX SBOMs, image digest capture, dependency audits, licence report and a full-history gitleaks scan.
+# Every job proves that its tool executed by reading the report the tool wrote (scripts/ci/verify_scan_report.py,
+# exit 2 when the report is absent or empty) and fails otherwise. Findings are never suppressed: no ignore file. The
+# Trivy report keeps every severity; the gate fails on CRITICAL and HIGH, fixed or unfixed (TRIVY_FAIL_ON). The
+# vulnerability database is downloaded once by the trivy-db job (bounded retry of the download only, two registries)
+# and handed to the image scans, which run with --skip-db-update. A missing database fails the image jobs; a scan is
+# never retried. Evidence job set, not part of the release policy stages until a green run on the candidate commit
+# proves it (docs/operations/CI_EVIDENCE_WORKFLOWS.md).
+on:
+  pull_request:
+  push:
+    branches: [main, chore/ci-strategy, 'integration/**']
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-supply-chain-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TRIVY_VERSION: "0.70.0"
+  TRIVY_SHA256: 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
+  SYFT_VERSION: "1.18.1"
+  SYFT_SHA256: 066c251652221e4d44fcc4d115ce3df33a91769da38c830a8533199db2f65aab
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  PIP_AUDIT_VERSION: "2.7.3"
+  # Failing severities for image scans. Owner confirmation pending (docs/operations/INTEGRATION_FINDINGS.md, F-SC-1).
+  TRIVY_FAIL_ON: "CRITICAL,HIGH"
+  # Tried in order by the one DB download. Both are the same aquasecurity/trivy-db:2 artifact.
+  TRIVY_DB_REPOSITORIES: "ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2"
+
+jobs:
+  trivy-db:
+    # One database download for all image scans. Only the download is retried (three attempts, each against ghcr.io
+    # then mirror.gcr.io); no scan result is ever retried. The DB metadata (version, UpdatedAt, NextUpdate,
+    # DownloadedAt) is part of the evidence bundle.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Trivy ${{ env.TRIVY_VERSION }} (pinned by SHA-256)
+        run: |
+          curl -fsSL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz trivy
+          ./trivy --version | grep -F "${TRIVY_VERSION}"
+      - name: Download the Trivy vulnerability DB (bounded retry of the download only)
+        run: |
+          mkdir -p evidence
+          ok=""
+          for attempt in 1 2 3; do
+            if ./trivy image --download-db-only --cache-dir trivy-cache --db-repository "$TRIVY_DB_REPOSITORIES"; then ok=1; break; fi
+            echo "DB download attempt ${attempt} failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          test -n "$ok" || { echo "Trivy DB download failed after 3 attempts"; exit 1; }
+          test -s trivy-cache/db/trivy.db
+          cp trivy-cache/db/metadata.json evidence/trivy-db-metadata.json
+          ./trivy version --format json --cache-dir trivy-cache > evidence/trivy-version.json
+          python3 scripts/ci/verify_scan_report.py trivy-db evidence/trivy-db-metadata.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-db
+          path: trivy-cache/db/
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-trivy-db
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  images:
+    needs: [trivy-db]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: relayforge-api, dockerfile: deploy/docker/backend.Dockerfile, target: api, roles: "api relay", min_components: 60 }
+          - { image: relayforge-worker, dockerfile: deploy/docker/backend.Dockerfile, target: worker, roles: "worker", min_components: 100 }
+          - { image: relayforge-frontend, dockerfile: deploy/docker/frontend.Dockerfile, target: runtime, roles: "frontend", min_components: 10 }
+          - { image: relayforge-caddy, dockerfile: deploy/docker/caddy.Dockerfile, target: "", roles: "caddy", min_components: 10 }
+          - { image: relayforge-gateway, dockerfile: deploy/docker/gateway.Dockerfile, target: "", roles: "gateway", min_components: 10 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          clean: true
+          persist-credentials: false
+      - name: Clean clone, nothing untracked or ignored before the build
+        run: |
+          test -z "$(git status --porcelain --ignored)" || { git status --porcelain --ignored; exit 1; }
+          git rev-parse HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: mkdir -p evidence
+      - name: Build ${{ matrix.image }}
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          target=""
+          [ -n "${{ matrix.target }}" ] && target="--target ${{ matrix.target }}"
+          docker build -f "${{ matrix.dockerfile }}" $target -t "${{ matrix.image }}" .
+          docker image inspect "${{ matrix.image }}" >/dev/null
+      - name: Image content verification (no tests, docs, secrets or dev dependencies; spaCy model only in worker)
+        run: |
+          for role in ${{ matrix.roles }}; do
+            python3 scripts/ci/verify_image_content.py "$role" "${{ matrix.image }}"
+          done
+      - name: Capture image digest
+        id: image
+        run: |
+          mkdir -p evidence
+          id="$(docker image inspect -f '{{.Id}}' "${{ matrix.image }}")"
+          case "$id" in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "bad image id"; exit 1 ;; esac
+          printf '{"image": "%s", "image_id": "%s", "commit": "%s", "dockerfile": "%s", "target": "%s"}\n' \
+            "${{ matrix.image }}" "$id" "$GITHUB_SHA" "${{ matrix.dockerfile }}" "${{ matrix.target }}" > "evidence/${{ matrix.image }}.digest.json"
+          printf 'id=%s\n' "$id" >> "$GITHUB_OUTPUT"
+          cat "evidence/${{ matrix.image }}.digest.json"
+      - name: Install Syft ${{ env.SYFT_VERSION }} (pinned by SHA-256)
+        run: |
+          curl -fsSL -o syft.tgz "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  syft.tgz" | sha256sum -c -
+          tar -xzf syft.tgz syft
+          ./syft version | grep -F "${SYFT_VERSION}"
+      - name: SBOM (CycloneDX JSON)
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+        run: |
+          ./syft "docker:$IMAGE_ID" --source-name "${{ matrix.image }}" --source-version "$IMAGE_ID" \
+            -o "cyclonedx-json=evidence/${{ matrix.image }}.cdx.json"
+          python3 scripts/ci/verify_scan_report.py cyclonedx "evidence/${{ matrix.image }}.cdx.json" --min "${{ matrix.min_components }}"
+      - name: Install Trivy ${{ env.TRIVY_VERSION }} (pinned by SHA-256)
+        run: |
+          curl -fsSL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz trivy
+          ./trivy --version | grep -F "${TRIVY_VERSION}"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: trivy-db
+          path: trivy-cache/db
+      - name: Trivy image scan (shared DB, --skip-db-update; report keeps all severities, no ignore file; fails on CRITICAL and HIGH, fixed or unfixed)
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+        run: |
+          mkdir -p evidence
+          test -s trivy-cache/db/trivy.db || { echo "Trivy DB is missing, no scan is possible"; exit 1; }
+          cp trivy-cache/db/metadata.json "evidence/${{ matrix.image }}.trivy-db.json"
+          python3 scripts/ci/verify_scan_report.py trivy-db "evidence/${{ matrix.image }}.trivy-db.json"
+          ./trivy image --image-src docker --skip-db-update --cache-dir trivy-cache --exit-code 0 \
+            --format json --output "evidence/${{ matrix.image }}.trivy.json" "$IMAGE_ID"
+          python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" \
+            --subject "$IMAGE_ID" --fail-on "$TRIVY_FAIL_ON" --annotate
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-${{ matrix.image }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  python-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: pip-audit on the locked production set (api and worker extra), no ignore list
+        working-directory: backend
+        run: |
+          mkdir -p ../evidence
+          uv export --frozen --no-hashes --no-dev --extra worker --no-emit-project -o ../evidence/audit-requirements.txt
+          set +e
+          uvx --from "pip-audit==${PIP_AUDIT_VERSION}" pip-audit --strict --no-deps --disable-pip -f json \
+            -r ../evidence/audit-requirements.txt -o ../evidence/pip-audit.json
+          set -e
+          python3 ../scripts/ci/verify_scan_report.py pip-audit ../evidence/pip-audit.json --min 50
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-python-audit
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  npm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: frontend, min: 10 }
+          - { dir: reasoning-worker, min: 5 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: npm audit --omit=dev (every severity counts)
+        working-directory: ${{ matrix.dir }}
+        run: |
+          mkdir -p ../evidence
+          set +e
+          npm audit --omit=dev --json > "../evidence/npm-audit-${{ matrix.dir }}.json"
+          set -e
+          python3 ../scripts/ci/verify_scan_report.py npm-audit "../evidence/npm-audit-${{ matrix.dir }}.json" --min "${{ matrix.min }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-npm-audit-${{ matrix.dir }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks full history (pinned by SHA-256, findings redacted)
+        run: |
+          mkdir -p evidence
+          curl -fsSL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gl.tgz" | sha256sum -c -
+          tar -xzf gl.tgz gitleaks
+          ./gitleaks version | grep -F "${GITLEAKS_VERSION}"
+          git rev-list --count HEAD | tee evidence/commits-scanned.txt
+          set +e
+          ./gitleaks git . --redact --no-banner --exit-code 0 --report-format json --report-path evidence/gitleaks.json
+          set -e
+          python3 scripts/ci/verify_scan_report.py gitleaks evidence/gitleaks.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-gitleaks
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  licences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: Licence inventory and lockfile SBOMs
+        working-directory: backend
+        run: |
+          mkdir -p ../evidence
+          uv sync --frozen --extra worker
+          uv run python ../scripts/ops/supply_chain/cli.py notices --write ../evidence/NOTICES.md | tee ../evidence/licences-summary.txt
+          uv run python ../scripts/ops/supply_chain/cli.py sbom --out ../evidence/lockfile-sbom | tee -a ../evidence/licences-summary.txt
+          test "$(wc -l < ../evidence/NOTICES.md)" -gt 100
+          python3 ../scripts/ci/verify_scan_report.py cyclonedx ../evidence/lockfile-sbom/backend.cdx.json --min 50
+          python3 ../scripts/ci/verify_scan_report.py cyclonedx ../evidence/lockfile-sbom/frontend.cdx.json --min 10
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-licences
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  evidence:
+    # Collects the per-job artifacts and fails unless every expected file exists. Runs after failed jobs too, so the
+    # reports of a failed scan are still bundled; it never turns a failed needed job into a pass (the check below
+    # fails when a file is missing, and the final step fails when any needed job did not succeed).
+    needs: [trivy-db, images, python-audit, npm-audit, secrets, licences]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: always()
+        with:
+          pattern: supply-*
+          path: collected
+      - name: Every expected evidence file is present and the digests are bound to this commit
+        if: always()
+        run: python3 scripts/ci/verify_supply_chain_evidence.py collected "$GITHUB_SHA" collected/candidate-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: supply-chain-evidence
+          path: collected/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Fail when any needed job did not succeed
+        if: always()
+        run: |
+          echo "needs: ${{ toJSON(needs.*.result) }}"
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"

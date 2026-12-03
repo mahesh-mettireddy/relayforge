@@ -6,6 +6,8 @@ name: ci-reliability
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main, chore/ci-strategy, 'integration/**']
   schedule:
     - cron: "43 2 * * *"
   workflow_dispatch:
@@ -14,8 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-reliability-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-reliability-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:
@@ -23,10 +25,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       has_backend: ${{ steps.d.outputs.has_backend }}
-      has_chaos: ${{ steps.d.outputs.has_chaos }}
-      has_compose: ${{ steps.d.outputs.has_compose }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - id: d
@@ -42,10 +42,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -99,10 +99,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -146,16 +146,16 @@ jobs:
       - if: always()
         run: docker rm -f rf-t05-pg
 
-  chaos:
+  # T12 and T13 for the governed executor (TASK-34): real PostgreSQL 16 with the production migrations, the
+  # restricted roles, a real Temporal dev server, and the real example ticket service
+  # as a local process. Write capability stays unregistered (ADR-22): the activities run on a private test worker.
+  dispatch:
     needs: detect
     if: >-
-      needs.detect.outputs.has_chaos == 'true' && needs.detect.outputs.has_compose == 'true' &&
+      needs.detect.outputs.has_backend == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: demo
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -164,14 +164,80 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - run: bash scripts/ci/make_ci_secrets.sh
-      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
-      - name: Chaos and concurrency suites
+      - name: Start scratch PostgreSQL 16.9 with a runtime-generated superuser password
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "RF_SCRATCH_PW=$pw" >> "$GITHUB_ENV"
+          docker run -d --name rf-t12-pg -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:55435:5432 \
+            --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12 postgres:16.9
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t12-pg)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' rf-t12-pg)" = healthy ]
+      - name: T12, T13 and T05 L2 dispatch executor (unit and reliability)
         working-directory: backend
         run: |
+          export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55435/postgres"
           uv sync --frozen
-          uv run pytest ../tests/chaos ../tests/performance -m "not live_provider" -q \
+          uv run pytest ../tests/unit/dispatch ../tests/reliability/dispatch -rA -q --junitxml=../t12-junit.xml
+      - name: No skipped tests and a minimum test count (a missing database or server must never read as a pass)
+        run: |
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse("t12-junit.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root)
+          tests = sum(int(s.get("tests", 0)) for s in suites)
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+          print(f"tests={tests} skipped={skipped} failed={bad}")
+          sys.exit(0 if tests >= 125 and skipped == 0 and bad == 0 else 1)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: t12-evidence
+          path: t12-junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        run: docker rm -f rf-t12-pg
+
+  chaos:
+    needs: detect
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: deploy/compose/compose.yml
+      COMPOSE_PROFILES: app,demo
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Require full-stack chaos and performance inputs
+        env:
+          RF_REQUIRE: has_backend has_compose has_chaos has_performance
+        run: bash scripts/ci/detect.sh
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: bash scripts/ci/make_ci_secrets.sh
+      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
+      - name: Chaos and concurrency suite
+        working-directory: backend
+        shell: bash
+        run: |
+          uv sync --frozen
+          uv run pytest ../tests/chaos -m "not live_provider" -q \
             --junitxml=../chaos-junit.xml --durations=20 | tee ../chaos-output.txt
+      - name: Performance suite
+        working-directory: backend
+        run: uv run --frozen pytest ../tests/performance -m "not live_provider" -q --junitxml=../performance-junit.xml
+      - name: Require executed chaos and performance tests
+        run: python3 scripts/ci/check_junit_executed.py chaos-junit.xml:1 performance-junit.xml:1
       - if: failure()
         run: |
           mkdir -p ci-logs
@@ -184,6 +250,7 @@ jobs:
           path: |
             chaos-junit.xml
             chaos-output.txt
+            performance-junit.xml
             ci-logs/
           retention-days: 7
           if-no-files-found: ignore

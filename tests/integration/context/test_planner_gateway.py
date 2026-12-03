@@ -6,15 +6,17 @@ real data reaches the ledger. Synthetic data only.
 """
 
 import asyncio
+import uuid
 
-import pytest
 from conftest import admin_exec, free_port
 from temporalio.testing import ActivityEnvironment
 
 from relayforge.application.ports.types import ModelFailure, ModelRequest, ModelResult
 from relayforge.domain.ids import TenantContext
+from relayforge.domain.proposal import Finish
 from relayforge.domain.values import Usage, UsageState
 from relayforge.infrastructure.context import PgContextStore, PiGatewayClient
+from relayforge.worker.activities.model_budget import PgModelBudget
 from relayforge.worker.activities.planner import PlannerActivities, PlannerInput, PlannerResult
 
 
@@ -33,7 +35,7 @@ class Spy:
 
 
 def planner(connect, privacy, gw) -> PlannerActivities:  # type: ignore[no-untyped-def]
-    return PlannerActivities(PgContextStore(connect), privacy, gw)
+    return PlannerActivities(PgContextStore(connect), privacy, gw, budget=PgModelBudget(connect.dsn))
 
 
 def inp(s) -> PlannerInput:  # type: ignore[no-untyped-def]
@@ -181,5 +183,94 @@ def test_the_envelope_sent_to_the_gateway_is_sanitized_and_has_no_raw_values(env
     assert doc["schema_id"] == "relayforge.proposal" and doc["correlation"]["step_id"] == str(s.step)
     assert [x["untrusted"] for x in doc["context"]["sections"]] == [False, True, False, True, True]
     assert doc["budget"]["max_input_tokens"] > 0
-    with pytest.raises(AttributeError):
-        _ = result.proposal  # type: ignore[attr-defined]
+    assert result.proposal_id is None  # a failure never carries a proposal
+
+
+# ---------------------------------------------------------------- before the call (TASK-26, RF-B01, DSP-13)
+def reservations(env, run):  # type: ignore[no-untyped-def]
+    return admin_exec(env, "SELECT reservation_key, kind, amount, state, charged, unknown_usage FROM budget_reservations "
+                           "WHERE run_id = %s ORDER BY kind, reservation_key", (run,))
+
+
+def test_tokens_are_reserved_under_the_step_key_before_the_call(env, connect, privacy, gateway, scenario):
+    s = scenario(mandatory=("DOC-1",))
+    seen: list = []
+    spy = Spy(client(gateway), hook=lambda: seen.extend(reservations(env, s.run)))
+    result = asyncio.run(planner(connect, privacy, spy).run(inp(s)))
+    assert result.outcome == "MODEL_UNAVAILABLE" and spy.calls == 1
+    reserved = model_calls(env, s.run)[0][8]
+    assert [(k, kind, int(a), st) for k, kind, a, st, _, _ in seen] == [(f"step:{s.step}", "TOKENS", reserved, "RESERVED")]
+    # a retried activity presents the same key and amount: the budget changes once
+    asyncio.run(planner(connect, privacy, client(gateway)).run(inp(s)))
+    assert admin_exec(env, "SELECT reserved FROM run_budgets WHERE run_id = %s AND kind = 'TOKENS'", (s.run,))[0][0] == reserved
+
+
+def test_a_refused_token_reservation_makes_no_call(env, connect, privacy, gateway, scenario):
+    s = scenario(token_limit=10)
+    spy = Spy(client(gateway))
+    result = asyncio.run(planner(connect, privacy, spy).run(inp(s)))
+    assert (result.outcome, result.retryable, result.detail) == ("BUDGET_EXHAUSTED", False, ("TOKENS",)) and spy.calls == 0
+    assert model_calls(env, s.run) == [] and reservations(env, s.run) == []
+
+
+def test_a_run_without_a_token_budget_row_is_refused(env, connect, privacy, gateway, scenario):
+    s = scenario(token_limit=None)
+    spy = Spy(client(gateway))
+    assert asyncio.run(planner(connect, privacy, spy).run(inp(s))).outcome == "BUDGET_EXHAUSTED" and spy.calls == 0
+
+
+class StaleAfterPersist:
+    """Store wrapper: a source moves after the envelope is persisted and before the gateway would be called."""
+
+    def __init__(self, inner, bump):  # type: ignore[no-untyped-def]
+        self.inner, self.bump = inner, bump
+
+    def __getattr__(self, name):  # type: ignore[no-untyped-def]
+        return getattr(self.inner, name)
+
+    async def persist_envelope(self, ctx, built):  # type: ignore[no-untyped-def]
+        out = await self.inner.persist_envelope(ctx, built)
+        self.bump()
+        return out
+
+
+def test_a_stale_envelope_is_never_sent(env, connect, privacy, gateway, scenario):
+    s = scenario(mandatory=("DOC-1",))
+    store = StaleAfterPersist(PgContextStore(connect), lambda: admin_exec(env, "UPDATE runs SET goal_revision = 2 WHERE id = %s", (s.run,)))
+    spy = Spy(client(gateway))
+    result = asyncio.run(PlannerActivities(store, privacy, spy, budget=PgModelBudget(connect.dsn)).run(inp(s)))  # type: ignore[arg-type]
+    assert (result.outcome, result.retryable) == ("CONTEXT_STALE", True) and spy.calls == 0
+    assert result.detail == (f"GOAL:{s.run}",) and result.model_call_id is None
+    assert model_calls(env, s.run) == [] and reservations(env, s.run) == []
+
+
+def test_an_unversioned_capability_stops_the_build(env, connect, privacy, gateway, scenario):
+    s = scenario(capability_versioned=False)
+    spy = Spy(client(gateway))
+    result = asyncio.run(planner(connect, privacy, spy).run(inp(s)))
+    assert result.outcome == "CONTEXT_INCOMPLETE" and spy.calls == 0
+    assert result.detail == (f"dependency:CAPABILITY:{s.capability}",)
+    assert admin_exec(env, "SELECT count(*) FROM context_envelopes WHERE run_id = %s", (s.run,))[0][0] == 0
+
+
+class ParsedFinish:
+    """Stands in for the gateway client after strict parsing, to exercise the planner's proposal outcome. It is
+    not a model and proves nothing about a provider. The parse itself is tested in tests/unit."""
+
+    async def propose(self, ctx: TenantContext, request: ModelRequest) -> ModelResult:
+        cor = request.envelope["correlation"]
+        p = Finish(uuid.uuid4(), uuid.UUID(cor["run_id"]), cor["plan_revision"], uuid.UUID(cor["step_id"]),
+                   summary="done", claimed_outcomes=("A1",), evidence_refs=())  # fmt: skip
+        usage = Usage(900, UsageState.ACTUAL, 50, UsageState.ACTUAL, None, None, UsageState.UNKNOWN)
+        self.proposal_id = p.proposal_id
+        return ModelResult(usage=usage, proposal=p)
+
+
+def test_a_parsed_proposal_becomes_a_typed_outcome_with_only_its_id(env, connect, privacy, scenario):
+    s = scenario()
+    gw = ParsedFinish()
+    result = asyncio.run(planner(connect, privacy, gw).run(inp(s)))
+    assert (result.outcome, result.retryable, result.proposal_id) == ("PROPOSAL_FINISH", False, str(gw.proposal_id))
+    call = model_calls(env, s.run)[0]
+    assert (call[0], call[1], call[2], call[4]) == ("PROPOSAL", None, 900, 50)
+    assert set(vars(result)) == {"outcome", "retryable", "envelope_id", "model_call_id", "detail", "proposal_id"}

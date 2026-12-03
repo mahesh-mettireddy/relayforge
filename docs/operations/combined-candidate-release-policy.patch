@@ -1,0 +1,49 @@
+diff --git a/docs/evidence/release_policy.json b/docs/evidence/release_policy.json
+index 6a6239a..1750215 100644
+--- a/docs/evidence/release_policy.json
++++ b/docs/evidence/release_policy.json
+@@ -268,6 +268,30 @@
+         "classname_prefix": "",
+         "allow_skips": {}
+       }
++    },
++    "ci-integration/mcp-demo": {
++      "mandatory": true,
++      "deferrable": false,
++      "category": "integration",
++      "junit": {
++        "artifact": "mcp-demo-evidence",
++        "file": "mcp-demo-junit.xml",
++        "min_tests": 1,
++        "classname_prefix": "",
++        "allow_skips": {}
++      }
++    },
++    "ci-reliability/dispatch": {
++      "mandatory": true,
++      "deferrable": false,
++      "category": "approval-idempotency-reconciliation-recovery",
++      "junit": {
++        "artifact": "t12-evidence",
++        "file": "t12-junit.xml",
++        "min_tests": 114,
++        "classname_prefix": "",
++        "allow_skips": {}
++      }
+     }
+   },
+   "trusted_refs": [
+diff --git a/tests/operations/test_backup_guards.py b/tests/operations/test_backup_guards.py
+index 85faa71..22ae18f 100644
+--- a/tests/operations/test_backup_guards.py
++++ b/tests/operations/test_backup_guards.py
+@@ -201,7 +201,8 @@ def test_cli_refusal_exit_code_and_message(allow_tmp, capsys, tmp_path, key_file
+ 
+ def test_alembic_chain_of_this_repo():
+     chain = ops_common.alembic_chain(ROOT / "backend" / "migrations" / "versions")
+-    assert chain[0] == "0001_tables" and chain[-1] == "0003_rls_roles_grants"
++    assert chain[:4] == ["0001_tables", "0002_integrity", "0003_rls_roles_grants", "0004_hardening"]
++    assert chain[-1] == "0004_hardening"
+ 
+ 
+ # ---- review round A additions

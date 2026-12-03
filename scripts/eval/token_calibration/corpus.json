@@ -1,0 +1,20 @@
+{
+  "note": "Synthetic calibration corpus (SPK-07). No real customer data. Each sample is sent once through the gateway; the provider-reported input count is compared with RF_UTF8_BYTES_DIV3_V1. Evidence samples also carry the gateway's per-section markers, tool schema samples the capability line prefix.",
+  "samples": [
+    {"id": "json-invoice", "category": "structured_json", "text": "{\"amount\":\"50000.00\",\"currency\":\"INR\",\"due\":\"2026-03-31\",\"lines\":[{\"sku\":\"A-100\",\"qty\":4,\"unit\":\"1250.00\"},{\"sku\":\"B-220\",\"qty\":12,\"unit\":\"3750.00\"}],\"status\":\"OPEN\",\"trade_ref\":\"TR-000123\"}"},
+    {"id": "json-numeric-dense", "category": "structured_json", "text": "[[1,2,3,4,5,6,7,8,9,10],[11.25,12.5,13.75,14.0,15.125],[100000,200000,300000],[0.001,0.002,0.003],[\"2026-01-01T00:00:00Z\",\"2026-01-02T00:00:00Z\"]]"},
+    {"id": "json-nested-keys", "category": "structured_json", "text": "{\"settlement\":{\"counterparty\":{\"id\":\"CP-77\",\"region\":\"APAC\"},\"ledger\":{\"account\":\"4000-200\",\"entries\":[{\"debit\":\"10.00\",\"credit\":null},{\"debit\":null,\"credit\":\"10.00\"}]}},\"match\":{\"tolerance\":\"0.01\",\"method\":\"exact_key\"}}"},
+    {"id": "text-english", "category": "multilingual", "text": "The settlement file lists three trades that have no matching ledger entry. Two of them were booked one day late, and the third has a different amount after a currency conversion."},
+    {"id": "text-german", "category": "multilingual", "text": "Die Abrechnungsdatei enthält drei Geschäfte ohne passenden Hauptbucheintrag. Zwei davon wurden einen Tag zu spät gebucht, beim dritten weicht der Betrag nach einer Währungsumrechnung ab."},
+    {"id": "text-hindi", "category": "multilingual", "text": "निपटान फ़ाइल में तीन सौदे हैं जिनकी खाता बही में कोई मेल खाती प्रविष्टि नहीं है। उनमें से दो एक दिन देर से दर्ज किए गए थे।"},
+    {"id": "text-japanese", "category": "multilingual", "text": "決済ファイルには、元帳に一致する記帳がない取引が三件あります。そのうち二件は一日遅れで計上され、三件目は通貨換算後の金額が異なります。"},
+    {"id": "text-arabic", "category": "multilingual", "text": "يحتوي ملف التسوية على ثلاث صفقات ليس لها قيد مطابق في دفتر الأستاذ. تم تسجيل اثنتين منها متأخرة يوما واحدا."},
+    {"id": "text-symbols", "category": "multilingual", "text": "TR-1001|2026-01-05|INR|12,500.00|+0.01%|#A7F3|@ops|~>=<=|$€£¥₹|(✓)/(✗)"},
+    {"id": "schemas-small", "category": "tool_schemas", "schemas": [{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string", "maxLength": 64}}}]},
+    {"id": "schemas-several", "category": "tool_schemas", "schemas": [
+      {"type": "object", "additionalProperties": false, "required": ["account", "from", "to"], "properties": {"account": {"type": "string"}, "from": {"type": "string", "format": "date"}, "to": {"type": "string", "format": "date"}}},
+      {"type": "object", "additionalProperties": false, "required": ["trade_ref"], "properties": {"trade_ref": {"type": "string", "pattern": "^TR-[0-9]{6}$"}, "include_history": {"type": "boolean"}}},
+      {"type": "object", "additionalProperties": false, "required": ["query", "limit"], "properties": {"query": {"type": "string", "enum": ["unmatched_by_day", "amount_mismatch"]}, "limit": {"type": "integer", "minimum": 1, "maximum": 500}}}
+    ]}
+  ]
+}

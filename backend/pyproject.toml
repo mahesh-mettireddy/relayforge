@@ -14,7 +14,8 @@ dependencies = [
   "pyjwt[crypto]>=2.9",
   "sqlalchemy>=2.0",
   "uvicorn>=0.30",
-  "temporalio==1.9.0",
+  "temporalio==1.37.0",
+  "python-multipart==0.0.34",
 ]
 
 [project.optional-dependencies]
@@ -64,6 +65,10 @@ ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 "../tests/**" = ["S101", "E501", "S608"]  # S608: tables in tests come from fixed catalogs, never from input
+"src/relayforge/infrastructure/db/*_api_store.py" = ["E501"]  # SQL literals
+"src/relayforge/infrastructure/db/policy_store.py" = ["E501"]  # SQL literals
+"src/relayforge/worker/activities/dispatch_db.py" = ["E501", "S608"]  # SQL literals; the only interpolated text is a fixed constant or a fixed FOR UPDATE suffix
+"src/relayforge/infrastructure/dispatch/**" = ["E501", "S608"]  # SQL literals and fixed FOR UPDATE suffix
 "migrations/**" = ["S608", "E501"]  # grants are composed from the fixed GRANTS specification in the revision
 
 [tool.mypy]

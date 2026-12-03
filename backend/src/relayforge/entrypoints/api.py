@@ -10,32 +10,72 @@ names the variable and never prints a value. There is no demo or fallback config
   RF_SSE_POLL_SECONDS / RF_SSE_HEARTBEAT_SECONDS / RF_SSE_RECHECK_SECONDS / RF_SSE_BUFFER_EVENTS
   RF_SSE_MAX_STREAMS_PER_PRINCIPAL / RF_SSE_MAX_STREAMS_PER_TENANT
   RF_API_HOST / RF_API_PORT                bind address, default 0.0.0.0:8000
+  RELAYFORGE_EVAL_THRESHOLDS_FILE          the owner's declared evaluation thresholds (JSON). Without it
+                                           POST /v1/eval-runs answers 503 SERVICE_UNAVAILABLE.
+  RELAYFORGE_APP_VERSION                   recorded in each evaluation run's environment (default "unknown")
 
 The API never runs adapters, Presidio, Temporal or model calls and holds no connector credentials.
 """
 
 import asyncio
+import json
 import logging
 import os
+import platform
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 
+import psycopg
 from fastapi import Depends, FastAPI
 
+from relayforge.api.administration import build_administration_router
+from relayforge.api.artifacts import build_artifacts_router
+from relayforge.api.audit import build_audit_router
 from relayforge.api.auth.errors import install_error_handlers as install_auth_error_handlers
 from relayforge.api.auth.router import Authenticator, build_router
+from relayforge.api.connectors import build_connectors_router
+from relayforge.api.contracts import build_contracts_router
+from relayforge.api.feedback import build_feedback_router
+from relayforge.api.governance import (
+    build_activations_router,
+    build_approvals_router,
+    build_evaluations_router,
+    build_policies_router,
+)
+from relayforge.api.grants import build_grants_router
 from relayforge.api.health import build_health_router
+from relayforge.api.operations import build_operations_router
 from relayforge.api.problem import (
     RequestContextMiddleware,
     drop_default_validation_responses,
     install_error_handlers,
     request_id_header,
 )
+from relayforge.api.profiles import build_profiles_router
+from relayforge.api.run_reads import build_run_reads_router
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
+from relayforge.application.evaluation.verdict import validate_thresholds
+from relayforge.infrastructure.approvals import PgApprovalStore
+from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
+from relayforge.infrastructure.db.admin_store import AdminStore
+from relayforge.infrastructure.db.approval_api_store import ApprovalApiStore
+from relayforge.infrastructure.db.artifact_store import ArtifactStore
+from relayforge.infrastructure.db.audit_store import AuditStore
+from relayforge.infrastructure.db.connector_store import ConnectorStore
+from relayforge.infrastructure.db.contract_store import ContractStore
+from relayforge.infrastructure.db.dsn import ConfigError, assert_least_privilege_role
+from relayforge.infrastructure.db.eval_api_store import EvalApiStore, EvalSettings
+from relayforge.infrastructure.db.feedback_store import FeedbackStore
+from relayforge.infrastructure.db.grant_store import GrantStore
+from relayforge.infrastructure.db.ops_store import OpsStore
+from relayforge.infrastructure.db.policy_store import PolicyStore, PrivacyStore
 from relayforge.infrastructure.db.pool import build_pool
+from relayforge.infrastructure.db.profile_store import ModelProfileStore, PromptVersionStore
+from relayforge.infrastructure.db.run_read_store import RunReadStore
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
 from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
@@ -103,12 +143,43 @@ class ApiSettings:
         )
 
 
+def eval_settings_from_env(env: Mapping[str, str]) -> EvalSettings:
+    path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_FILE") or "").strip()
+    thresholds = None
+    if path:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                thresholds = json.load(handle)
+            validate_thresholds(thresholds)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ApiConfigError(
+                "RELAYFORGE_EVAL_THRESHOLDS_FILE is not a readable, valid thresholds file"
+            ) from exc
+    return EvalSettings(
+        thresholds,
+        f"python-{platform.python_version()}",
+        (env.get("RELAYFORGE_APP_VERSION") or "unknown")[:100],
+    )
+
+
+def _async_connection(dsn: str) -> Callable[[], AbstractAsyncContextManager["psycopg.AsyncConnection"]]:
+    """One connection per approval decision. The approval store opens its own transaction on it."""
+
+    @asynccontextmanager
+    async def connect() -> AsyncIterator["psycopg.AsyncConnection"]:
+        async with await psycopg.AsyncConnection.connect(dsn, autocommit=False) as conn:
+            yield conn
+
+    return connect
+
+
 def create_app(
     settings: ApiSettings | None = None,
     identity: IdentitySettings | None = None,
     *,
     jwks_source: JwksSource | None = None,
     code_exchange: Callable[[IdentitySettings, str, str], str] | None = None,
+    eval_settings: EvalSettings | None = None,
 ) -> FastAPI:
     """Builds the application. The pool opens at startup, so building it touches no network."""
     settings = settings or ApiSettings.from_env()
@@ -132,6 +203,20 @@ def create_app(
         identity, sessions, verifier, **({"code_exchange": code_exchange} if code_exchange else {})
     )
     store = RunStore(pool.connection)
+    contracts = ContractStore(pool.connection)
+    connectors = ConnectorStore(pool.connection)
+    grants = GrantStore(pool.connection)
+    policies, privacy = PolicyStore(pool.connection), PrivacyStore(pool.connection)
+    profiles, prompts = ModelProfileStore(pool.connection), PromptVersionStore(pool.connection)
+    run_reads, artifacts = RunReadStore(pool.connection), ArtifactStore(pool.connection)
+    audit = AuditStore(pool.connection)
+    administration = AdminStore(pool.connection, identity.issuer)
+    ops, feedback = OpsStore(pool.connection), FeedbackStore(pool.connection)
+    approvals = ApprovalApiStore(pool.connection, PgApprovalStore(_async_connection(settings.dsn)))
+    evaluations = EvalApiStore(
+        pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
+    )
+    activations = ActivationApiStore(pool.connection)
     reader = StreamReader(pool.connection)
     hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
 
@@ -175,8 +260,58 @@ def create_app(
         },
     )
     app.include_router(build_runs_router(auth, store, hub, reader))
+    app.include_router(build_contracts_router(auth, contracts))
+    app.include_router(build_connectors_router(auth, connectors))
+    app.include_router(build_grants_router(auth, grants))
+    app.include_router(build_policies_router(auth, policies, privacy))
+    app.include_router(build_profiles_router(auth, profiles, prompts))
+    app.include_router(build_run_reads_router(auth, run_reads, artifacts))
+    app.include_router(build_artifacts_router(auth, artifacts))
+    app.include_router(build_audit_router(auth, audit))
+    app.include_router(build_administration_router(auth, administration))
+    app.include_router(build_operations_router(auth, ops))
+    app.include_router(build_feedback_router(auth, feedback))
+    app.include_router(build_approvals_router(auth, approvals))
+    app.include_router(build_evaluations_router(auth, evaluations))
+    app.include_router(build_activations_router(auth, activations))
     drop_default_validation_responses(app)
     return app
+
+
+def _check_role(dsn: str) -> None:
+    """The API runs as rf_api and nothing broader. An unreachable database is left to /health/ready."""
+    try:
+        assert_least_privilege_role(dsn, "rf_api")
+    except psycopg.OperationalError:
+        log.warning("database not reachable at startup: role check skipped, /health/ready reports 503")
+
+
+class _SafeServerExceptions(logging.Filter):
+    """The server may re-log an exception after the API sent a safe error envelope."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.exc_info and (exception_type := record.exc_info[0]) is not None:
+            record.msg = "server exception: %s"
+            record.args = (exception_type.__name__,)
+        elif isinstance(record.msg, str) and "Traceback (most recent call last):" in record.msg:
+            # Starlette sends an already formatted traceback with a failed lifespan event.
+            record.msg = "server exception: application lifespan failed"
+            record.args = ()
+        else:
+            return True
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        return True
+
+
+def _server_log_config() -> dict[str, object]:
+    from uvicorn.config import LOGGING_CONFIG
+
+    config = deepcopy(LOGGING_CONFIG)
+    config["filters"] = {"safe_server_exceptions": {"()": _SafeServerExceptions}}
+    config["loggers"]["uvicorn.error"]["filters"] = ["safe_server_exceptions"]
+    return config
 
 
 def main() -> int:
@@ -186,10 +321,15 @@ def main() -> int:
     try:
         settings = ApiSettings.from_env()
         app = create_app(settings, IdentitySettings.from_env())
-    except (ApiConfigError, IdentityConfigError, OSError) as exc:
+        _check_role(settings.dsn)
+    except (ApiConfigError, IdentityConfigError, ConfigError, OSError, ValueError) as exc:
         sys.stderr.write(f"configuration error: {exc}\n")
         return 2
-    uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False)
+    log.info("api starting as rf_api on %s:%s", settings.host, settings.port)
+    uvicorn.run(
+        app, host=settings.host, port=settings.port, access_log=False, proxy_headers=False,
+        log_config=_server_log_config(),
+    )
     return 0
 
 

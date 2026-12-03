@@ -19,6 +19,26 @@ describe("toDisplayError", () => {
     expect(toDisplayError(status).kind).toBe(kind);
   });
 
+  it("passes through only field and code from field_errors", () => {
+    const body = {
+      ...syntheticProblemBody,
+      field_errors: [
+        { field: "config.url", code: "INVALID_URL", message: "internal text" },
+        { field: "<script>", code: "X", message: "m" },
+        { field: "ok", code: "bad code!", message: "m" },
+        "junk",
+      ],
+    };
+    const e = toDisplayError(422, body);
+    expect(e.fieldErrors).toEqual([{ field: "config.url", code: "INVALID_URL" }]);
+    expect(JSON.stringify(e)).not.toContain("internal text");
+  });
+
+  it("omits fieldErrors when absent or when the body is not an envelope", () => {
+    expect(toDisplayError(422, syntheticProblemBody)).not.toHaveProperty("fieldErrors");
+    expect(toDisplayError(422, { field_errors: [{ field: "a", code: "B" }] })).not.toHaveProperty("fieldErrors");
+  });
+
   it("maps a network failure", () => {
     expect(toDisplayError(null).kind).toBe("network");
   });
@@ -74,6 +94,25 @@ describe("scopedKey", () => {
 describe("createApiClient", () => {
   it("builds a client from the generated contract types", () => {
     expect(typeof createApiClient("http://localhost").GET).toBe("function");
+  });
+});
+
+describe("intent keys are workspace scoped", () => {
+  it("reuses a key for a retry in one workspace and never across workspaces", async () => {
+    let workspace = "ws-a";
+    const keys: string[] = [];
+    const fetchImpl = (async (req: Request) => {
+      keys.push(req.headers.get("Idempotency-Key") ?? "");
+      return new Response(null, { status: 503 });
+    }) as unknown as typeof fetch;
+    const c = createApiClient("http://localhost", fetchImpl, { getWorkspace: () => workspace });
+    const send = (key: string) =>
+      c.POST("/v1/connectors/{id}/validate", { params: { path: { id: "c1" }, header: { "Idempotency-Key": key } }, body: { revision_id: "r1" } });
+    await send("key-1");
+    await send("key-2");
+    workspace = "ws-b";
+    await send("key-3");
+    expect(keys).toEqual(["key-1", "key-1", "key-3"]);
   });
 });
 

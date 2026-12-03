@@ -35,23 +35,31 @@ def ins(conn: psycopg.Connection, table: str, **vals: Any) -> None:
     )
 
 
-def seed_tenant(conn: psycopg.Connection, label: str) -> SimpleNamespace:
-    """Insert one complete synthetic tenant. Returns the generated IDs. The caller commits."""
-    t = u()
+def seed_tenant(conn: psycopg.Connection, label: str, provisioned: SimpleNamespace | None = None) -> SimpleNamespace:
+    """Insert one complete synthetic tenant. Returns the generated IDs. The caller commits.
+
+    `provisioned` (tenant, maker, checker) seeds the rest of the world into a workspace and two principals that the
+    provisioning entry point created, so API tests can authenticate as them."""
+    t = provisioned.tenant if provisioned else u()
     s = SimpleNamespace(tenant=t, label=label, marker=f"CONFIDENTIAL-MARKER-{label}-{t}")
     now = datetime.now(UTC)
-    ins(conn, "tenants", id=t, slug=f"tenant-{label}-{t.hex[:8]}", display_name=f"Tenant {label}", status="ACTIVE")
+    if provisioned is None:
+        ins(conn, "tenants", id=t, slug=f"tenant-{label}-{t.hex[:8]}", display_name=f"Tenant {label}", status="ACTIVE")
 
     # identity
-    s.maker, s.checker, s.requester = u(), u(), u()
-    for pid, kind, sub in ((s.maker, "HUMAN", "maker"), (s.checker, "HUMAN", "checker"), (s.requester, "SERVICE", "svc")):
+    s.maker, s.checker, s.requester = (provisioned.maker, provisioned.checker, u()) if provisioned else (u(), u(), u())
+    people = ((s.requester, "SERVICE", "svc"),) if provisioned else (
+        (s.maker, "HUMAN", "maker"), (s.checker, "HUMAN", "checker"), (s.requester, "SERVICE", "svc"))
+    for pid, kind, sub in people:
         ins(conn, "principals", tenant_id=t, id=pid, issuer="https://idp.test", subject=f"{label}-{sub}", kind=kind, status="ACTIVE")
-    ins(conn, "memberships", tenant_id=t, id=u(), principal_id=s.maker, role_key="operator", status="ACTIVE", granted_by=s.checker)
-    ins(conn, "grants", tenant_id=t, id=u(), principal_id=s.maker, permission="runs:create", resource_type="contract",
-        status="ACTIVE", granted_by=s.checker)
+    if provisioned is None:
+        ins(conn, "memberships", tenant_id=t, id=u(), principal_id=s.maker, role_key="operator", status="ACTIVE", granted_by=s.checker)
+        ins(conn, "grants", tenant_id=t, id=u(), principal_id=s.maker, permission="runs:create", resource_type="contract",
+            status="ACTIVE", granted_by=s.checker)
     ins(conn, "sessions", tenant_id=t, id=u(), principal_id=s.maker, token_hash=h(), csrf_binding_hash=h(),
         expires_at=now + timedelta(hours=1))
-    ins(conn, "workspace_settings", tenant_id=t, max_concurrent_runs=5)
+    if provisioned is None:
+        ins(conn, "workspace_settings", tenant_id=t, max_concurrent_runs=5)
     ins(conn, "idempotency_keys", tenant_id=t, id=u(), principal_id=s.maker, operation="POST /v1/runs",
         key=f"idem-{label}-0001", request_hash=h(), state="COMPLETED", expires_at=now + timedelta(days=1))
     ins(conn, "tenant_storage_usage", tenant_id=t)
@@ -90,9 +98,9 @@ def seed_tenant(conn: psycopg.Connection, label: str) -> SimpleNamespace:
     s.prompt, s.profile, s.policy, s.privacy = u(), u(), u(), u()
     ver = dict(tenant_id=t, name="v", version_no=1, author=s.maker, lifecycle="APPROVED")
     ins(conn, "prompt_versions", id=s.prompt, fingerprint=h(), template_ref=s.template, variables_schema={}, **ver)
-    ins(conn, "model_profiles", id=s.profile, fingerprint=h(), provider="test", model_id="m", capabilities={},
+    ins(conn, "model_profiles", id=s.profile, fingerprint=h(), provider="test", model_id="m", capabilities={"structured_output": True},
         context_limit_tokens=1000, max_output_tokens=100, tokenizer_strategy="approx", cost_state="UNKNOWN",
-        allowed_destination_class="internal", secret_ref={"provider": "none"}, **ver)
+        allowed_destination_class="INTERNAL", secret_ref={"provider": "none"}, **ver)
     ins(conn, "policy_versions", id=s.policy, fingerprint=h(), rules={}, **ver)
     ins(conn, "privacy_versions", id=s.privacy, fingerprint=h(), classification_rules={}, recognizer_config={},
         destination_allowlist=[], **ver)
@@ -126,6 +134,8 @@ def seed_tenant(conn: psycopg.Connection, label: str) -> SimpleNamespace:
         ins(conn, "steps", tenant_id=t, id=sid, run_id=s.run, plan_revision_no=1, step_no=no, kind="WRITE", state="PENDING")
     ins(conn, "step_dependencies", tenant_id=t, step_id=s.step2, depends_on_step_id=s.step)
     ins(conn, "run_budgets", tenant_id=t, run_id=s.run, kind="TOKENS", limit_value=1000)
+    ins(conn, "budget_reservations", tenant_id=t, run_id=s.run, reservation_key=f"seed-{label}", kind="TOKENS", amount=10,
+        state="SETTLED", charged=10, settled_at=now)
     s.envelope = u()
     ins(conn, "context_envelopes", tenant_id=t, id=s.envelope, run_id=s.run, plan_revision_no=1, envelope_hash=h(),
         dependency_vector={}, dependency_vector_hash=h(), composition={}, token_budget=100, estimated_input_tokens=10, input_tokens=10)

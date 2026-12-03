@@ -6,6 +6,7 @@ Messages are fixed text. A failure never echoes a submitted value, a token, a qu
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import MutableMapping
 from typing import Annotated, Any
@@ -18,12 +19,15 @@ from psycopg_pool import PoolTimeout
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from relayforge.api.auth.errors import request_id
-from relayforge.infrastructure.db.run_store import RunError
+from relayforge.infrastructure.db.mutations import StoreError
 
 log = logging.getLogger("relayforge.api")
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 MAX_BODY_BYTES = 262_144
+MAX_ARTIFACT_BYTES = 8 * 1024 * 1024  # the hard cap of one artifact. The workspace quota can only lower it.
+UPLOAD_PATH = "/v1/artifacts"
+MULTIPART_OVERHEAD_BYTES = 65_536
 
 STATUS_FOR_CODE: dict[str, int] = {
     "VALIDATION_FAILED": 422,
@@ -33,6 +37,7 @@ STATUS_FOR_CODE: dict[str, int] = {
     "PAYLOAD_TOO_LARGE": 413,
     "UNSUPPORTED_MEDIA_TYPE": 415,
     "FORBIDDEN": 403,
+    "PRIVACY_BLOCKED": 403,
     "MODE_FORBIDS_WRITE": 403,
     "NOT_FOUND": 404,
     "IDEMPOTENCY_KEY_REUSED": 409,
@@ -40,8 +45,23 @@ STATUS_FOR_CODE: dict[str, int] = {
     "REVISION_CONFLICT": 409,
     "RUN_TERMINAL": 409,
     "STATE_CONFLICT": 409,
+    "DUPLICATE_NAME": 409,
+    "MODEL_UNSUPPORTED": 422,
+    "RECONCILIATION_NOT_ALLOWED": 409,
+    "PRECONDITION_FAILED": 412,
+    "PRECONDITION_REQUIRED": 428,
+    "NOT_IMPLEMENTED": 501,
     "ACTIVATION_REQUIRED": 409,
     "ACTIVATION_STALE": 409,
+    "ACTIVATION_EXPIRED": 409,
+    "EVIDENCE_INCOMPLETE": 422,
+    "CONNECTOR_NOT_VALIDATED": 409,
+    "SELF_APPROVAL_FORBIDDEN": 403,
+    "SELF_ATTESTATION_FORBIDDEN": 403,
+    "APPROVAL_STALE": 409,
+    "APPROVAL_EXPIRED": 409,
+    "APPROVAL_NOT_PENDING": 409,
+    "APPROVAL_HASH_MISMATCH": 409,
     "STREAM_CURSOR_AHEAD": 409,
     "STREAM_CURSOR_EXPIRED": 410,
     "BUDGET_CEILING_EXCEEDED": 422,
@@ -124,7 +144,7 @@ def envelope(
 
 def install_error_handlers(app: FastAPI) -> None:
     async def api_error(request: Request, exc: Exception) -> JSONResponse:
-        assert isinstance(exc, ApiError | RunError)  # noqa: S101
+        assert isinstance(exc, ApiError | StoreError)  # noqa: S101
         return envelope(request, exc.code, exc.message, details=exc.details, field_errors=exc.field_errors)
 
     async def validation(request: Request, exc: Exception) -> JSONResponse:
@@ -138,6 +158,10 @@ def install_error_handlers(app: FastAPI) -> None:
                         request, "IDEMPOTENCY_KEY_REQUIRED", "The Idempotency-Key header is required."
                     )
                 return envelope(request, "BAD_REQUEST", "The Idempotency-Key header is not valid.")
+        for err in errors:
+            loc = err.get("loc", ())
+            if len(loc) == 2 and loc[0] == "header" and str(loc[1]).lower() == "if-match":
+                return envelope(request, "PRECONDITION_REQUIRED", "The If-Match header is required.")
         for err in errors:
             loc = err.get("loc", ())
             if len(loc) == 2 and loc[0] == "header" and str(loc[1]).lower() == "last-event-id":
@@ -163,7 +187,7 @@ def install_error_handlers(app: FastAPI) -> None:
         return envelope(request, "INTERNAL_ERROR", "An internal error occurred.")
 
     app.add_exception_handler(ApiError, api_error)
-    app.add_exception_handler(RunError, api_error)
+    app.add_exception_handler(StoreError, api_error)
     app.add_exception_handler(RequestValidationError, validation)
     app.add_exception_handler(PoolTimeout, unavailable)
     app.add_exception_handler(OperationalError, unavailable)
@@ -189,6 +213,9 @@ class RequestContextMiddleware:
         rid = supplied if REQUEST_ID_PATTERN.match(supplied) else uuid.uuid4().hex
         state: MutableMapping[str, Any] = scope.setdefault("state", {})
         state["request_id"] = rid
+        admission_started = (
+            time.monotonic_ns() if scope["method"] == "POST" and scope.get("path") == "/v1/runs" else None
+        )
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -197,11 +224,26 @@ class RequestContextMiddleware:
                 if b"cache-control" not in names:
                     extra.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": [*message["headers"], *extra]}
+                if admission_started is not None:
+                    # Admission ends at the response start after the store commits.
+                    # The route is static and no caller-supplied value enters the log.
+                    log.info(
+                        "%s",
+                        json.dumps({
+                            "event": "run_admission",
+                            "status_code": message["status"],
+                            "duration_ms": (time.monotonic_ns() - admission_started) / 1_000_000,
+                        }),
+                    )
             await send(message)
 
         if scope["method"] in ("POST", "PUT", "PATCH"):
+            limit = self.max_body
+            if scope["method"] == "POST" and scope.get("path") == UPLOAD_PATH:
+                # API-101 is the one route with a large body.
+                limit = max(limit, MAX_ARTIFACT_BYTES + MULTIPART_OVERHEAD_BYTES)
             declared = headers.get("content-length")
-            too_large = declared is not None and declared.isdigit() and int(declared) > self.max_body
+            too_large = declared is not None and declared.isdigit() and int(declared) > limit
             body = b""
             more = not too_large
             while more:
@@ -210,7 +252,7 @@ class RequestContextMiddleware:
                     return
                 body += message.get("body", b"")
                 more = message.get("more_body", False)
-                if len(body) > self.max_body:
+                if len(body) > limit:
                     too_large = True
                     break
             if too_large:

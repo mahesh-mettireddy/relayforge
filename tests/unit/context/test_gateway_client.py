@@ -15,6 +15,7 @@ import pytest
 
 from relayforge.application.ports.types import ModelRequest
 from relayforge.domain.ids import RunId, TenantContext, TenantId
+from relayforge.domain.proposal import Finish, ProposeAction
 from relayforge.domain.values import UsageState
 from relayforge.infrastructure.context.gateway import PiGatewayClient
 
@@ -50,12 +51,12 @@ class _Server:
         self.httpd.server_close()
 
 
-def call(status: int, body: bytes | dict):
+def call(status: int, body: bytes | dict, envelope: dict | None = None):
     raw = body if isinstance(body, bytes) else json.dumps(body).encode()
     srv = _Server(status, raw)
     try:
         client = PiGatewayClient(srv.url, SECRET, timeout_seconds=3)
-        res = asyncio.run(client.propose(CTX, ModelRequest(RunId(uuid4()), {"x": 1}, 10)))
+        res = asyncio.run(client.propose(CTX, ModelRequest(RunId(uuid4()), envelope or {"x": 1}, 10)))
         return res, srv.seen
     finally:
         srv.close()
@@ -132,3 +133,63 @@ def test_unreachable_gateway_is_retryable():
 def test_url_must_be_http_or_https():
     with pytest.raises(ValueError):
         PiGatewayClient("file:///etc/passwd", SECRET)
+
+
+# ---------------------------------------------------------------- the proposal path (TASK-26)
+RUN, STEP, CAP = str(uuid4()), str(uuid4()), str(uuid4())
+ENVELOPE = {
+    "correlation": {"run_id": RUN, "step_id": STEP, "plan_revision": 1},
+    "context": {"allowed_capabilities": [{"capability_id": CAP, "capability_version": 1}, {"capability_id": "not-a-uuid", "capability_version": 1}]},
+}
+
+
+def ok(proposal: dict, usage: dict | None = None) -> dict:
+    unknown = {"state": "UNKNOWN", "value": None}
+    return {
+        "request_id": "r", "status": "OK", "failure": None, "provider": {"model_id_reported": "m"},
+        "proposal": {"schema_version": 1, "proposal_id": str(uuid4()), "run_id": RUN, "plan_revision": 1, "step_id": STEP, **proposal},
+        "usage": usage or {"input_tokens": unknown, "output_tokens": unknown, "cost": unknown},
+    }  # fmt: skip
+
+
+FINISH = {"kind": "finish", "summary": "done", "claimed_outcomes": [{"assertion_id": "A1"}], "evidence_refs": []}
+
+
+def test_a_valid_proposal_becomes_a_domain_proposal_with_provider_usage():
+    usage = {"input_tokens": {"state": "ACTUAL", "value": 812}, "output_tokens": {"state": "ACTUAL", "value": 40},
+             "cost": {"state": "UNKNOWN", "amount": None, "currency": None}}  # fmt: skip
+    res, _ = call(200, ok(FINISH, usage), ENVELOPE)
+    assert res.failure is None and isinstance(res.proposal, Finish) and res.proposal.claimed_outcomes == ("A1",)
+    assert (res.usage.input_tokens, res.usage.input_state, res.usage.output_tokens) == (812, UsageState.ACTUAL, 40)
+    assert res.usage.cost_state is UsageState.UNKNOWN
+
+
+def test_an_action_for_an_allowed_capability_parses():
+    body = {"kind": "propose_action", "capability_id": CAP, "capability_version": 1, "arguments": {"id": "T-1"},
+            "expected_resource_revision": None, "desired_outcome": "read", "justification": "match",
+            "evidence_refs": []}  # fmt: skip
+    res, _ = call(200, ok(body), ENVELOPE)
+    assert isinstance(res.proposal, ProposeAction) and str(res.proposal.capability_id) == CAP
+
+
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        {**FINISH, "run_id": str(uuid4())},  # bound to another run
+        {**FINISH, "plan_revision": 2},
+        {**FINISH, "note": "extra"},
+        {"kind": "propose_action", "capability_id": str(uuid4()), "capability_version": 1, "arguments": {},
+         "expected_resource_revision": None, "desired_outcome": "d", "justification": "j", "evidence_refs": []},
+    ],
+)  # fmt: skip
+def test_an_invalid_proposal_is_a_protocol_error_that_keeps_the_reported_usage(proposal):
+    usage = {"input_tokens": {"state": "ACTUAL", "value": 5}, "output_tokens": {"state": "ACTUAL", "value": 6},
+             "cost": {"state": "UNKNOWN", "amount": None, "currency": None}}  # fmt: skip
+    res, _ = call(200, ok(proposal, usage), ENVELOPE)
+    assert res.proposal is None and res.failure and res.failure.code == "GATEWAY_PROTOCOL_ERROR"
+    assert (res.usage.input_tokens, res.usage.output_tokens) == (5, 6)  # the provider was billed either way
+
+
+def test_an_ok_status_with_a_failure_is_a_protocol_error():
+    res, _ = call(200, {**ok(FINISH), "failure": {"code": "MODEL_UNAVAILABLE", "retryable": False, "safe_message": "m"}}, ENVELOPE)
+    assert res.proposal is None and res.failure and res.failure.code == "GATEWAY_PROTOCOL_ERROR"

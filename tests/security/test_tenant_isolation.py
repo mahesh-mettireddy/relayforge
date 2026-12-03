@@ -28,7 +28,7 @@ CROSS_TENANT_READS = {("rf_relay", "outbox"), ("rf_worker", "reconcile_queue"), 
 def _readable_pairs():
     pairs = []
     for (role, table), spec in sorted(expected_grants().items()):
-        if table in ("alembic_version", "security_audit_events"):
+        if table in ("alembic_version", "security_audit_events", "recovery_mode"):  # no tenant data, no RLS
             continue
         sel = spec["S"]
         col = "id" if table == "tenants" else "tenant_id"

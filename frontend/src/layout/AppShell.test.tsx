@@ -4,21 +4,17 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
 import { MENUS } from "../routes/menus";
 import { routes } from "../routes/router";
-import { QueryClient } from "@tanstack/react-query";
-import { AppProviders } from "../AppProviders";
-import { createApiClient } from "../api/client";
-
-// No backend in these tests: every request fails like an unreachable server.
-const unreachable = (() => Promise.reject(new TypeError("unreachable"))) as unknown as typeof fetch;
-/** Menus with a real page. They show data or an explicit session state, never the not-connected placeholder. */
-const LIVE = new Set(["Overview", "Mission Control", "Run Explorer"]);
+import { TestSession } from "../testing/session";
+import { ThemeProvider } from "../theme/theme";
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <AppProviders queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} client={createApiClient("", unreachable)}>
-      <RouterProvider router={router} />
-    </AppProviders>,
+    <ThemeProvider>
+      <TestSession>
+        <RouterProvider router={router} />
+      </TestSession>
+    </ThemeProvider>,
   );
   return router;
 }
@@ -45,20 +41,35 @@ describe("app shell", () => {
     ]);
   });
 
-  it.each(MENUS.filter((m) => !LIVE.has(m.label)).map((m) => [m.label, m.path] as const))("%s route renders one h1 and an honest not-connected state", async (label, path) => {
+  it.each(MENUS.map((m) => [m.label, m.path] as const))("%s route renders exactly one h1 and is no longer the not-connected stub", async (label, path) => {
     renderAt(path);
     expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(await screen.findByTestId("not-connected")).toHaveTextContent("Not yet connected");
-    // No fabricated figures: the placeholder shows no multi-digit numbers.
-    expect(screen.getByRole("main").textContent).not.toMatch(/\b\d{2,}\b/);
+    expect(screen.queryByTestId("not-connected")).not.toBeInTheDocument();
   });
 
-  it("serves the spec's parameterised routes", async () => {
-    renderAt("/runs/abc/mission");
-    expect(await screen.findByRole("heading", { level: 1, name: "Mission Control" })).toBeInTheDocument();
-    renderAt("/runs/abc/context");
-    expect(await screen.findAllByRole("heading", { level: 1, name: "Context Inspector" })).not.toHaveLength(0);
+  it.each([
+    ["/runs/abc", "Run abc"],
+    ["/runs/abc/mission", "Mission Control abc"],
+    ["/runs/abc/context", "Context Inspector"],
+    ["/workflows/w1", "Workflow Studio"],
+    ["/connectors/c1", "Forge Registry"],
+    ["/approvals/a1", "Approval Inbox"],
+  ])("parameterised route %s renders one h1 named %s", async (path, label) => {
+    renderAt(path);
+    expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("navigates to every menu through the sidebar links", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/");
+    const nav = await screen.findByRole("navigation", { name: "Primary" });
+    for (const m of MENUS) {
+      await user.click(within(nav).getByRole("link", { name: m.label }));
+      expect(router.state.location.pathname).toBe(m.path);
+      expect(await screen.findByRole("heading", { level: 1, name: m.label })).toBeInTheDocument();
+    }
   });
 
   it("shows a not-found page for unknown routes", async () => {
@@ -68,9 +79,15 @@ describe("app shell", () => {
 
   it("does not present unimplemented top-bar controls as usable", async () => {
     renderAt("/");
-    expect(await screen.findByRole("button", { name: /Workspace: Unavailable/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Search: Unavailable/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /Search: Unavailable/ })).toBeDisabled();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
+  });
+
+  it("lists the caller's workspaces from the API in the switcher", async () => {
+    renderAt("/");
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Alpha", "Beta"]);
+    expect(select).toHaveValue("ws-a");
   });
 
   it("has a skip link and landmarks", async () => {
@@ -159,26 +176,5 @@ describe("app shell", () => {
     expect(router.state.location.pathname).toBe("/settings");
     await user.keyboard("{Control>}k{/Control}");
     expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
-  });
-});
-
-describe("live menus without a backend", () => {
-  it("Run Explorer shows an explicit session error, not data", async () => {
-    renderAt("/runs");
-    expect(await screen.findByRole("heading", { level: 1, name: "Run Explorer" })).toBeInTheDocument();
-    expect(await screen.findByTestId("session-error")).toBeInTheDocument();
-    expect(screen.queryByTestId("runs-table")).not.toBeInTheDocument();
-  });
-
-  it("Overview shows no figures and marks unimplemented cards as not connected", async () => {
-    renderAt("/");
-    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
-    expect(await screen.findAllByTestId("not-connected-card")).toHaveLength(2);
-    expect(screen.queryByTestId("active-runs")).not.toBeInTheDocument();
-  });
-
-  it("Mission Control without a run asks for one", async () => {
-    renderAt("/mission");
-    expect(await screen.findByText("No run selected")).toBeInTheDocument();
   });
 });

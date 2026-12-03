@@ -130,6 +130,16 @@ class ContextEngine:
         hist_text = [(h.ref, _project(sanitized["history"][i]["text"])) for i, h in enumerate(history)]
 
         caps = sorted(s.capabilities, key=lambda c: (c.key, c.version))
+        # Dependency vector completeness: a capability the model may propose must be versioned, or its
+        # revocation could never make this envelope stale. Fail closed before any envelope or call exists.
+        versioned = {(d.dep_type, d.dep_id) for d in s.dependencies}
+        unversioned = [
+            f"CAPABILITY:{c.capability_id}"
+            for c in caps
+            if ("CAPABILITY", str(c.capability_id)) not in versioned
+        ]
+        if unversioned:
+            raise MandatoryContextMissing(tuple(f"dependency:{u}" for u in unversioned))
         allowed_caps = tuple(
             {
                 "capability_id": str(c.capability_id),

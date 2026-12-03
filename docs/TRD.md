@@ -135,7 +135,7 @@ Each cell is a question the named spike answers. "Planned" means the combination
 - Each spike produces: `README.md` (commands run, in order), `versions.txt` (tool and package versions with the source of each), raw outputs, a `result.md` that states PASS, FAIL or BLOCKED with the criteria checked one by one.
 - Time boxes (D-A07): SPK-01, SPK-02 and SPK-03 get 90 minutes each. SPK-04, SPK-05 and SPK-06 get 60 minutes each. SPK-07 and SPK-08 get 45 minutes each (for SPK-08 this is the phase-0 partial run; the full run gets its own box in TASKS.md). Record start and end times. Stop at the time box and report partial results as such (H§16). Exceeding a box is reported to the owner, never silently extended. The latest finish time of each spike in IST is set in TASKS.md (D-A16), together with the owner decision deadline for the provider key.
 - Never record a secret. Provider keys come from an untracked environment file or the process environment and MUST NOT be echoed. Check evidence files with the secret scanner before committing.
-- A failure leads to: stop the path, write the failure into `result.md`, propose an ADR (do not renumber existing ADRs; ADR-13 to ADR-22 exist, new ones are ADR-23 and later), obtain owner approval. No mock substitution.
+- A failure leads to: stop the path, write the failure into `result.md`, propose an ADR (do not renumber existing ADRs; ADR-13 to ADR-22 exist, new ones are ADR-24 and later), obtain owner approval. No mock substitution.
 - Commands below are PowerShell on the Windows host. They show the intent. Exact flags MUST be confirmed against the installed tool's help output (`<tool> --help`) when the spike runs.
 - Suggested order (D-A07): SPK-08 step 1 (host and Docker check), then the SPK-08 partial run (Postgres, Temporal, API, worker with Presidio loaded, gateway, idle) in phase 0, before any other spike result is trusted for hosting. Then SPK-03 and SPK-02 (shared Postgres), SPK-04, SPK-05, SPK-06, then the provider-dependent SPK-01 and SPK-07 as soon as a key exists. The SPK-08 full measurement runs on the assembled stack. SPK-01 and SPK-06 may run a reduced sample N first, with the full N added later as evidence. The provider key is an owner decision (escalated in Round A); until it exists SPK-01, SPK-07 and the live parts of SPK-04 are BLOCKED.
 - Predeclared thresholds: H§12 requires thresholds to be chosen before a run. The threshold values written below are proposals. The architecture lead MUST approve them before the first run, and the approved values MUST be written into `result.md` before measurement.
@@ -543,7 +543,7 @@ Technology choices in this document come from the handoff (H§2) and Round A dec
 - [SRD.md](SRD.md): NFR-02, NFR-14, NFR-46..NFR-50, OBS-06, OBS-14, RET-11.
 - [HLD.md](HLD.md): components, trust boundaries, import-linter contracts.
 - [DEPLOYMENT.md](DEPLOYMENT.md): profiles, CI plan, hosting options, DEP-RB runbooks.
-- [ADR.md](ADR.md): ADR-01..ADR-22.
+- [ADR.md](ADR.md): ADR-01..ADR-23.
 - [TEST_STRATEGY.md](TEST_STRATEGY.md): T01..T28, performance test plan.
 - [SECURITY.md](SECURITY.md): identity, egress, privacy.
 - [DATA_MODEL.md](DATA_MODEL.md): roles, RLS, artifacts.

@@ -20,6 +20,7 @@ export interface ProposalRequest {
 export type Validation = { ok: true; value: ProposalRequest } | { ok: false; reason: string };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const TRACE = /^[0-9a-f]{32}$/;
 const SECTION_KINDS = new Set(["TRUSTED_INSTRUCTIONS", "TASK_STATE", "TOOL_SCHEMAS", "EVIDENCE", "HISTORY"]);
@@ -92,8 +93,8 @@ export function validateProposalRequest(input: unknown, limits: Limits): Validat
       value: {
         request_id: str(r["request_id"], ID, "request_id"),
         correlation: {
-          run_id: str(cor["run_id"], ID, "run_id"),
-          step_id: str(cor["step_id"], ID, "step_id"),
+          run_id: str(cor["run_id"], UUID, "run_id"),
+          step_id: str(cor["step_id"], UUID, "step_id"),
           plan_revision: int(cor["plan_revision"], 1, 1_000_000, "plan_revision"),
           trace_id: trace as string | null,
         },

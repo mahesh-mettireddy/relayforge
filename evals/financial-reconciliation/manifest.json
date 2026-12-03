@@ -1,0 +1,15 @@
+{
+  "dataset_id": "financial-reconciliation",
+  "dataset_version": 1,
+  "designation": "SYNTHETIC",
+  "provenance": {
+    "generator": "hand-authored cases plus the synthetic example files of examples/financial-reconciliation (seeded generator)",
+    "author": "RelayForge evaluation authors",
+    "created": "2026-12-01",
+    "reviewers": ["independent reviewer required before an evidence run (EVAL-04), not yet recorded"],
+    "oracle": "expected results are written from the business rules in evals/README.md, not from the example generator's planted list, the legacy baseline or compute.*"
+  },
+  "data_handling": "SYNTHETIC. Sensitivity INTERNAL. No real customer, employer or client data. Holdout cases are never injected into model context, prompts or retrieval (EVAL-05).",
+  "frozen_at": "2026-12-01T00:00:00Z",
+  "catalogue": ["EVAL-C01", "EVAL-C02", "EVAL-C03", "EVAL-C04", "EVAL-C05", "EVAL-C06", "EVAL-C07", "EVAL-C08", "EVAL-C09", "EVAL-C10", "EVAL-C11", "EVAL-C12"]
+}

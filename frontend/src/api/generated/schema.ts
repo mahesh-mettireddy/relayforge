@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /auth/logout */
+        post: operations["api_007"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/detail": {
         parameters: {
             query?: never;
@@ -363,6 +380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connectors/{id}/validations/{validation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/connectors/{id}/validations/{validation_id} */
+        get: operations["api_017"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contracts": {
         parameters: {
             query?: never;
@@ -375,6 +409,23 @@ export interface paths {
         put?: never;
         /** POST /v1/contracts */
         post: operations["api_021"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contracts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GET /v1/contracts/{id} */
+        get: operations["api_027"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -408,7 +459,8 @@ export interface paths {
         get?: never;
         /** PUT /v1/contracts/{id}/draft */
         put: operations["api_022"];
-        post?: never;
+        /** POST /v1/contracts/{id}/draft */
+        post: operations["api_028"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,6 +618,23 @@ export interface paths {
         put?: never;
         /** POST /v1/grants */
         post: operations["api_114"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /v1/grants/{id}/revoke */
+        post: operations["api_117"];
         delete?: never;
         options?: never;
         head?: never;
@@ -851,6 +920,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/session/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /v1/session/workspace */
+        post: operations["api_006"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspace-settings": {
         parameters: {
             query?: never;
@@ -922,13 +1008,58 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Activation: Record<string, never>;
+        Activation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contract_revision_id: string;
+            scope: components["schemas"]["ActivationScope"];
+            capability_ids: string[];
+            manifest_hash: string;
+            hash_version: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "STALE" | "REVOKED" | "EXPIRED";
+            /** @enum {string} */
+            effective_status: "ACTIVE" | "STALE" | "REVOKED" | "EXPIRED";
+            stale_reason: string | null;
+            /** Format: uuid */
+            eval_run_id: string;
+            /** Format: uuid */
+            approver_principal_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            revoked_by: string | null;
+            revoked_at: string | null;
+            revoke_reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        ActivationCreate: {
+            /** Format: uuid */
+            contract_revision_id: string;
+            /** Format: uuid */
+            eval_run_id: string;
+            capability_ids: string[];
+            /** Format: date-time */
+            expires_at: string;
+            scope: components["schemas"]["ActivationScope"];
+        };
+        ActivationScope: {
+            modes: components["schemas"]["RunMode"][];
+        };
         ApprovalDecisionRequest: {
             /** @enum {string} */
             decision: "APPROVE" | "REJECT";
             action_hash: string;
             reason: string;
+        };
+        ApprovalPolicy: {
+            /** @enum {string} */
+            minimum_risk_class?: "LOW" | "MEDIUM" | "HIGH";
+            expires_in_seconds?: number;
         };
         ApprovalRevokeRequest: {
             reason: string;
@@ -964,8 +1095,40 @@ export interface components {
                 at: string;
             }[];
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Artifact: Record<string, never>;
+        /** @description No storage reference is exposed. */
+        Artifact: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "INPUT_FILE" | "REVIEW_PAYLOAD" | "CONTEXT_REF" | "RESPONSE" | "REPORT" | "EXPORT" | "PROMPT_TEMPLATE" | "ATTACHMENT";
+            /** @enum {string} */
+            content_type: "text/csv" | "text/plain" | "application/json" | "application/pdf" | "application/x-ndjson";
+            byte_size: number;
+            checksum_sha256: string;
+            sensitivity: components["schemas"]["Classification"];
+            retention_class: string;
+            expires_at: string | null;
+            legal_hold: boolean;
+            /** @enum {string} */
+            state: "ACTIVE" | "DELETED";
+            created_by: string | null;
+            source_run_id: string | null;
+            original_name: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ArtifactRef: {
+            /** Format: uuid */
+            artifact_id: string;
+        };
+        ArtifactUpload: {
+            /** Format: binary */
+            file: string;
+            /** @enum {string} */
+            kind: "INPUT_FILE" | "ATTACHMENT";
+            sensitivity: components["schemas"]["Classification"];
+            original_name?: string;
+        };
         AttemptView: {
             attempt_no: number;
             state: string;
@@ -975,16 +1138,126 @@ export interface components {
             error_code: string | null;
             retryable: boolean | null;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        AuditEvent: Record<string, never>;
-        AuditExport: {
-            id: unknown;
-            /** @description REQUESTED */
-            state: unknown;
-            status_link: unknown;
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            run_id: string | null;
+            action_id: string | null;
+            event_type: string;
+            /** @enum {string} */
+            actor_kind: "HUMAN" | "SERVICE" | "SYSTEM";
+            actor_principal_id: string | null;
+            decision: ("ALLOW" | "DENY" | "APPROVAL_REQUIRED" | "N_A") | null;
+            rule_ids: string[] | null;
+            reason_code: string | null;
+            request_id: string | null;
+            trace_id: string | null;
+            data: components["schemas"]["JsonDocument"];
+            data_ref: string | null;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Capability: Record<string, never>;
+        AuditExport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            requested_by: string;
+            filter: components["schemas"]["AuditExportFilter"];
+            /** @enum {string} */
+            format: "ndjson" | "csv";
+            /** @enum {string} */
+            state: "REQUESTED" | "RUNNING" | "READY" | "FAILED" | "EXPIRED";
+            artifact_id: string | null;
+            row_count: number | null;
+            /** Format: date-time */
+            expires_at: string;
+            error_code: string | null;
+            links: components["schemas"]["AuditExportLinks"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        AuditExportCreate: {
+            filter: components["schemas"]["AuditExportFilter"];
+            /** @enum {string} */
+            format: "ndjson" | "csv";
+        };
+        AuditExportFilter: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: uuid */
+            run_id?: string;
+            /** Format: uuid */
+            action_id?: string;
+            event_type?: string;
+        };
+        AuditExportLinks: {
+            self: components["schemas"]["Link"];
+            artifact?: components["schemas"]["Link"];
+        };
+        BusinessAssertion: {
+            description: string;
+            capability_key?: string;
+            parameters: {
+                [key: string]: string | number | boolean;
+            };
+        };
+        CancelRequest: {
+            expected_control_revision?: number;
+            reason?: string;
+        };
+        Capability: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            connector_id: string;
+            /** Format: uuid */
+            connector_revision_id: string;
+            capability_key: string;
+            capability_version: number;
+            descriptor_hash: string;
+            /** @enum {string} */
+            effect_class: "READ" | "WRITE";
+            /** @enum {string} */
+            risk_class: "LOW" | "MEDIUM" | "HIGH";
+            /** @enum {string} */
+            idempotency_support: "NONE" | "KEY" | "NATURAL";
+            /** @enum {string} */
+            reconcile_support: "NONE" | "LOOKUP_BY_IDEMPOTENCY_KEY" | "LOOKUP_BY_MARKER";
+            /** @enum {string} */
+            external_fencing: "NONE" | "VERSION_PRECONDITION" | "CONDITIONAL_UPDATE";
+            absence_is_authoritative: boolean;
+            /** @enum {string} */
+            credential_class: "READ" | "WRITE";
+            verification_capability_id: string | null;
+            /** @enum {string} */
+            verification_guarantee: "INDEPENDENT_CREDENTIAL" | "SAME_CREDENTIAL";
+            /** @enum {string} */
+            freshness: "SOURCE_CHECK" | "NONE";
+            input_schema: components["schemas"]["JsonDocument"];
+            output_schema: components["schemas"]["JsonDocument"];
+            data_classification: components["schemas"]["Classification"];
+            validation_state: components["schemas"]["ConnectorLifecycleState"];
+            health_state: components["schemas"]["HealthState"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        CircuitState: "CLOSED" | "OPEN" | "HALF_OPEN";
+        /** @enum {string} */
+        Classification: "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED";
+        ClassificationRule: {
+            rule_id: string;
+            entity_type: string;
+            field?: string;
+            data_class: components["schemas"]["Classification"];
+            /** @enum {string} */
+            handling: "ALLOW" | "MASK" | "PSEUDONYMIZE" | "BLOCK";
+        };
         Command: {
             /** Format: uuid */
             command_id: string;
@@ -1043,22 +1316,323 @@ export interface components {
         };
         /** @enum {string} */
         CommandType: "PAUSE" | "RESUME" | "CANCEL" | "CLARIFY" | "REVISE_GOAL" | "REPLAN" | "REVOKE_CAPABILITY" | "ADJUST_BUDGET";
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Connector: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        ConnectorRevision: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Contract: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md. */
-        ContractDraft: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        ContractRevision: Record<string, never>;
-        ContractRevisionSummary: Record<string, never>;
+        Connector: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            protocol: "SQL" | "FILE" | "REST" | "MCP" | "BUILTIN";
+            current_revision_id: string | null;
+            effective_state: components["schemas"]["ConnectorLifecycleState"] | "ACTIVE";
+            latest_revision: components["schemas"]["ConnectorRevision"] | null;
+            health: components["schemas"]["ConnectorHealth"] | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        ConnectorCreate: {
+            name: string;
+            /** @enum {string} */
+            protocol: "SQL" | "FILE" | "REST" | "MCP" | "BUILTIN";
+            config: components["schemas"]["JsonDocument"];
+            read_secret_ref: components["schemas"]["SecretRef"];
+            write_secret_ref?: components["schemas"]["SecretRef"];
+            network_scopes: string[];
+        };
+        ConnectorDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            protocol: "SQL" | "FILE" | "REST" | "MCP" | "BUILTIN";
+            current_revision_id: string | null;
+            effective_state: components["schemas"]["ConnectorLifecycleState"] | "ACTIVE";
+            latest_revision: components["schemas"]["ConnectorRevision"] | null;
+            health: components["schemas"]["ConnectorHealth"] | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+            revisions: components["schemas"]["ConnectorRevision"][];
+            capabilities: components["schemas"]["Capability"][];
+            latest_validation: components["schemas"]["ValidationReport"] | null;
+        };
+        ConnectorHealth: {
+            health_state: components["schemas"]["HealthState"];
+            circuit_state: components["schemas"]["CircuitState"];
+            last_probe_at: string | null;
+            detail_code: string | null;
+        };
+        /** @enum {string} */
+        ConnectorLifecycleState: "DISCONNECTED" | "REGISTERED" | "VALIDATING" | "VALIDATED" | "FAILED" | "SHADOW_READY" | "REVOKED" | "STALE";
+        ConnectorRevision: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            connector_id: string;
+            revision_no: number;
+            lifecycle_state: components["schemas"]["ConnectorLifecycleState"];
+            config: components["schemas"]["JsonDocument"];
+            config_hash: string;
+            manifest_hash: string;
+            adapter_fingerprint: string;
+            read_secret_ref: components["schemas"]["SecretRef"];
+            write_secret_ref: components["schemas"]["SecretRef"] | null;
+            network_scopes: string[];
+            /** @enum {string} */
+            trust_state: "VERIFIED" | "UNVERIFIED";
+            validated_at: string | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revoked_at: string | null;
+            revoke_reason: string | null;
+        };
+        ConnectorRevisionCreate: {
+            config: components["schemas"]["JsonDocument"];
+            read_secret_ref: components["schemas"]["SecretRef"];
+            write_secret_ref?: components["schemas"]["SecretRef"];
+            network_scopes: string[];
+            base_revision_no: number;
+        };
+        ConnectorValidateRequest: {
+            /** Format: uuid */
+            revision_id: string;
+        };
+        ContextBudgetView: {
+            context_limit: number;
+            output_reserve: number;
+            safety_margin: number;
+            working_input_limit: number;
+            granted: {
+                [key: string]: number;
+            };
+        };
+        ContextDependencyRef: {
+            dep_type: string;
+            dep_id: string;
+            revision_no: number;
+        };
+        /** @description Metadata only. Prompt text is never returned. */
+        ContextEnvelopeView: {
+            /** Format: uuid */
+            envelope_id: string;
+            step_id: string | null;
+            plan_revision_no: number;
+            envelope_hash: string;
+            dependency_vector_hash: string;
+            composition: components["schemas"]["ContextSectionView"][];
+            fact_revisions: components["schemas"]["ContextFactRef"][];
+            selected_capability_ids: string[];
+            notes: components["schemas"]["ContextNote"][];
+            token_budget: number;
+            estimated_input_tokens: number;
+            input_tokens: components["schemas"]["Count"];
+            invalidated_at: string | null;
+            invalidation_reason: string | null;
+            dependency_revisions: components["schemas"]["ContextDependencyRef"][];
+            budget: components["schemas"]["ContextBudgetView"] | null;
+            sanitization: {
+                [key: string]: number;
+            };
+            destination_class: components["schemas"]["Classification"] | null;
+            estimator: string | null;
+            model_calls: components["schemas"]["ContextModelCall"][];
+            /** Format: date-time */
+            created_at: string;
+        };
+        ContextFactRef: {
+            /** Format: uuid */
+            entity_id: string;
+            revision_no: number;
+            provenance_ref: string | null;
+        };
+        ContextModelCall: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            model_profile_id: string;
+            /** @enum {string} */
+            outcome: "PROPOSAL" | "FAILED" | "DISCARDED_STALE";
+            failure_code: string | null;
+            reserved_tokens: number;
+            usage: components["schemas"]["Usage"];
+            /** Format: date-time */
+            started_at: string;
+            finished_at: string | null;
+        };
+        ContextNote: {
+            /** @enum {string} */
+            kind: "COMPACTION" | "RETRIEVAL" | "INVALIDATION";
+            code: string;
+            detail: string | null;
+        };
+        ContextSectionView: {
+            /** @enum {string} */
+            kind: "TRUSTED_INSTRUCTIONS" | "TASK_STATE" | "TOOL_SCHEMAS" | "EVIDENCE" | "HISTORY";
+            item_count: number;
+            estimated_tokens: number;
+        };
+        Contract: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            latest_published_revision_id: string | null;
+            draft_revision_id: string | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        ContractCreate: {
+            name: string;
+            draft: components["schemas"]["ContractDraft"];
+        };
+        ContractDiff: {
+            from_revision_no: number;
+            to_revision_no: number;
+            changes: components["schemas"]["ContractDiffChange"][];
+        };
+        ContractDiffChange: {
+            path: string;
+            before: components["schemas"]["JsonValue"];
+            after: components["schemas"]["JsonValue"];
+        };
+        ContractDraft: {
+            input_schema: components["schemas"]["JsonDocument"];
+            output_schema: components["schemas"]["JsonDocument"];
+            business_assertions: {
+                [key: string]: components["schemas"]["BusinessAssertion"];
+            };
+            budgets: {
+                [key: string]: number;
+            };
+            default_mode: components["schemas"]["RunMode"];
+            approval_policy: components["schemas"]["ApprovalPolicy"];
+            evaluation_requirements: components["schemas"]["EvaluationRequirements"];
+            step_graph: components["schemas"]["StepGraph"];
+            capability_ids: string[];
+            /** Format: uuid */
+            prompt_version_id: string;
+            /** Format: uuid */
+            model_profile_id: string;
+            /** Format: uuid */
+            policy_version_id: string;
+            /** Format: uuid */
+            privacy_version_id: string;
+        };
+        ContractDraftCreate: {
+            /** Format: uuid */
+            base_revision_id?: string;
+        };
+        ContractPublishRequest: {
+            /** Format: uuid */
+            draft_revision_id: string;
+            expected_content_hash: string;
+        };
+        ContractRevision: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contract_id: string;
+            revision_no: number;
+            /** @enum {string} */
+            state: "DRAFT" | "PUBLISHED";
+            input_schema: components["schemas"]["JsonDocument"];
+            output_schema: components["schemas"]["JsonDocument"];
+            business_assertions: {
+                [key: string]: components["schemas"]["BusinessAssertion"];
+            };
+            budgets: {
+                [key: string]: number;
+            };
+            default_mode: components["schemas"]["RunMode"];
+            approval_policy: components["schemas"]["ApprovalPolicy"];
+            evaluation_requirements: components["schemas"]["EvaluationRequirements"];
+            step_graph: components["schemas"]["StepGraph"];
+            capability_ids: string[];
+            /** Format: uuid */
+            prompt_version_id: string;
+            /** Format: uuid */
+            model_profile_id: string;
+            /** Format: uuid */
+            policy_version_id: string;
+            /** Format: uuid */
+            privacy_version_id: string;
+            content_hash: string;
+            published_at: string | null;
+            published_by: string | null;
+            validation: components["schemas"]["ContractValidation"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        ContractRevisionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contract_id: string;
+            revision_no: number;
+            /** @enum {string} */
+            state: "DRAFT" | "PUBLISHED";
+            content_hash: string;
+            /** Format: uuid */
+            prompt_version_id: string;
+            /** Format: uuid */
+            model_profile_id: string;
+            /** Format: uuid */
+            policy_version_id: string;
+            /** Format: uuid */
+            privacy_version_id: string;
+            published_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        ContractValidation: {
+            valid: boolean;
+            issues: components["schemas"]["ContractValidationIssue"][];
+        };
+        ContractValidationIssue: {
+            path: string;
+            code: string;
+            /** @enum {string} */
+            severity: "ERROR" | "WARNING";
+            message: string;
+        };
         /** @description value is null if and only if state is UNKNOWN */
         Count: {
             value: number | null;
             /** @enum {string} */
             state: "ESTIMATED" | "ACTUAL" | "UNKNOWN";
+        };
+        CustomRecognizer: {
+            recognizer_id: string;
+            /** @enum {string} */
+            kind: "REGEX" | "DENY_LIST";
+            pattern: string;
+            data_class: components["schemas"]["Classification"];
+        };
+        DestinationRule: {
+            destination: string;
+            max_data_class: components["schemas"]["Classification"];
         };
         ErrorEnvelope: {
             /** @enum {string} */
@@ -1074,11 +1648,153 @@ export interface components {
             code: string;
             message: string;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        EvalDataset: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        EvalRun: Record<string, never>;
-        EvalRunSummary: Record<string, never>;
+        EvalBaselineComparison: {
+            /** Format: uuid */
+            baseline_run_id: string;
+            pass_rate_delta: string | null;
+            regressions: number;
+        };
+        EvalCaseFailure: {
+            case_key: string;
+            /** @enum {string} */
+            outcome: "FAIL" | "INCONCLUSIVE" | "ERROR";
+            reason_code: string | null;
+        };
+        EvalCaseInput: {
+            case_key: string;
+            /** @enum {string} */
+            split: "TRAIN_DEV" | "HOLDOUT";
+            adversarial?: boolean;
+            /** Format: uuid */
+            input_artifact_id: string;
+            expected: components["schemas"]["JsonDocument"];
+            assertions: string[];
+            /** Format: uuid */
+            feedback_id?: string;
+        };
+        EvalDataset: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version_no: number;
+            content_hash: string;
+            /** @enum {string} */
+            designation: "SYNTHETIC" | "PUBLIC" | "SANITIZED_FEEDBACK";
+            provenance: components["schemas"]["EvalProvenance"];
+            data_handling: string;
+            case_count: number;
+            holdout_count: number;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        EvalDatasetCreate: {
+            name: string;
+            /** @enum {string} */
+            designation: "SYNTHETIC" | "PUBLIC" | "SANITIZED_FEEDBACK";
+            cases?: components["schemas"]["EvalCaseInput"][];
+            /** Format: uuid */
+            artifact_id?: string;
+            provenance: components["schemas"]["EvalProvenance"];
+            data_handling: string;
+        } & (unknown | unknown);
+        EvalEnvironment: {
+            app_version: string;
+            runtime: string;
+            model_profile_id: string | null;
+        };
+        /** @enum {string} */
+        EvalKind: "OFFLINE" | "SHADOW" | "REGRESSION" | "ADVERSARIAL" | "REPLAY";
+        EvalProvenance: {
+            source: string;
+            description?: string;
+        };
+        EvalRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            dataset_id: string;
+            /** Format: uuid */
+            contract_revision_id: string;
+            kind: components["schemas"]["EvalKind"];
+            /** @enum {string} */
+            state: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "INCONCLUSIVE";
+            dataset_hash: string;
+            grader_hash: string;
+            config_hash: string;
+            snapshot_ref: string | null;
+            baseline_run_id: string | null;
+            replay_marker: boolean;
+            write_count: number;
+            summary: components["schemas"]["EvalSummary"] | null;
+            environment: components["schemas"]["EvalEnvironment"];
+            started_at: string | null;
+            finished_at: string | null;
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        EvalRunAccepted: {
+            /** Format: uuid */
+            eval_run_id: string;
+            status_link: string;
+        };
+        EvalRunCreate: {
+            /** Format: uuid */
+            dataset_id: string;
+            /** Format: uuid */
+            contract_revision_id: string;
+            kind: components["schemas"]["EvalKind"];
+            /** Format: uuid */
+            baseline_run_id?: string;
+            /** Format: uuid */
+            snapshot_ref?: string;
+        };
+        EvalRunSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            dataset_id: string;
+            /** Format: uuid */
+            contract_revision_id: string;
+            kind: components["schemas"]["EvalKind"];
+            /** @enum {string} */
+            state: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "INCONCLUSIVE";
+            baseline_run_id: string | null;
+            denominator: number | null;
+            passed: number | null;
+            started_at: string | null;
+            finished_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        /** @description pass_rate is null when the denominator is 0. */
+        EvalSummary: {
+            denominator: number;
+            passed: number;
+            failed: number;
+            inconclusive: number;
+            errored: number;
+            pass_rate: string | null;
+            critical_failures: number;
+            case_failures: components["schemas"]["EvalCaseFailure"][];
+            baseline: components["schemas"]["EvalBaselineComparison"] | null;
+            usage: components["schemas"]["Usage"] | null;
+            known_limitations: string[];
+        };
+        EvaluationRequirements: {
+            required_kinds?: components["schemas"]["EvalKind"][];
+            min_cases?: number;
+            min_pass_rate?: string;
+        };
         /** @description SSE message: `id: <sequence>`, `event: <type>`, `data: <JSON RunEvent>`. Heartbeat is a comment line (: keepalive). */
         EventStreamMessage: string;
         EvidenceRef: {
@@ -1087,39 +1803,224 @@ export interface components {
             locator: string | null;
             revision: number | null;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Feedback: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Grant: Record<string, never>;
+        ExternalPrincipalRef: {
+            issuer: string;
+            subject: string;
+        };
+        Feedback: {
+            /** Format: uuid */
+            id: string;
+            run_id: string | null;
+            action_id: string | null;
+            /** @enum {string} */
+            kind: "PLAN" | "INCORRECT_RESULT" | "FAILURE" | "OTHER";
+            annotation: string;
+            sanitized: boolean;
+            /** @enum {string} */
+            review_state: "PENDING" | "ACCEPTED" | "REJECTED";
+            reviewed_by: string | null;
+            reviewed_at: string | null;
+            /** Format: uuid */
+            submitted_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        FeedbackCreate: {
+            /** Format: uuid */
+            run_id?: string;
+            /** Format: uuid */
+            action_id?: string;
+            /** @enum {string} */
+            kind: "PLAN" | "INCORRECT_RESULT" | "FAILURE" | "OTHER";
+            annotation: string;
+        };
+        FeedbackReview: {
+            /** @enum {string} */
+            decision: "ACCEPT" | "REJECT";
+            sanitized_annotation?: string;
+            reason: string;
+        };
+        Grant: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            principal_id: string;
+            permission: string;
+            resource_type: string;
+            resource_id: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "REVOKED";
+            expires_at: string | null;
+            /** Format: uuid */
+            granted_by: string;
+            revoked_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        GrantCreate: {
+            /** Format: uuid */
+            principal_id: string;
+            permission: string;
+            resource_type: string;
+            /** Format: uuid */
+            resource_id?: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        HealthComponent: {
+            name: string;
+            state: components["schemas"]["HealthState"];
+            /** Format: date-time */
+            checked_at: string;
+        };
+        HealthDetail: {
+            components: components["schemas"]["HealthComponent"][];
+        };
+        /** @enum {string} */
+        HealthState: "healthy" | "degraded" | "unavailable" | "unknown";
+        /** @description Bounded JSON object. The server validates depth, size (at most 64 KiB) and forbidden top-level keys. */
+        JsonDocument: Record<string, never>;
+        /** @description Any JSON value inside a contract diff change. */
+        JsonValue: string | number | boolean | Record<string, never> | unknown[] | null;
         Link: {
             href: string;
         };
         Me: {
-            /** @description PrincipalRef */
-            principal: unknown;
-            workspace_id: unknown;
-            roles: unknown[];
-            permissions: unknown[];
+            principal: components["schemas"]["PrincipalRef"];
+            /** Format: uuid */
+            workspace_id: string;
+            roles: string[];
+            permissions: string[];
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Membership: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        ModelProfile: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md. */
-        ModelProfileCreate: Record<string, never>;
+        Membership: {
+            /** Format: uuid */
+            id: string;
+            principal: components["schemas"]["PrincipalRef"];
+            role_key: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "REVOKED";
+            /** Format: uuid */
+            granted_by: string;
+            revoked_by: string | null;
+            revoked_at: string | null;
+            reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        MembershipCreate: {
+            principal_ref: components["schemas"]["ExternalPrincipalRef"];
+            role_key: string;
+        };
+        MembershipUpdate: {
+            /** @enum {string} */
+            status?: "REVOKED";
+            role_key?: string;
+            reason: string;
+        } | unknown | unknown;
+        ModelCapabilities: {
+            structured_output: boolean;
+            reasoning_tokens?: boolean;
+            cached_tokens?: boolean;
+        };
+        ModelCost: {
+            input_per_mtok: string | null;
+            output_per_mtok: string | null;
+            currency: string | null;
+            /** @enum {string} */
+            state: "KNOWN" | "UNKNOWN";
+        };
+        ModelProfile: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version_no: number;
+            fingerprint: string;
+            /** Format: uuid */
+            author: string;
+            /** @enum {string} */
+            lifecycle: "DRAFT" | "APPROVED" | "RETIRED";
+            provider: string;
+            model_id: string;
+            capabilities: components["schemas"]["ModelCapabilities"];
+            region: string | null;
+            context_limit_tokens: number;
+            max_output_tokens: number;
+            temperature: string | null;
+            tokenizer_strategy: string;
+            cost: components["schemas"]["ModelCost"];
+            allowed_destination_class: components["schemas"]["Classification"];
+            fallback_profile_id: string | null;
+            secret_ref: components["schemas"]["SecretRef"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        ModelProfileCreate: {
+            name: string;
+            provider: string;
+            model_id: string;
+            capabilities: components["schemas"]["ModelCapabilities"];
+            region?: string;
+            context_limit_tokens: number;
+            max_output_tokens: number;
+            temperature?: string;
+            tokenizer_strategy: string;
+            cost?: components["schemas"]["ModelCost"];
+            allowed_destination_class: components["schemas"]["Classification"];
+            /** Format: uuid */
+            fallback_profile_id?: string;
+            secret_ref: components["schemas"]["SecretRef"];
+            base_version_no?: number;
+        };
         Money: {
             amount: string;
             currency: string;
         };
+        /** @description Unknown is never reported as zero. */
         Operations: {
-            window: unknown;
-            sample_count: unknown;
-            metrics: unknown[];
-            queues: unknown;
-            circuit_states: unknown;
-            connector_health: unknown;
-            recovery_status: unknown;
-            freshness: unknown;
+            window: string;
+            sample_count: components["schemas"]["Count"];
+            metrics: components["schemas"]["OperationsMetric"][];
+            queues: components["schemas"]["OperationsQueue"][];
+            connectors: components["schemas"]["OperationsConnector"][];
+            recovery_status: components["schemas"]["OperationsRecovery"];
+            freshness: components["schemas"]["OperationsFreshness"];
+        };
+        OperationsConnector: {
+            /** Format: uuid */
+            connector_revision_id: string;
+            health_state: components["schemas"]["HealthState"];
+            circuit_state: components["schemas"]["CircuitState"];
+        };
+        OperationsFreshness: {
+            /** Format: date-time */
+            computed_at: string;
+            max_age_seconds: number;
+        };
+        OperationsMetric: {
+            name: string;
+            value: string | null;
+            /** @enum {string} */
+            state: "MEASURED" | "UNKNOWN" | "UNAVAILABLE";
+            unit: string;
+        };
+        OperationsQueue: {
+            name: string;
+            depth: components["schemas"]["Count"];
+            oldest_age_seconds: components["schemas"]["Count"];
+        };
+        OperationsRecovery: {
+            /** @enum {string} */
+            state: "OK" | "DEGRADED" | "UNKNOWN";
+            pending_reconciliations: components["schemas"]["Count"];
         };
         Page_ActionView: {
             items: components["schemas"]["ActionView"][];
@@ -1205,12 +2106,37 @@ export interface components {
             items: components["schemas"]["Workspace"][];
             next_cursor: string | null;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        Policy: Record<string, never>;
+        Policy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version_no: number;
+            fingerprint: string;
+            /** Format: uuid */
+            author: string;
+            /** @enum {string} */
+            lifecycle: "DRAFT" | "APPROVED" | "RETIRED";
+            rules: components["schemas"]["PolicyRule"][];
+            diff_from_version_no: number | null;
+            diff_summary: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
         PolicyCreate: {
-            name: unknown;
-            rules: unknown;
-            base_version_no: unknown;
+            name: string;
+            rules: components["schemas"]["PolicyRule"][];
+            base_version_no?: number;
+        };
+        /** @description An absent selector matches anything and is allowed only on HARD_DENY. ALLOW and APPROVAL name capabilities, destinations and data_classes (default deny). */
+        PolicyRule: {
+            rule_id: string;
+            /** @enum {string} */
+            effect: "ALLOW" | "APPROVAL" | "HARD_DENY";
+            capabilities?: string[];
+            destinations?: string[];
+            data_classes?: ("PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "PII" | "RESTRICTED")[];
+            modes?: components["schemas"]["RunMode"][];
+            effects?: ("READ" | "WRITE")[];
         };
         PrincipalRef: {
             /** Format: uuid */
@@ -1219,20 +2145,67 @@ export interface components {
             /** @enum {string} */
             kind: "HUMAN" | "SERVICE";
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        PrivacyPolicy: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md. */
-        PrivacyPolicyCreate: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        PromptVersion: Record<string, never>;
-        /** @description Skeleton. Fields follow DATA_MODEL.md. */
-        PromptVersionCreate: Record<string, never>;
+        PrivacyPolicy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version_no: number;
+            fingerprint: string;
+            /** Format: uuid */
+            author: string;
+            /** @enum {string} */
+            lifecycle: "DRAFT" | "APPROVED" | "RETIRED";
+            classification_rules: components["schemas"]["ClassificationRule"][];
+            recognizer_config: components["schemas"]["RecognizerConfig"];
+            destination_allowlist: components["schemas"]["DestinationRule"][];
+            /** Format: date-time */
+            created_at: string;
+        };
+        PrivacyPolicyCreate: {
+            name: string;
+            classification_rules: components["schemas"]["ClassificationRule"][];
+            recognizer_config: components["schemas"]["RecognizerConfig"];
+            destination_allowlist: components["schemas"]["DestinationRule"][];
+            base_version_no?: number;
+        };
+        PromptVersion: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version_no: number;
+            fingerprint: string;
+            /** Format: uuid */
+            author: string;
+            /** @enum {string} */
+            lifecycle: "DRAFT" | "APPROVED" | "RETIRED";
+            /** Format: uuid */
+            template_ref: string;
+            variables_schema: components["schemas"]["JsonDocument"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        PromptVersionCreate: {
+            name: string;
+            /** Format: uuid */
+            template_ref: string;
+            variables_schema: components["schemas"]["JsonDocument"];
+            base_version_no?: number;
+        };
+        ReasonRequest: {
+            reason: string;
+        };
         ReceiptView: {
             external_reference: string | null;
             /** @enum {string} */
             verification_state: "PENDING" | "VERIFIED_SUCCESS" | "VERIFIED_NO_EFFECT" | "DISCREPANCY" | "UNKNOWN";
             verified_at: string | null;
             attested: boolean;
+        };
+        /** @description The privacy filter always fails closed. No field switches that off. */
+        RecognizerConfig: {
+            entities: string[];
+            min_score: string;
+            custom_recognizers: components["schemas"]["CustomRecognizer"][];
         };
         /** @description evidence_refs is required for CONFIRM_* resolutions */
         ReconcileRequest: {
@@ -1303,6 +2276,15 @@ export interface components {
                 commands: components["schemas"]["Link"];
             };
         };
+        RunAccepted: {
+            /** Format: uuid */
+            run_id: string;
+            /** @enum {string} */
+            status: "QUEUED";
+            status_link: string;
+            events_link: string;
+            revision: number;
+        };
         RunBudget: {
             /** @enum {string} */
             kind: "TOKENS" | "COST" | "WALL_TIME_MS" | "STEPS" | "MODEL_CALLS" | "TOOL_CALLS" | "RETRIES" | "OUTPUT_BYTES";
@@ -1311,6 +2293,12 @@ export interface components {
             consumed: string;
             unknown_usage_charged: string;
             currency: string | null;
+        };
+        RunContext: {
+            /** Format: uuid */
+            run_id: string;
+            step_id: string | null;
+            envelopes: components["schemas"]["ContextEnvelopeView"][];
         };
         RunCreate: {
             /** Format: uuid */
@@ -1322,7 +2310,7 @@ export interface components {
                 [key: string]: number;
             };
         };
-        /** @description Either sanitized data (bounded) or data_ref (a scoped artifact reference) */
+        /** @description Exactly one of data and data_ref is present (API-S-01). */
         RunEvent: {
             /** Format: uuid */
             event_id: string;
@@ -1340,17 +2328,96 @@ export interface components {
             /** Format: uuid */
             attempt_id?: string;
             trace_id?: string;
-            data?: Record<string, never>;
-            data_ref?: Record<string, never>;
+            data?: components["schemas"]["RunEventData"];
+            data_ref?: components["schemas"]["ArtifactRef"];
+        } & (unknown | unknown);
+        RunEventData: components["schemas"]["RunEventDataRunCreated"] | components["schemas"]["RunEventDataStatusChanged"] | components["schemas"]["RunEventDataCommandAccepted"] | components["schemas"]["RunEventDataCommandApplied"] | components["schemas"]["RunEventDataCommandRejected"] | components["schemas"]["RunEventDataStepStarted"] | components["schemas"]["RunEventDataStepFinished"] | components["schemas"]["RunEventDataOther"];
+        RunEventDataCommandAccepted: {
+            /** Format: uuid */
+            command_id: string;
+            command_seq: number;
+            type: components["schemas"]["CommandType"];
+        };
+        RunEventDataCommandApplied: {
+            /** Format: uuid */
+            command_id: string;
+            command_type: components["schemas"]["CommandType"];
+            boundary: string;
+        };
+        RunEventDataCommandRejected: {
+            /** Format: uuid */
+            command_id: string;
+            reason_code: string;
+            boundary: string;
+        };
+        /** @description Scalar values only. The data shape of the remaining event types is added with the handler that emits them (additive, API-S-02). */
+        RunEventDataOther: {
+            [key: string]: string | number | boolean | null;
+        };
+        RunEventDataRunCreated: {
+            /** @enum {string} */
+            status: "QUEUED";
+            mode: components["schemas"]["RunMode"];
+            /** Format: uuid */
+            contract_revision_id: string;
+        };
+        RunEventDataStatusChanged: {
+            from: components["schemas"]["RunStatus"];
+            to: components["schemas"]["RunStatus"];
+            event: string;
+            reason_code: string | null;
+        };
+        RunEventDataStepFinished: {
+            kind: string;
+            ok?: boolean;
+            reason_code?: string | null;
+            outcome?: string;
+        };
+        RunEventDataStepStarted: {
+            kind: string;
         };
         /** @enum {string} */
-        RunEventType: "run.created" | "run.status_changed" | "plan.revised" | "proposal.received" | "proposal.rejected" | "clarification.requested" | "action.status_changed" | "approval.requested" | "approval.decided" | "approval.invalidated" | "attempt.started" | "attempt.finished" | "receipt.recorded" | "command.accepted" | "command.delivered" | "command.applied" | "command.rejected" | "reconciliation.required" | "reconciliation.resolved" | "budget.updated" | "context.built" | "connector.health_changed" | "activation.changed" | "activation.invalidated";
+        RunEventType: "run.created" | "run.status_changed" | "plan.revised" | "proposal.received" | "proposal.rejected" | "clarification.requested" | "action.status_changed" | "approval.requested" | "approval.decided" | "approval.invalidated" | "attempt.started" | "attempt.finished" | "receipt.recorded" | "command.accepted" | "command.delivered" | "command.applied" | "command.rejected" | "reconciliation.required" | "reconciliation.resolved" | "budget.updated" | "context.built" | "connector.health_changed" | "activation.changed" | "activation.invalidated" | "step.started" | "step.finished";
         /** @enum {string} */
         RunMode: "live" | "shadow" | "dry_run";
         /** @enum {string} */
         RunStatus: "CREATED" | "QUEUED" | "PLANNING" | "VALIDATING" | "AWAITING_APPROVAL" | "EXECUTING" | "VERIFYING" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "CANCEL_REQUESTED" | "NEEDS_RECONCILIATION" | "COMPLETED" | "FAILED" | "DENIED" | "CANCELLED" | "EXPIRED";
+        /** @description Secret reference by name. ref is required unless provider is "none". No field can carry a value. */
+        SecretRef: {
+            provider: string;
+            ref?: string;
+            version?: string | null;
+        };
+        StepGraph: {
+            steps?: components["schemas"]["StepNode"][];
+            context?: components["schemas"]["StepGraphContext"];
+        };
+        StepGraphContext: {
+            field_allowlist?: {
+                [key: string]: string[];
+            };
+            constraints?: string[];
+        };
+        StepNode: {
+            step_key: string;
+            title: string;
+            capability_ids: string[];
+            depends_on: string[];
+        };
+        StreamClosing: {
+            /** @enum {string} */
+            reason: "AUTH_EXPIRED" | "PERMISSION_REVOKED" | "SESSION_REVOKED" | "SLOW_CLIENT" | "SHUTDOWN" | "RUN_UNAVAILABLE";
+        };
         /** @enum {string} */
         StreamControlType: "stream.snapshot_required" | "stream.closing";
+        StreamSnapshotRequired: {
+            /** @enum {string} */
+            reason: "CURSOR_EXPIRED";
+        };
+        SwitchWorkspaceRequest: {
+            /** Format: uuid */
+            workspace_id: string;
+        };
         Usage: {
             input_tokens: components["schemas"]["Count"];
             output_tokens: components["schemas"]["Count"];
@@ -1364,13 +2431,78 @@ export interface components {
             };
             latency_ms: number | null;
         };
-        Workspace: {
-            id: unknown;
-            slug: unknown;
-            display_name: unknown;
+        ValidationAccepted: {
+            /** Format: uuid */
+            validation_id: string;
+            status_link: string;
         };
-        /** @description Skeleton. Fields follow DATA_MODEL.md minus tenant ID, secret material and internal lease fields. */
-        WorkspaceSettings: Record<string, never>;
+        ValidationCheck: {
+            check_id: string;
+            /** @enum {string} */
+            outcome: "PASS" | "FAIL" | "INCONCLUSIVE";
+            critical: boolean;
+            detail_code: string | null;
+        };
+        ValidationReport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            subject_type: "CONNECTOR_REVISION" | "CONTRACT_REVISION";
+            /** Format: uuid */
+            subject_id: string;
+            /** @enum {string} */
+            outcome: "PENDING" | "PASSED" | "FAILED" | "INCONCLUSIVE";
+            checks: components["schemas"]["ValidationCheck"][];
+            not_tested: string[];
+            config_hash: string;
+            /** Format: date-time */
+            started_at: string;
+            finished_at: string | null;
+            artifact_id: string | null;
+            /** Format: uuid */
+            requested_by: string;
+        };
+        Workspace: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            display_name: string;
+        };
+        /** @description null means not configured and is treated as deny where a quota must exist. */
+        WorkspaceQuotas: {
+            max_concurrent_runs: number | null;
+            max_runs_per_hour: number | null;
+            max_artifact_bytes_each: number | null;
+            max_artifact_bytes_total: number | null;
+        };
+        WorkspaceQuotasUpdate: {
+            max_concurrent_runs?: number | null;
+            max_runs_per_hour?: number | null;
+            max_artifact_bytes_each?: number | null;
+            max_artifact_bytes_total?: number | null;
+        };
+        WorkspaceSettings: {
+            quotas: components["schemas"]["WorkspaceQuotas"];
+            run_budget_ceilings: {
+                [key: string]: string;
+            };
+            retention_days: {
+                [key: string]: number;
+            };
+            updated_by: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            revision: number;
+        };
+        WorkspaceSettingsUpdate: {
+            quotas?: components["schemas"]["WorkspaceQuotasUpdate"];
+            run_budget_ceilings?: {
+                [key: string]: string;
+            };
+            retention_days?: {
+                [key: string]: number;
+            };
+        };
     };
     responses: never;
     parameters: {
@@ -1393,6 +2525,94 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    api_007: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 204 without a body. The session is revoked and both cookies are cleared. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     api_003: {
         parameters: {
             query?: never;
@@ -1404,16 +2624,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description { components: [{ name, state: healthy|degraded|unavailable|unknown, checked_at }] }, no host or credential data */
+            /** @description HealthDetail, no host or credential data */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        components: unknown[];
-                    };
+                    "application/json": components["schemas"]["HealthDetail"];
                 };
             };
         };
@@ -1455,7 +2673,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description { status: "ready"|"not_ready" }, no dependency detail, no secrets */
+            /** @description { status: "ready" }, no dependency detail, no secrets */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -1464,11 +2682,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status: "ready" | "not_ready";
+                        status: "ready";
                     };
                 };
             };
-            /** @description Error */
+            /** @description Codes: SERVICE_UNAVAILABLE */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -1653,7 +2871,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
-                status?: string;
+                status?: "ACTIVE" | "STALE" | "REVOKED" | "EXPIRED";
                 contract_id?: string;
             };
             header?: {
@@ -1755,13 +2973,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    contract_revision_id: unknown;
-                    eval_run_id: unknown;
-                    capability_ids: unknown;
-                    expires_at: unknown;
-                    scope: unknown;
-                };
+                "application/json": components["schemas"]["ActivationCreate"];
             };
         };
         responses: {
@@ -1904,10 +3116,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description string(1..2000) */
-                    reason: unknown;
-                };
+                "application/json": components["schemas"]["ReasonRequest"];
             };
         };
         responses: {
@@ -2600,7 +3809,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": Record<string, never>;
+                "multipart/form-data": components["schemas"]["ArtifactUpload"];
                 "application/octet-stream": string;
             };
         };
@@ -2743,7 +3952,7 @@ export interface operations {
     api_100: {
         parameters: {
             query?: {
-                download?: string;
+                download?: boolean;
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -2956,15 +4165,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    filter: unknown;
-                    /** @enum {string} */
-                    format: "ndjson" | "csv";
-                };
+                "application/json": components["schemas"]["AuditExportCreate"];
             };
         };
         responses: {
-            /** @description 202 AuditExport { id, state: REQUESTED, status_link }. CSV applies formula-injection protection. */
+            /** @description 202 AuditExport (state REQUESTED, links.self is the status link). CSV applies formula-injection protection. */
             202: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -3172,7 +4377,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
                 connector_id?: string;
-                effect_class?: string;
+                effect_class?: "READ" | "WRITE";
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -3266,8 +4471,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
-                protocol?: string;
-                lifecycle_state?: string;
+                protocol?: "SQL" | "FILE" | "REST" | "MCP" | "BUILTIN";
+                lifecycle_state?: "DISCONNECTED" | "REGISTERED" | "VALIDATING" | "VALIDATED" | "FAILED" | "SHADOW_READY" | "REVOKED" | "STALE";
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -3368,15 +4573,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    name: unknown;
-                    protocol: unknown;
-                    /** @description object (safe config) */
-                    config: unknown;
-                    read_secret_ref: Record<string, never>;
-                    write_secret_ref?: Record<string, never>;
-                    network_scopes: unknown;
-                };
+                "application/json": components["schemas"]["ConnectorCreate"];
             };
         };
         responses: {
@@ -3516,7 +4713,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Connector with revisions list, capabilities, health, validation summary, safe config, secret reference names only (never values) */
+            /** @description ConnectorDetail with revisions list, capabilities, health, latest validation report, safe config, secret reference names only (never values) */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -3525,7 +4722,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Connector"];
+                    "application/json": components["schemas"]["ConnectorDetail"];
                 };
             };
             /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
@@ -3618,13 +4815,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    config: unknown;
-                    read_secret_ref: unknown;
-                    write_secret_ref?: unknown;
-                    network_scopes: unknown;
-                    base_revision_no: unknown;
-                };
+                "application/json": components["schemas"]["ConnectorRevisionCreate"];
             };
         };
         responses: {
@@ -3792,9 +4983,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    reason: unknown;
-                };
+                "application/json": components["schemas"]["ReasonRequest"];
             };
         };
         responses: {
@@ -3959,13 +5148,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    revision_id: unknown;
-                };
+                "application/json": components["schemas"]["ConnectorValidateRequest"];
             };
         };
         responses: {
-            /** @description 202 { validation_id, status_link }, runs LLD STM-C-02 */
+            /** @description 202 ValidationAccepted, runs LLD STM-C-02. Poll status_link (API-017). */
             202: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -3974,10 +5161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        validation_id: unknown;
-                        status_link: unknown;
-                    };
+                    "application/json": components["schemas"]["ValidationAccepted"];
                 };
             };
             /** @description IDEMPOTENCY_KEY_REQUIRED */
@@ -4092,6 +5276,99 @@ export interface operations {
             };
         };
     };
+    api_017: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                id: string;
+                validation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ValidationReport. The outcome is PENDING until the validation workflow completes and the report is immutable afterwards. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationReport"];
+                };
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     api_020: {
         parameters: {
             query?: {
@@ -4198,11 +5475,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    name: unknown;
-                    /** @description ContractDraft */
-                    draft: unknown;
-                };
+                "application/json": components["schemas"]["ContractCreate"];
             };
         };
         responses: {
@@ -4329,11 +5602,110 @@ export interface operations {
             };
         };
     };
+    api_027: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contract with the latest published and the open draft revision IDs */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"];
+                };
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     api_025: {
         parameters: {
             query: {
-                from: string;
-                to: string;
+                from: number;
+                to: number;
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -4345,7 +5717,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description { changes: [{ path, before, after }] } (compare) */
+            /** @description ContractDiff (compare) */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -4353,9 +5725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        changes: unknown[];
-                    };
+                    "application/json": components["schemas"]["ContractDiff"];
                 };
             };
             /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
@@ -4590,6 +5960,185 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Codes: NOT_IMPLEMENTED */
+            501: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    api_028: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Quoted revision, for example "8" */
+                "If-Match": components["parameters"]["IfMatch"];
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractDraftCreate"];
+            };
+        };
+        responses: {
+            /** @description 201 ContractRevision, a new DRAFT with the next revision_no, copied from the base revision (default: the latest published one). */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRevision"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Codes: STATE_CONFLICT */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "Retry-After": components["headers"]["Retry-After"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            412: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description OVERLOADED or SERVICE_UNAVAILABLE */
             503: {
                 headers: {
@@ -4620,10 +6169,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    draft_revision_id: unknown;
-                    expected_content_hash: unknown;
-                };
+                "application/json": components["schemas"]["ContractPublishRequest"];
             };
         };
         responses: {
@@ -5074,13 +6620,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    name: unknown;
-                    designation: unknown;
-                    cases: unknown[];
-                    provenance: unknown;
-                    data_handling: unknown;
-                };
+                "application/json": components["schemas"]["EvalDatasetCreate"];
             };
         };
         responses: {
@@ -5200,7 +6740,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
                 dataset_id?: string;
-                state?: string;
+                state?: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "INCONCLUSIVE";
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -5301,18 +6841,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    dataset_id: unknown;
-                    contract_revision_id: unknown;
-                    /** @description OFFLINE|SHADOW|REGRESSION|ADVERSARIAL|REPLAY */
-                    kind: unknown;
-                    baseline_run_id?: unknown;
-                    snapshot_ref?: unknown;
-                };
+                "application/json": components["schemas"]["EvalRunCreate"];
             };
         };
         responses: {
-            /** @description 202 { eval_run_id, status_link }. Shadow and replay runs use read-only credentials and cannot call historical write routes (INV-14). */
+            /** @description 202 EvalRunAccepted. Shadow and replay runs use read-only credentials and cannot call historical write routes (INV-14). */
             202: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -5321,10 +6854,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        eval_run_id: unknown;
-                        status_link: unknown;
-                    };
+                    "application/json": components["schemas"]["EvalRunAccepted"];
                 };
             };
             /** @description IDEMPOTENCY_KEY_REQUIRED */
@@ -5543,7 +7073,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
-                review_state?: string;
+                review_state?: "PENDING" | "ACCEPTED" | "REJECTED";
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -5644,17 +7174,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    run_id?: unknown;
-                    action_id?: unknown;
-                    kind: unknown;
-                    /** @description string(1..4000) */
-                    annotation: unknown;
-                };
+                "application/json": components["schemas"]["FeedbackCreate"];
             };
         };
         responses: {
-            /** @description 201 Feedback in review state PENDING (sanitized before storage) */
+            /** @description 201 Feedback in review state PENDING (screened before storage, never stored when the text holds an identifier or a secret) */
             201: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -5690,7 +7214,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            /** @description Codes: PRIVACY_BLOCKED */
             403: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -5714,7 +7238,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Codes: PRIVACY_BLOCKED */
+            /** @description Error */
             422: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -5780,12 +7304,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @enum {string} */
-                    decision: "ACCEPT" | "REJECT";
-                    sanitized_annotation?: unknown;
-                    reason: unknown;
-                };
+                "application/json": components["schemas"]["FeedbackReview"];
             };
         };
         responses: {
@@ -6042,13 +7561,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    principal_id: unknown;
-                    permission: unknown;
-                    resource_type: unknown;
-                    resource_id?: unknown;
-                    expires_at?: unknown;
-                };
+                "application/json": components["schemas"]["GrantCreate"];
             };
         };
         responses: {
@@ -6162,6 +7675,173 @@ export interface operations {
             };
         };
     };
+    api_117: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Quoted revision, for example "8" */
+                "If-Match": components["parameters"]["IfMatch"];
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description 200 Grant (status REVOKED). Bumps the revocation epoch. Enforced before the next sensitive read or dispatch. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden (CSRF_FAILED, ORIGIN_NOT_ALLOWED, FORBIDDEN) */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Codes: STATE_CONFLICT */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "Retry-After": components["headers"]["Retry-After"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            412: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     api_004: {
         parameters: {
             query?: never;
@@ -6173,7 +7853,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Me { principal: PrincipalRef, workspace_id, roles: string[], permissions: string[] } */
+            /** @description Me */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -6257,7 +7937,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
-                status?: string;
+                status?: "ACTIVE" | "REVOKED";
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -6358,10 +8038,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    principal_ref: Record<string, never>;
-                    role_key: unknown;
-                };
+                "application/json": components["schemas"]["MembershipCreate"];
             };
         };
         responses: {
@@ -6504,12 +8181,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @enum {string} */
-                    status?: "REVOKED";
-                    role_key?: unknown;
-                    reason: unknown;
-                };
+                "application/json": components["schemas"]["MembershipUpdate"];
             };
         };
         responses: {
@@ -6816,7 +8488,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Codes: DUPLICATE_NAME */
+            /** @description Codes: DUPLICATE_NAME, REVISION_CONFLICT */
             409: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -6892,7 +8564,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Operations { window, sample_count, metrics: { name, value|null, state: "MEASURED"|"UNKNOWN"|"UNAVAILABLE", unit }[], queues, circuit_states, connector_health, recovery_status, freshness }. Only sanitized projected metadata. Unknown is not zero. */
+            /** @description Operations. Only sanitized projected metadata. Unknown is not zero. */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -6976,7 +8648,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
-                diff_from?: string;
+                diff_from?: number;
             };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
@@ -7605,6 +9277,19 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Codes: DUPLICATE_NAME, REVISION_CONFLICT */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "Retry-After": components["headers"]["Retry-After"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Error */
             422: {
                 headers: {
@@ -7769,7 +9454,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 202 { run_id, status: "QUEUED", status_link, events_link, revision } after the durable commit (LLD 14.1). Checks tenant, permission, quotas, mode, activation, schema, idempotency. */
+            /** @description 202 RunAccepted after the durable commit (LLD 14.1). Checks tenant, permission, quotas, mode, activation, schema, idempotency. */
             202: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -7778,14 +9463,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        run_id: unknown;
-                        /** @enum {string} */
-                        status: "QUEUED";
-                        status_link: unknown;
-                        events_link: unknown;
-                        revision: unknown;
-                    };
+                    "application/json": components["schemas"]["RunAccepted"];
                 };
             };
             /** @description IDEMPOTENCY_KEY_REQUIRED */
@@ -8205,10 +9883,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    expected_control_revision?: unknown;
-                    reason?: unknown;
-                };
+                "application/json": components["schemas"]["CancelRequest"];
             };
         };
         responses: {
@@ -8587,7 +10262,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sanitized context metadata only: composition, token estimates versus actual (Count objects), budget, selected capabilities, fact revisions and provenance, compaction and invalidation notes. No raw prompt by default. */
+            /** @description RunContext: Sanitized context metadata only: composition, token estimates versus actual (Count objects), budget, selected capabilities, fact revisions and provenance, compaction and invalidation notes. No raw prompt by default. */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];
@@ -8595,7 +10270,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["RunContext"];
                 };
             };
             /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
@@ -8785,6 +10460,122 @@ export interface operations {
             };
         };
     };
+    api_006: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description 200 Me for the new workspace, with new session and CSRF cookies. The previous session is revoked and its workspace context is gone. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Codes: BAD_REQUEST */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Authentication failed (AUTH_REQUIRED, AUTH_INVALID, AUTH_EXPIRED, SESSION_REVOKED) */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Codes: WORKSPACE_NOT_PERMITTED */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description OVERLOADED or SERVICE_UNAVAILABLE */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    "Cache-Control": components["headers"]["Cache-Control"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     api_115: {
         parameters: {
             query?: never;
@@ -8896,11 +10687,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    quotas?: unknown;
-                    retention_days?: unknown;
-                    run_budget_ceilings?: unknown;
-                };
+                "application/json": components["schemas"]["WorkspaceSettingsUpdate"];
             };
         };
         responses: {
@@ -9040,7 +10827,10 @@ export interface operations {
     };
     api_005: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
             };
@@ -9049,7 +10839,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Page<Workspace { id, slug, display_name }> limited to caller memberships */
+            /** @description Page<Workspace> limited to caller memberships */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["X-Request-ID"];

@@ -1,0 +1,12 @@
+**
+!frontend/
+!deploy/frontend/
+frontend/node_modules
+frontend/dist
+frontend/playwright-report
+frontend/test-results
+# Specs stay out of the image. e2e/support/liveGuard.ts is imported by src/e2e-support/liveGuard.test.ts, which
+# `tsc --noEmit` in `npm run build` type-checks, so that one directory must be present.
+frontend/e2e
+!frontend/e2e/support
+frontend/.env*

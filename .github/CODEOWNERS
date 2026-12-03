@@ -1,0 +1,7 @@
+# Ownership routing only. Independent review and enforcement require GitHub settings.
+/.github/ @mahesh-mettireddy
+/scripts/ci/ @mahesh-mettireddy
+/docs/evidence/release_policy.json @mahesh-mettireddy
+/docs/operations/mandatory_suites.json @mahesh-mettireddy
+/scripts/ops/release_gate_extension.py @mahesh-mettireddy
+/docs/evidence/release_bundle.json @mahesh-mettireddy

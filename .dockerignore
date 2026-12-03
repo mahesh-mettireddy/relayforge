@@ -12,6 +12,7 @@ docs
 spikes
 scripts
 deploy
+!deploy/docker/spacy-model.txt
 **/node_modules
 **/.venv
 **/__pycache__

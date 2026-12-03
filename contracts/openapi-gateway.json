@@ -231,7 +231,9 @@
             }
           },
           "details": {
-            "type": "object"
+            "type": "object",
+            "maxProperties": 20,
+            "x-relayforge-json-document": "Bounded and safe: rule IDs, current revision, retry advice (API-C-12)."
           }
         }
       },
@@ -921,6 +923,6 @@
   },
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "494158bc840fdc5925458be5cf1448e3f06bb066679f654e22350819fc05ff6d"
+    "sha256": "527a691b966272c9e048e693435f9df31b26e63c3f2a5c812a93126a874bdcd7"
   }
 }

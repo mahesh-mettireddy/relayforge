@@ -21,7 +21,7 @@ Nothing in this document is a measurement. Every number is either a target copie
 | FE | Frontend and UX engineer |
 | QA-SRE | Evaluation, QA and SRE reviewer |
 
-- "Hardware note" in this document always means: record CPU count, RAM, disk type, OS, container runtime limits and Docker VM allocation. The measured host used for planning (2 Dec 2026) had 8 logical CPUs, 7.9 GB RAM total, 35.9 GB free disk, Windows. Free memory was about 1.1 GB at the first check and 0.37 GB at the Round A re-check, so free memory is a dated observation and not a constant. The Docker VM allocation is a separate figure: with no `.wslconfig` file, WSL 2 gives the VM 50% of host RAM, about 3.9 GB (see [TRD.md](TRD.md) section 3). Those are planning constraints from one-time checks, not benchmark conditions.
+- "Hardware note" in this document always means: record CPU count, RAM, disk type, OS, container runtime limits and Docker VM allocation. The measured host used for planning (2 Dec 2026) had 8 logical CPUs, 7.9 GB RAM total, 35.9 GB free disk, Windows. Free memory was about 1.1 GB at the first check and 0.37 GB at the Round A re-check, so free memory is a dated observation and not a constant. The Docker VM allocation is a separate figure: with no `.wslconfig` file, WSL 2 gives the VM 50% of host RAM, about 3.9 GB (see [TRD.md](TRD.md) section 3). Those are planning constraints from one-time checks, not benchmark conditions. Measurements record the host that ran them. The planning-host figures are historical, and container tests run on hosted runners (ADR-23).
 
 ## 2. Non-functional requirements (NFR)
 
