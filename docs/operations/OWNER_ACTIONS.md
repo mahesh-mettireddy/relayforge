@@ -30,3 +30,14 @@ Successful SQL validation also needs an approved writer to bind a READ capabilit
 - The capability writer needs a supported application command that binds a READ descriptor to the exact registered connector revision. Scope the command to the disposable workspace, its fixture destination and a read credential reference. The registry currently has no supported writer for this operation.
 - Keep the approval reviewer separate from the requester. A distinct activator may publish only after independently produced qualifying evidence and current dependency validation. No principal acquires a production write capability from the fixture lifecycle.
 - Approve the scope and bootstrap authority for these principals before extending provisioning. Use short-lived identities and remove the disposable stack after execution. Keep ADR-22 and TASK-41 as-is.
+
+| CI identity | Permission and resource boundary | Required denial test |
+|---|---|---|
+| Connector and draft author | Reuse `integration_engineer` in the disposable workspace. Existing `connector:write`, `connector:validate`, and `contract:write` support authoring. | Reject publication, approval decisions, and access to another workspace. |
+| Publisher | Proposed `contract:publish` for one disposable contract. API-026 still requires the reviewed draft hash and revision precondition. | Reject another contract, stale draft and hash mismatch. |
+| Capability writer | Proposed dedicated READ registration command for the exact connector revision. Accept the approved synthetic SQL destination and read credential reference only. No existing permission authorizes this command. | Reject a WRITE descriptor, revision mismatch, and any external destination. |
+| Evaluator | Proposed `eval:read`, `eval:write`, and `eval:run` in the disposable workspace. Store only versioned synthetic datasets and real results. | Reject foreign datasets and activation publication by the evaluator. |
+| Approval reviewer | Reuse `reviewer` with `approval:decide` in the disposable workspace. | Reject self-approval, stale or expired approvals, and run creation. |
+| Activator | Proposed `activation:read` and `activation:publish` for the approved disposable revision and evidence. | Reject evidence authored by the activator, stale dependencies, and incomplete evidence. |
+
+Decision requested: authorize a guarded CI bootstrap to bind the proposed grants to runner-created resources, and approve the new READ registration command and its permission. Bootstrap must verify the CI profile, synthetic issuer and disposable workspace before any grant. The bootstrap grant authority is never issued to a browser principal. Until approved, only the existing engineer and reviewer roles are available.

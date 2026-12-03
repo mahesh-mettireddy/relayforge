@@ -35,7 +35,10 @@ def test_operator_can_list_evaluations_but_not_start_them() -> None:
 
 
 def test_unknown_or_admin_role_is_refused() -> None:
-    for role in ("admin", "platform-admin", "*", ""):
+    for role in (
+        "admin", "platform-admin", "ci-publisher", "ci-capability-writer",
+        "ci-evaluator", "ci-activator", "*", "",
+    ):
         with pytest.raises(ProvisioningRefused) as err:
             grants_for(role)
         assert err.value.code == "ROLE_UNKNOWN"
