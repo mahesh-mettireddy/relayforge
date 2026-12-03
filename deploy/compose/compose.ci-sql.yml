@@ -1,0 +1,8 @@
+# Browser CI only. Add the disposable legacy database's reader to the worker.
+secrets:
+  example_pg_reader:
+    file: "${SECRETS_DIR:-../../.ci-secrets}/example_pg_reader"
+services:
+  worker:
+    secrets:
+      - example_pg_reader

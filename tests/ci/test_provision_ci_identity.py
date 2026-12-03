@@ -166,11 +166,16 @@ class WorkflowOrderTest(unittest.TestCase):
         self.assertIn("Provision the CI identity (supported entry point)", step)
         for forbidden in ("continue-on-error", "if:", "|| true", "|| echo"):
             self.assertNotIn(forbidden, step)
-        self.assertEqual(len(re.findall(r"check_ci_identity\.py", text)), 1)
+        self.assertEqual(len(re.findall(r"check_ci_identity\.py --base-url", text)), 1)
         self.assertNotIn("No provisioning entry point", text)
 
     def test_browser(self):
-        self.check(self.job("ci-browser.yml", "\n  e2e:\n", None), "npx playwright test")
+        job = self.job("ci-browser.yml", "\n  e2e:\n", None)
+        self.check(job, "npx playwright test")
+        validate = job.index("--validate-example-connector")
+        self.assertLess(job.index("--register-sql-revision"), validate)
+        self.assertLess(job.index("compose.ci-sql.yml"), validate)
+        self.assertLess(validate, job.index("npx playwright test"))
 
     def test_integration(self):
         self.check(self.job("ci-integration.yml", "\n  integration:\n", "\n  examples:"), "pytest ../tests/integration/stack")

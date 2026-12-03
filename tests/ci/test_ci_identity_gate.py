@@ -51,7 +51,7 @@ class EvaluateMeTest(unittest.TestCase):
 class ConnectorRegistrationTest(unittest.TestCase):
     def test_posts_to_the_supported_api_with_only_the_fixture_read_reference(self):
         opener = MagicMock()
-        response = BytesIO(b'{"latest_revision":{"id":"7c087821-c22d-4642-aa9e-07cd595046a4"}}')
+        response = BytesIO(b'{"id":"1595dc9d-b78d-4f39-ba37-eb468c6735f3","latest_revision":{"id":"7c087821-c22d-4642-aa9e-07cd595046a4"}}')
         response.status = 201
         opener.open.return_value = response
         cookie = MagicMock(value="fixture-csrf")
@@ -68,6 +68,31 @@ class ConnectorRegistrationTest(unittest.TestCase):
         self.assertEqual(body["read_secret_ref"], {"provider": "file", "ref": "example_pg_reader"})
         self.assertNotIn("write_secret_ref", body)
         self.assertNotIn(b"fixture-password", request.data)
+
+    def test_validation_requires_passed_report_for_the_exact_revision(self):
+        connector = "1595dc9d-b78d-4f39-ba37-eb468c6735f3"
+        revision = "7c087821-c22d-4642-aa9e-07cd595046a4"
+        report = "246a84df-8fb5-45f9-aab2-f4feb503eb85"
+        cookie = MagicMock(value="fixture-csrf")
+        cookie.name = "__Host-rf_csrf"
+        for subject, accepted in ((revision, True), (connector, False)):
+            opener = MagicMock()
+            response = BytesIO(json.dumps({"validation_id": report}).encode())
+            response.status = 202
+            opener.open.side_effect = [
+                response,
+                BytesIO(json.dumps({"subject_id": subject, "outcome": "PASSED"}).encode()),
+            ]
+            with patch.object(gate, "login", return_value=(opener, [cookie])):
+                if accepted:
+                    gate.validate_example_connector("ci-author@example.test", "fixture-password", connector, revision)
+                else:
+                    with self.assertRaisesRegex(SystemExit, "another revision"):
+                        gate.validate_example_connector("ci-author@example.test", "fixture-password", connector, revision)
+            request = opener.open.call_args_list[0].args[0]
+            self.assertEqual(json.loads(request.data), {"revision_id": revision})
+            self.assertEqual(opener.open.call_args_list[1].args[0],
+                             f"{gate.CI_BASE}/v1/connectors/{connector}/validations/{report}")
 
     def test_missing_csrf_stops_before_posting(self):
         opener = MagicMock()

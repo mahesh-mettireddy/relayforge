@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -110,7 +111,7 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
         return err.code, ""
 
 
-def register_example_connector(user: str, password: str) -> str:
+def register_example_connector(user: str, password: str) -> tuple[str, str]:
     opener, jar = login(CI_BASE, user, password, local_dex=True)
     csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
     if not csrf:
@@ -139,19 +140,55 @@ def register_example_connector(user: str, password: str) -> str:
             revision = connector.get("latest_revision") if isinstance(connector, dict) else None
             if response.status != 201 or not isinstance(revision, dict) or not revision.get("id"):
                 raise SystemExit("connector registration did not create a revision")
-            return str(uuid.UUID(revision["id"]))
+            return str(uuid.UUID(connector["id"])), str(uuid.UUID(revision["id"]))
     except urllib.error.HTTPError as err:
         raise SystemExit(f"connector registration failed: HTTP {err.code}") from None
-    except ValueError:
-        raise SystemExit("connector registration did not return JSON") from None
+    except (ValueError, KeyError, TypeError):
+        raise SystemExit("connector registration did not return valid IDs") from None
+
+
+def validate_example_connector(user: str, password: str, connector_id: str, revision_id: str) -> None:
+    connector = str(uuid.UUID(connector_id))
+    revision = str(uuid.UUID(revision_id))
+    opener, jar = login(CI_BASE, user, password, local_dex=True)
+    csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
+    if not csrf:
+        raise SystemExit("connector validation failed: no CSRF cookie was issued")
+    path = f"{CI_BASE}/v1/connectors/{connector}"
+    request = urllib.request.Request(  # noqa: S310 (fixed loopback endpoint)
+        f"{path}/validate", data=json.dumps({"revision_id": revision}).encode(), headers={
+            "Content-Type": "application/json",
+            "Origin": CI_BASE,
+            "X-CSRF-Token": csrf,
+            "Idempotency-Key": str(uuid.uuid4()),
+        },
+    )
+    with opener.open(request, timeout=10) as response:
+        if response.status != 202:
+            raise SystemExit("connector validation was not accepted")
+        validation = str(uuid.UUID(json.load(response)["validation_id"]))
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        with opener.open(f"{path}/validations/{validation}", timeout=5) as response:
+            report = json.load(response)
+        if report.get("subject_id") != revision:
+            raise SystemExit("validation report belongs to another revision")
+        outcome = report.get("outcome")
+        if outcome == "PASSED":
+            return
+        if outcome != "PENDING":
+            raise SystemExit("synthetic connector validation did not pass")
+        time.sleep(2)
+    raise SystemExit("synthetic connector validation timed out")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://localhost:8080")
     ap.add_argument("--register-example-connector", action="store_true")
+    ap.add_argument("--validate-example-connector", nargs=2, metavar=("CONNECTOR", "REVISION"))
     args = ap.parse_args()
-    if args.register_example_connector and args.base_url.rstrip("/") != CI_BASE:
+    if (args.register_example_connector or args.validate_example_connector) and args.base_url.rstrip("/") != CI_BASE:
         ap.error("example registration requires the exact local CI origin")
     user, password = os.environ.get("E2E_USER", ""), os.environ.get("E2E_PASSWORD", "")
     if not user or not password:
@@ -172,23 +209,27 @@ def main() -> int:
         print("The CI identity needs a principal, an ACTIVE membership and grants in a workspace.")
         return 3
     print("CI identity pre-flight passed: login and /v1/me succeeded with a membership")
-    if args.register_example_connector:
+    if args.register_example_connector or args.validate_example_connector:
         author = os.environ.get("E2E_AUTHOR_USER", "")
         author_password = os.environ.get("E2E_AUTHOR_PASSWORD", "")
         if author != "ci-author@example.test" or not author_password or author == user:
             print("connector registration requires the separate CI author")
             return 2
         try:
-            revision_id = register_example_connector(author, author_password)
+            if args.validate_example_connector:
+                validate_example_connector(author, author_password, *args.validate_example_connector)
+                print("CI SQL connector validation passed")
+                return 0
+            connector_id, revision_id = register_example_connector(author, author_password)
         except SystemExit as err:
             print(err)
             return 2
-        except (urllib.error.URLError, OSError) as err:
-            print(f"connector registration failed: {type(err).__name__}")
+        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as err:
+            print(f"CI connector operation failed: {type(err).__name__}")
             return 2
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as stream:
-                stream.write(f"connector_revision_id={revision_id}\n")
+                stream.write(f"connector_id={connector_id}\nconnector_revision_id={revision_id}\n")
         print("CI SQL connector revision registered through the authenticated API")
     return 0
 

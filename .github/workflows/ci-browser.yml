@@ -129,6 +129,13 @@ jobs:
         env:
           CI_SQL_REVISION: ${{ steps.ci-connector.outputs.connector_revision_id }}
         run: python3 scripts/ci/provision_ci_identity.py --register-sql-revision "$CI_SQL_REVISION"
+      - name: Attach the disposable SQL reader to the worker
+        run: docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.ci-sql.yml up -d --no-deps --no-build --wait --wait-timeout 90 worker
+      - name: Validate the registered SQL revision through Temporal
+        env:
+          CI_SQL_CONNECTOR: ${{ steps.ci-connector.outputs.connector_id }}
+          CI_SQL_REVISION: ${{ steps.ci-connector.outputs.connector_revision_id }}
+        run: python3 scripts/ci/check_ci_identity.py --validate-example-connector "$CI_SQL_CONNECTOR" "$CI_SQL_REVISION"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc
