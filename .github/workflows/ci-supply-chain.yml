@@ -126,12 +126,14 @@ jobs:
             python3 scripts/ci/verify_image_content.py "$role" "${{ matrix.image }}"
           done
       - name: Capture image digest
+        id: image
         run: |
           mkdir -p evidence
           id="$(docker image inspect -f '{{.Id}}' "${{ matrix.image }}")"
           case "$id" in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "bad image id"; exit 1 ;; esac
           printf '{"image": "%s", "image_id": "%s", "commit": "%s", "dockerfile": "%s", "target": "%s"}\n' \
             "${{ matrix.image }}" "$id" "$GITHUB_SHA" "${{ matrix.dockerfile }}" "${{ matrix.target }}" > "evidence/${{ matrix.image }}.digest.json"
+          printf 'id=%s\n' "$id" >> "$GITHUB_OUTPUT"
           cat "evidence/${{ matrix.image }}.digest.json"
       - name: Install Syft ${{ env.SYFT_VERSION }} (pinned by SHA-256)
         run: |
@@ -140,8 +142,11 @@ jobs:
           tar -xzf syft.tgz syft
           ./syft version | grep -F "${SYFT_VERSION}"
       - name: SBOM (CycloneDX JSON)
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
         run: |
-          ./syft "docker:${{ matrix.image }}" -o "cyclonedx-json=evidence/${{ matrix.image }}.cdx.json"
+          ./syft "docker:$IMAGE_ID" --source-name "${{ matrix.image }}" --source-version "$IMAGE_ID" \
+            -o "cyclonedx-json=evidence/${{ matrix.image }}.cdx.json"
           python3 scripts/ci/verify_scan_report.py cyclonedx "evidence/${{ matrix.image }}.cdx.json" --min "${{ matrix.min_components }}"
       - name: Install Trivy ${{ env.TRIVY_VERSION }} (pinned by SHA-256)
         run: |
@@ -154,13 +159,16 @@ jobs:
           name: trivy-db
           path: trivy-cache/db
       - name: Trivy image scan (shared DB, --skip-db-update; report keeps all severities, no ignore file; fails on CRITICAL and HIGH, fixed or unfixed)
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
         run: |
           mkdir -p evidence
           test -s trivy-cache/db/trivy.db || { echo "Trivy DB is missing, no scan is possible"; exit 1; }
           cp trivy-cache/db/metadata.json "evidence/${{ matrix.image }}.trivy-db.json"
           python3 scripts/ci/verify_scan_report.py trivy-db "evidence/${{ matrix.image }}.trivy-db.json"
-          ./trivy image --skip-db-update --cache-dir trivy-cache --exit-code 0 --format json --output "evidence/${{ matrix.image }}.trivy.json" "${{ matrix.image }}"
-          python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" --subject "${{ matrix.image }}" --fail-on "$TRIVY_FAIL_ON"
+          ./trivy image --image-src docker --skip-db-update --cache-dir trivy-cache --exit-code 0 \
+            --format json --output "evidence/${{ matrix.image }}.trivy.json" "$IMAGE_ID"
+          python3 scripts/ci/verify_scan_report.py trivy "evidence/${{ matrix.image }}.trivy.json" --subject "$IMAGE_ID" --fail-on "$TRIVY_FAIL_ON"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

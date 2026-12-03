@@ -208,6 +208,11 @@ class ImageContent(unittest.TestCase):
 class EvidenceBundle(unittest.TestCase):
     def test_complete_bundle_passes_and_gaps_fail(self):
         sha = "a" * 40
+        image_id = "sha256:" + "b" * 64
+        db = {
+            "Version": 2, "UpdatedAt": "2026-12-03T00:00:00Z",
+            "NextUpdate": "2026-12-04T00:00:00Z", "DownloadedAt": "2026-12-03T01:00:00Z",
+        }
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
             for rel in [f for img in vse.IMAGES for f in vse.expected(img)] + vse.EXPECTED_SINGLE:
@@ -215,11 +220,29 @@ class EvidenceBundle(unittest.TestCase):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("{}", encoding="utf-8")
             for img in vse.IMAGES:
-                (root / f"supply-{img}/{img}.digest.json").write_text(json.dumps({"commit": sha, "image_id": "sha256:" + "b" * 64}))
+                folder = root / f"supply-{img}"
+                write(str(folder), f"{img}.digest.json", {"commit": sha, "image_id": image_id})
+                write(str(folder), f"{img}.cdx.json", {"metadata": {"component": {"name": img, "version": image_id}}})
+                write(str(folder), f"{img}.trivy.json", {"Metadata": {"ImageID": image_id}})
+                write(str(folder), f"{img}.trivy-db.json", db)
+            write(str(root), "supply-trivy-db/trivy-db-metadata.json", db)
             self.assertEqual(vse.verify(root, sha), [])
             self.assertEqual(len(vse.verify(root, "c" * 40)), 5)
             (root / "supply-gitleaks/gitleaks.json").unlink()
             self.assertEqual(vse.verify(root, sha), ["missing or empty: supply-gitleaks/gitleaks.json"])
+            folder = root / "supply-relayforge-api"
+            wrong_id = "sha256:" + "d" * 64
+            write(str(folder), "relayforge-api.trivy.json", {"Metadata": {"ImageID": wrong_id}})
+            write(str(folder), "relayforge-api.cdx.json", {"metadata": {"component": {"name": "relayforge-worker"}}})
+            write(str(folder), "relayforge-api.trivy-db.json", {**db, "UpdatedAt": "2026-11-01T00:00:00Z"})
+            write(str(root), "supply-relayforge-worker/relayforge-worker.trivy.json", "not JSON")
+            self.assertEqual(vse.verify(root, sha), [
+                "missing or empty: supply-gitleaks/gitleaks.json",
+                "relayforge-api: Trivy database metadata differs from the shared database",
+                "relayforge-api: Trivy report is for a different image",
+                "relayforge-api: SBOM is for a different image",
+                "not a JSON object: supply-relayforge-worker/relayforge-worker.trivy.json",
+            ])
 
 
 if __name__ == "__main__":
