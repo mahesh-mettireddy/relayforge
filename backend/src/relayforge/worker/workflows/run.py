@@ -29,6 +29,13 @@ L2 (behind `workflow.patched(L2_PATCH)`, so histories recorded before it still r
 without them runs with `write_path` off: `run.next_action` then fails the run closed, and nothing here
 schedules a dispatch activity.
 
+Deterministic mode (ADR-29, behind `workflow.patched(DETERMINISTIC_PATCH)`): when no step is ready, the
+`run.deterministic_plan` activity reads the stored step graph of the run's contract revision. A contract that
+declares `execution_mode: deterministic` gets its steps created once (read inputs, compute, compare) and
+they run through `run.execute_step`. An optional AI explanation step follows only when the contract asks
+for it, and `run.finish` completes the run. No planner call is made. Any other contract continues with the
+planner below.
+
 Planning never invents a plan. The planner activity returns a typed outcome: a gateway failure code (for
 example MODEL_UNAVAILABLE, which ends the run FAILED with that reason), a context outcome, or one of
 PROPOSAL_ACTION, PROPOSAL_CLARIFY, PROPOSAL_FINISH, PROPOSAL_REPLAN for a strictly parsed proposal (TASK-26).
@@ -75,7 +82,10 @@ RETRY_BEGIN = "run.retry_begin"
 RETRY_FIRE = "run.retry_fire"
 RECONCILE_STATE = "run.reconcile_state"
 REVALIDATE = "run.revalidate"
+DETERMINISTIC_PLAN = "run.deterministic_plan"
+DETERMINISTIC_EXPLAIN = "run.deterministic_explain"
 L2_PATCH = "run-l2-write-path"
+DETERMINISTIC_PATCH = "run-deterministic-plan"
 L2_STATUSES = frozenset(
     {"VALIDATING", "AWAITING_APPROVAL", "EXECUTING", "VERIFYING", "NEEDS_RECONCILIATION", "RETRY_WAIT"}
 )
@@ -239,6 +249,18 @@ class DispatchRecord:
 
 
 @dataclass
+class DeterministicReply:
+    """`mode` is "planner" (the contract does not opt in: the planner path is unchanged) or "deterministic".
+    `open_steps` counts the steps that still have to run, without the optional explanation step."""
+
+    snapshot: RunSnapshot
+    mode: str = "planner"
+    created: bool = False
+    open_steps: int = 0
+    explain_step_id: str | None = None
+
+
+@dataclass
 class WaitDecision:
     snapshot: RunSnapshot
     wait_ms: int = 0
@@ -366,6 +388,10 @@ class RunWorkflow:
             )
             self._boundary = AFTER_RESULT
             return snap.status if snap.terminal else None
+        if workflow.patched(DETERMINISTIC_PATCH):
+            handled, final = await self._deterministic(ref)
+            if handled:
+                return final
         begin: PlanBegin = await self._call(BEGIN_PLAN, ref, PlanBegin)
         if begin.snapshot.terminal:
             return begin.snapshot.status
@@ -400,6 +426,34 @@ class RunWorkflow:
             done: RunSnapshot = await self._call(FINISH, ref, RunSnapshot)
             return done.status if done.terminal else None
         return None
+
+    # ---------------------------------------------------------------- deterministic mode (ADR-29)
+    async def _deterministic(self, ref: RunRef) -> tuple[bool, str | None]:
+        """No step is ready. A contract that declares the deterministic mode gets its steps from the stored
+        step graph (once), runs them through `run.execute_step`, optionally asks for the AI explanation and
+        then finishes. No planner call is made. Returns (handled, terminal status). Any other contract is
+        not handled and the caller takes the planner path."""
+        reply: DeterministicReply = await self._call(DETERMINISTIC_PLAN, ref, DeterministicReply)
+        if reply.snapshot.terminal:
+            return True, reply.snapshot.status
+        if reply.mode != "deterministic":
+            return False, None
+        self._boundary = AFTER_RESULT
+        if reply.open_steps > 0:
+            if not reply.created:  # a step is open but not ready: never spin
+                await self._wait(SETTLE_POLL_SECONDS, reply.snapshot)
+            return True, None
+        if reply.explain_step_id is not None:
+            explained: RunSnapshot = await workflow.execute_activity(
+                DETERMINISTIC_EXPLAIN,
+                StepRef(ref.tenant_id, ref.run_id, reply.explain_step_id),
+                result_type=RunSnapshot,
+                start_to_close_timeout=_PLANNER_TIMEOUT,
+                retry_policy=_PLANNER_RETRY,
+            )
+            return True, explained.status if explained.terminal else None
+        done: RunSnapshot = await self._call(FINISH, ref, RunSnapshot)
+        return True, done.status if done.terminal else None
 
     # ---------------------------------------------------------------- L2 (TASK-53)
     async def _l2(self, ref: RunRef, snap: RunSnapshot) -> str | None:

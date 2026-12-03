@@ -8,8 +8,16 @@ from relayforge.application.shadow.model import (
     ShadowReport,
     ShadowSpec,
 )
-from relayforge.application.shadow.service import run_shadow
+from relayforge.application.shadow.service import candidate_arguments, match_arguments, run_shadow
 
 __all__ = [
-    "BaselineFormat", "CapabilityRef", "Disagreement", "Outcome", "ShadowReport", "ShadowSpec", "run_shadow",
+    "BaselineFormat",
+    "CapabilityRef",
+    "Disagreement",
+    "Outcome",
+    "ShadowReport",
+    "ShadowSpec",
+    "candidate_arguments",
+    "match_arguments",
+    "run_shadow",
 ]

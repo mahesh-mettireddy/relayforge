@@ -15,6 +15,10 @@ from relayforge.worker.activities.activation_sweep import (
     ActivationSweepActivities,
     activation_sweep_functions,
 )
+from relayforge.worker.activities.deterministic import (
+    DeterministicActivities,
+    deterministic_activity_functions,
+)
 from relayforge.worker.activities.dispatch import (
     DispatchActivities,
     dispatch_activity_functions,
@@ -51,6 +55,7 @@ def build_registry(
     planner: PlannerActivities,
     shadow: ShadowActivities,
     shadow_explain: ShadowExplainActivities,
+    deterministic: DeterministicActivities,
     validation: ValidationActivities,
     eval_run: EvalActivities,
     activation: ActivationSweepActivities,
@@ -81,6 +86,7 @@ def build_registry(
             *planner_activity_functions(planner),
             *shadow_activity_functions(shadow),
             *shadow_explain_activity_functions(shadow_explain),
+            *deterministic_activity_functions(deterministic),
             *validation_activity_functions(validation),
             *eval_activity_functions(eval_run),
             *activation_sweep_functions(activation),

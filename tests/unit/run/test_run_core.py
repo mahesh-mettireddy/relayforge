@@ -10,6 +10,7 @@ from relayforge.infrastructure.outbox.ids import run_workflow_id
 from relayforge.infrastructure.outbox.relay import SIGNAL_KINDS, START_KINDS
 from relayforge.worker.activities import planner
 from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
+from relayforge.worker.activities.deterministic import DeterministicActivities
 from relayforge.worker.activities.dispatch import DispatchActivities
 from relayforge.worker.activities.eval_run import EvalActivities
 from relayforge.worker.activities.planner import PlannerActivities, PlannerResult
@@ -103,6 +104,7 @@ def test_the_registry_lists_the_run_workflow_and_no_write_dispatch() -> None:
         planner=PlannerActivities(object(), object(), object(), budget=object()),  # type: ignore[arg-type]
         shadow=ShadowActivities(object(), object(), object()),  # type: ignore[arg-type]
         shadow_explain=ShadowExplainActivities("dsn", object(), object()),  # type: ignore[arg-type]
+        deterministic=DeterministicActivities("dsn"),
         validation=ValidationActivities("dsn", object()),  # type: ignore[arg-type]
         eval_run=EvalActivities(object(), object(), object()),  # type: ignore[arg-type]
         activation=ActivationSweepActivities(object(), list),

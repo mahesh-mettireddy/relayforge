@@ -14,6 +14,7 @@ from relayforge.infrastructure.db.dsn import ConfigError, assert_least_privilege
 from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
 from relayforge.infrastructure.outbox.relay import SIGNAL_KINDS, START_KINDS
 from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
+from relayforge.worker.activities.deterministic import DeterministicActivities
 from relayforge.worker.activities.dispatch import DispatchActivities
 from relayforge.worker.activities.eval_run import EvalActivities
 from relayforge.worker.activities.planner import PlannerActivities
@@ -194,6 +195,7 @@ def _registry():  # type: ignore[no-untyped-def]
         planner=PlannerActivities(None, None, None, budget=None),  # type: ignore[arg-type]
         shadow=ShadowActivities(None, None, None),  # type: ignore[arg-type]
         shadow_explain=ShadowExplainActivities("host=x", None, None),  # type: ignore[arg-type]
+        deterministic=DeterministicActivities("dsn"),
         validation=ValidationActivities("host=x", None),  # type: ignore[arg-type]
         eval_run=EvalActivities(None, None, None),  # type: ignore[arg-type]
         activation=ActivationSweepActivities(None, list),  # type: ignore[arg-type]

@@ -196,8 +196,10 @@ async def test_recorded_histories_replay_against_the_current_workflow_code(
         path.write_text(text + "\n", encoding="utf-8")
 
 
-@pytest.mark.parametrize("kind", ["read_steps", "pause_resume"])
+@pytest.mark.parametrize("kind", ["read_steps", "pause_resume", "deterministic"])
 async def test_committed_histories_still_replay(kind: str) -> None:
+    """`run_deterministic.json` is recorded by the journey test (ADR-29) with RF_UPDATE_HISTORIES=1. The other two
+    were recorded before the deterministic patch marker existed, so they prove the old path replays."""
     await Replayer(workflows=[RunWorkflow]).replay_workflow(_load(FIXTURES / f"run_{kind}.json"))
 
 
