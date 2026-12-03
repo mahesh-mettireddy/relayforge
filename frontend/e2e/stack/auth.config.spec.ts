@@ -12,38 +12,55 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("connectors: Forge Registry lists exactly what api_010 returns, with validation evidence", async ({ page }) => {
-  const items = await requireItems(page, "api_010", "seed at least one connector (api_011) in the demo workspace");
+test("connectors: Forge Registry shows the server lifecycle of a registered SQL connector", async ({ page }) => {
+  const response = await get(page, `${OPS.api_010.path}?protocol=SQL`);
+  expect(response.status()).toBe(200);
+  const { items } = (await response.json()) as components["schemas"]["Page_Connector"];
+  expect(items.length, "seed at least one SQL connector in the demo workspace").toBeGreaterThan(0);
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { level: 1, name: "Forge Registry" })).toBeVisible();
   await expect(page.getByTestId("not-connected")).toHaveCount(0);
   await expect(page.getByTestId("unavailable")).toHaveCount(0);
   const first = items[0]!;
-  await expect(page.getByText(String(first.name ?? first.id)).first()).toBeVisible();
-  // A connector that was never validated must not read as validated.
-  const state = String(first.lifecycle_state ?? "");
-  expect(state, "api_010 item must carry lifecycle_state").not.toBe("");
-  if (state !== "VALIDATED" && state !== "SHADOW_READY") {
-    await expect(page.getByText("NOT OBSERVED").or(page.getByText(state)).first()).toBeVisible();
-  }
+  expect(first.effective_state, "api_010 item must carry effective_state").toBeTruthy();
+  await page.getByRole("tab", { name: first.protocol, exact: true }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: first.name, exact: true }) });
+  await expect(row.getByText(`Lifecycle ${first.effective_state}`, { exact: true })).toBeVisible();
 });
 
 test("connectors: register through the API, then validate, and the registry shows the new record", async ({ page }) => {
+  test.setTimeout(90_000);
   test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_CONNECTOR_JSON (a valid api_011 request body for a disposable connector)");
   const raw = process.env.E2E_CONNECTOR_JSON;
   test.skip(!raw, "E2E_CONNECTOR_JSON is required: the request body of api_011 is not invented by the tests");
-  const body = JSON.parse(raw!) as Record<string, unknown>;
+  const fixture = JSON.parse(raw!) as components["schemas"]["ConnectorCreate"];
+  const body = { ...fixture, name: `${fixture.name.slice(0, 83)}-${crypto.randomUUID()}` };
+  const origin = { Origin: new URL(page.url()).origin };
   await requireGet(page, "api_010");
-  const created = await send(page, "POST", OPS.api_011.path, body);
-  test.skip([404, 405, 501].includes(created.status()), `api_011 (POST /v1/connectors) is not served (HTTP ${created.status()})`);
-  expect(created.status(), "api_011 register").toBeLessThan(300);
-  const rec = (await created.json()) as { id: string };
-  expect(typeof rec.id).toBe("string");
-  const validated = await send(page, "POST", `/v1/connectors/${encodeURIComponent(rec.id)}/validate`, {});
-  test.skip([404, 405, 501].includes(validated.status()), `api_014 (POST /v1/connectors/{id}/validate) is not served (HTTP ${validated.status()})`);
-  expect(validated.status(), "api_014 validate is accepted or refused with an envelope, never a 5xx").toBeLessThan(500);
-  await page.goto("/connectors");
-  await expect(page.getByText(String(body.name ?? rec.id)).first()).toBeVisible();
+  const created = await send(page, "POST", OPS.api_011.path, body, origin);
+  expect(created.status(), "api_011 register").toBe(201);
+  const rec = (await created.json()) as components["schemas"]["Connector"];
+  const revision = rec.latest_revision;
+  expect(revision?.id, "api_011 must return the registered revision").toBeTruthy();
+  const path = `/v1/connectors/${encodeURIComponent(rec.id)}`;
+  const validated = await send(page, "POST", `${path}/validate`, { revision_id: revision!.id }, origin);
+  expect(validated.status(), "api_014 must accept validation of this revision").toBe(202);
+  const accepted = (await validated.json()) as components["schemas"]["ValidationAccepted"];
+  const reportPath = `${path}/validations/${encodeURIComponent(accepted.validation_id)}`;
+  expect(accepted.status_link).toBe(reportPath);
+  const readReport = async () => {
+    const response = await get(page, reportPath);
+    expect(response.status(), "api_017 must return the persisted validation report").toBe(200);
+    return (await response.json()) as components["schemas"]["ValidationReport"];
+  };
+  await expect.poll(async () => (await readReport()).outcome, { timeout: 60_000 }).not.toBe("PENDING");
+  expect(await readReport()).toMatchObject({
+    id: accepted.validation_id, subject_type: "CONNECTOR_REVISION", subject_id: revision!.id, outcome: "PASSED",
+  });
+  await page.goto(`/connectors/${encodeURIComponent(rec.id)}`);
+  await expect(page.getByText(body.name, { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Validation evidence" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Validation evidence" }).getByText("PASSED", { exact: true })).toBeVisible();
 });
 
 test("workflows: Workflow Studio shows every contract and its revision history from api_020 and api_023", async ({ page }) => {
