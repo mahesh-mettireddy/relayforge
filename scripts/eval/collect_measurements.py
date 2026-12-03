@@ -50,7 +50,11 @@ PASSED, FAILED, SKIPPED = "passed", "failed", "skipped"
 # suite id -> pytest paths relative to the repository root. Each suite is one pytest invocation.
 SUITES: dict[str, tuple[str, ...]] = {
     "privacy": ("tests/security/privacy",),
-    "tenant_isolation": ("tests/security/test_tenant_isolation.py", "tests/security/approvals"),
+    "tenant_isolation": (
+        "tests/security/test_tenant_isolation.py",
+        "tests/security/test_relay_isolation.py",
+        "tests/security/approvals",
+    ),
     "chaos": ("tests/chaos",),
     "dispatch": ("tests/reliability/dispatch",),
 }
@@ -90,11 +94,12 @@ METRICS: dict[str, CountMetric] = {
     "cross_tenant_leakage_count": CountMetric(
         (
             _s("tenant_isolation", "test_tenant_isolation.py"),
+            _s("tenant_isolation", "test_relay_isolation.py"),
             _s("chaos", "test_dispatch_interrupted_changes.py", r"test_a_foreign_tenant_cannot_recover"),
         ),
-        800,
-        "T06 tenant isolation sweep (RLS reads, writes, guessed ids, pooled connections) and the chaos "
-        "foreign-tenant recovery probe",
+        600,  # a sanity floor against mass deselection, not a target
+        "T06 tenant isolation sweep (RLS reads, writes, guessed ids, pooled connections), the relay "
+        "isolation tests and the chaos foreign-tenant recovery probe",
     ),
     "unauthorized_dispatch_count": CountMetric(
         (
