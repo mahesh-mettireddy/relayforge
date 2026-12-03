@@ -6,10 +6,11 @@ Workflows and activities are listed in `relayforge.worker.registry`. A missing s
 import asyncio
 import logging
 import os
+import signal
 import socket
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
+from contextlib import AbstractContextManager, asynccontextmanager, contextmanager, suppress
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,29 @@ from relayforge.worker.workflows.reconciliation import SweepInput
 log = logging.getLogger("relayforge.worker")
 WRITE_ENABLE_ENV = "RELAYFORGE_ENABLE_WRITE_CAPABILITY"
 WRITE_EVIDENCE_ENV = "RELAYFORGE_WRITE_GATE_EVIDENCE_FILE"
+
+
+async def _run_until_terminated(worker: Worker) -> None:
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    try:
+        loop.add_signal_handler(signal.SIGTERM, stop.set)
+    except NotImplementedError:
+        # Event loops without POSIX signal handlers retain the SDK's cancellation behavior.
+        await worker.run()
+        return
+    async def shutdown_on_signal() -> None:
+        await stop.wait()
+        await worker.shutdown()
+
+    shutdown = asyncio.create_task(shutdown_on_signal())
+    try:
+        await worker.run()
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+        shutdown.cancel()
+        with suppress(asyncio.CancelledError):
+            await shutdown
 
 
 def _secrets_dir() -> Path:
@@ -231,10 +255,12 @@ async def main() -> None:
         ActivationSweepInput(),
     )
     worker = Worker(
-        client, task_queue=task_queue, workflows=registry.workflows, activities=registry.activities
+        client, task_queue=task_queue, workflows=registry.workflows, activities=registry.activities,
+        # Request activity cancellation before Compose's 30-second process termination deadline.
+        graceful_shutdown_timeout=timedelta(seconds=20),
     )
     log.info("worker started as rf_worker, temporal %s, task queue %s", address, task_queue)
-    await worker.run()
+    await _run_until_terminated(worker)
 
 
 def run() -> int:

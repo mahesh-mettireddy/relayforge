@@ -1,7 +1,10 @@
 """Worker composition (TASK-28, TASK-37, TASK-41): what the registry lists, what the relay can start, the grader
 credential, the baseline and the ADR-22 gate. No database and no Temporal server are needed."""
+import asyncio
 import dataclasses
+import signal
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -33,6 +36,48 @@ from relayforge.worker.activities.validation import ValidationActivities
 from relayforge.worker.registry import build_registry
 
 RUN = "https://github.com/o/r/actions/runs/1"
+
+
+@pytest.mark.asyncio
+async def test_sigterm_shuts_down_the_temporal_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    loop = asyncio.get_running_loop()
+    worker = MagicMock(spec=composition.Worker)
+    stopped = asyncio.Event()
+    worker.run.side_effect = stopped.wait
+    worker.shutdown.side_effect = stopped.set
+    add_handler = MagicMock(side_effect=lambda _signum, callback: loop.call_soon(callback))
+    remove_handler = MagicMock()
+    monkeypatch.setattr(loop, "add_signal_handler", add_handler)
+    monkeypatch.setattr(loop, "remove_signal_handler", remove_handler)
+
+    await asyncio.wait_for(composition._run_until_terminated(worker), timeout=1)  # noqa: SLF001
+
+    assert add_handler.call_args.args[0] == signal.SIGTERM
+    worker.shutdown.assert_awaited_once_with()
+    remove_handler.assert_called_once_with(signal.SIGTERM)
+
+
+@pytest.mark.asyncio
+async def test_worker_failure_during_shutdown_still_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
+    loop = asyncio.get_running_loop()
+    worker = MagicMock(spec=composition.Worker)
+    stopped = asyncio.Event()
+
+    async def fail_after_shutdown() -> None:
+        await stopped.wait()
+        raise RuntimeError("worker failed")
+
+    worker.run.side_effect = fail_after_shutdown
+    worker.shutdown.side_effect = stopped.set
+    monkeypatch.setattr(loop, "add_signal_handler", lambda _signum, callback: loop.call_soon(callback))
+    remove_handler = MagicMock()
+    monkeypatch.setattr(loop, "remove_signal_handler", remove_handler)
+
+    with pytest.raises(RuntimeError, match="worker failed"):
+        await asyncio.wait_for(composition._run_until_terminated(worker), timeout=1)  # noqa: SLF001
+
+    worker.shutdown.assert_awaited_once_with()
+    remove_handler.assert_called_once_with(signal.SIGTERM)
 
 
 def registry(gate: GateResult | None = None):  # type: ignore[no-untyped-def]
