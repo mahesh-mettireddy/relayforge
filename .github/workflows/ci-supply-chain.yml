@@ -309,7 +309,7 @@ jobs:
           path: collected
       - name: Every expected evidence file is present and the digests are bound to this commit
         if: always()
-        run: python3 scripts/ci/verify_supply_chain_evidence.py collected "$GITHUB_SHA"
+        run: python3 scripts/ci/verify_supply_chain_evidence.py collected "$GITHUB_SHA" collected/candidate-evidence.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -247,10 +247,19 @@ class EvidenceBundle(unittest.TestCase):
                 folder = root / f"supply-{img}"
                 write(str(folder), f"{img}.digest.json", {"commit": sha, "image_id": image_id})
                 write(str(folder), f"{img}.cdx.json", {"metadata": {"component": {"name": img, "version": image_id}}})
-                write(str(folder), f"{img}.trivy.json", {"Metadata": {"ImageID": image_id}})
+                write(str(folder), f"{img}.trivy.json", {
+                    "SchemaVersion": 2, "ArtifactName": image_id,
+                    "Metadata": {"ImageID": image_id, "OS": {"Family": "debian"}},
+                    "Results": [{"Type": "debian", "Vulnerabilities": [{"Severity": "HIGH"}]}],
+                })
                 write(str(folder), f"{img}.trivy-db.json", db)
             write(str(root), "supply-trivy-db/trivy-db-metadata.json", db)
             self.assertEqual(vse.verify(root, sha), [])
+            output = root / "candidate-evidence.json"
+            self.assertEqual(run("verify_supply_chain_evidence.py", d, sha, str(output)).returncode, 0)
+            evidence = json.loads(output.read_text())
+            self.assertEqual(evidence["review"], {"status": "pending"})
+            self.assertEqual(evidence["vulnerabilities"], {"scanner": "trivy", "high": 5, "critical": 0})
             self.assertEqual(len(vse.verify(root, "c" * 40)), 5)
             (root / "supply-gitleaks/gitleaks.json").unlink()
             self.assertEqual(vse.verify(root, sha), ["missing or empty: supply-gitleaks/gitleaks.json"])

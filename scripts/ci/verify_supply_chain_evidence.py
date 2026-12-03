@@ -5,13 +5,14 @@ Each image needs a digest record for the candidate SHA, a CycloneDX SBOM and a T
 recorded image, and metadata matching the shared Trivy database. Dependency audits, the gitleaks
 report and licence files must exist and be non-empty.
 """
+import hashlib
 import json
 import pathlib
 import re
 import sys
 from typing import Any
 
-from verify_scan_report import trivy_db
+from verify_scan_report import trivy, trivy_db
 
 IMAGES = (
     "relayforge-api", "relayforge-worker", "relayforge-frontend", "relayforge-caddy", "relayforge-gateway",
@@ -93,13 +94,45 @@ def verify(root: pathlib.Path, commit: str) -> list[str]:
     return findings
 
 
+def candidate_evidence(root: pathlib.Path, commit: str) -> dict[str, Any]:
+    images = {}
+    hashes = {}
+    counts = dict.fromkeys(("HIGH", "CRITICAL"), 0)
+    for image in IMAGES:
+        digest, sbom, scan, _ = (root / path for path in expected(image))
+        image_id = json.loads(digest.read_text())["image_id"]
+        images[image] = image_id
+        hashes[image] = hashlib.sha256(sbom.read_bytes()).hexdigest()
+        report = json.loads(scan.read_text())
+        for severity in counts:
+            n, _ = trivy(report, image_id, 1, frozenset({severity}))
+            counts[severity] += n
+    return {
+        "build_sha": commit,
+        "images": images,
+        "sbom": {
+            "sha256": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
+            "image_hashes": hashes,
+        },
+        "vulnerabilities": {"scanner": "trivy", "high": counts["HIGH"], "critical": counts["CRITICAL"]},
+        "review": {"status": "pending"},
+    }
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    if len(argv) not in (2, 3):
         print(__doc__)
         return 2
     findings = verify(pathlib.Path(argv[0]), argv[1])
     for f in findings:
         print("FAIL", f)
+    if not findings and len(argv) == 3:
+        try:
+            evidence = candidate_evidence(pathlib.Path(argv[0]), argv[1])
+        except LookupError as exc:
+            print("FAIL", exc)
+            return 1
+        pathlib.Path(argv[2]).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print("supply-chain evidence:", "complete" if not findings else f"{len(findings)} findings")
     return 1 if findings else 0
 
