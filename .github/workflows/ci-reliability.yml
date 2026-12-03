@@ -1,7 +1,7 @@
 name: ci-reliability
 # Fault injection on the real stack: worker kill and resume (T05), concurrent approvals (T10),
 # duplicate submissions (T11), unknown outcome and reconciliation (T12), stale approval after
-# entity change (T14), tenant isolation under load (T06), relay crash and redelivery (T15),
+# entity change (T14), tenant isolation under load (T06), relay crash and redelivery (T15), chaos and T24 performance,
 # SSE reconnect (T20). No model-provider key. Same-repo PRs only, plus nightly and manual runs.
 on:
   pull_request:
@@ -204,45 +204,57 @@ jobs:
       - if: always()
         run: docker rm -f rf-t12-pg
 
+  # Chaos (tests/chaos: SIGKILL of real worker and relay processes, authority changes while a dispatch is
+  # interrupted, duplicate delivery, cross-tenant probes) and T24 performance (tests/performance: admission, SSE and
+  # accepted-workflow measurements). Both run on a real PostgreSQL 16 with the production migrations and restricted
+  # roles and a real Temporal dev server started by the SDK; the API runs in its own process. No model key.
   chaos:
     needs: detect
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: app,demo
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Require full-stack chaos and performance inputs
+      - name: Require chaos and performance inputs
         env:
-          RF_REQUIRE: has_backend has_compose has_chaos has_performance
+          RF_REQUIRE: has_backend has_chaos has_performance
         run: bash scripts/ci/detect.sh
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - run: bash scripts/ci/make_ci_secrets.sh
-      - run: python3 scripts/ci/compose_up.py --wait-timeout 600
+      - name: Start scratch PostgreSQL 16.9 with a runtime-generated superuser password
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "RF_SCRATCH_PW=$pw" >> "$GITHUB_ENV"
+          docker run -d --name rf-chaos-pg -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:55436:5432 \
+            --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12 postgres:16.9
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' rf-chaos-pg)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' rf-chaos-pg)" = healthy ]
       - name: Chaos and concurrency suite
         working-directory: backend
         shell: bash
         run: |
+          export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55436/postgres"
           uv sync --frozen
-          uv run pytest ../tests/chaos -m "not live_provider" -q \
+          uv run pytest ../tests/chaos -m "not live_provider" -q -s \
             --junitxml=../chaos-junit.xml --durations=20 | tee ../chaos-output.txt
-      - name: Performance suite
+      - name: Performance suite (T24)
         working-directory: backend
-        run: uv run --frozen pytest ../tests/performance -m "not live_provider" -q --junitxml=../performance-junit.xml
-      - name: Require executed chaos and performance tests
-        run: python3 scripts/ci/check_junit_executed.py chaos-junit.xml:1 performance-junit.xml:1
-      - if: failure()
+        shell: bash
         run: |
-          mkdir -p ci-logs
-          for s in $(docker compose ps --services); do docker compose logs --no-color --tail 500 "$s" >"ci-logs/$s.log" || true; done
-          python scripts/ci/redact_logs.py ci-logs
+          export RELAYFORGE_TEST_ADMIN_DSN="postgresql://postgres:${RF_SCRATCH_PW}@127.0.0.1:55436/postgres"
+          export RF_PERF_REPORT="$GITHUB_WORKSPACE/performance-report.json"
+          uv run --frozen pytest ../tests/performance -m "not live_provider" -q -s \
+            --junitxml=../performance-junit.xml | tee ../performance-output.txt
+      - name: Require executed chaos and performance tests
+        run: python3 scripts/ci/check_junit_executed.py chaos-junit.xml:9 performance-junit.xml:4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -251,8 +263,9 @@ jobs:
             chaos-junit.xml
             chaos-output.txt
             performance-junit.xml
-            ci-logs/
+            performance-output.txt
+            performance-report.json
           retention-days: 7
           if-no-files-found: ignore
       - if: always()
-        run: docker compose down -v --remove-orphans
+        run: docker rm -f rf-chaos-pg

@@ -41,3 +41,6 @@ deploy/compose/.volumes/
 # Local one-off edit scripts
 .scratch/
 .ci-secrets/
+
+# Demo deployment: generated secrets, users and settings (scripts/demo/up.sh)
+.demo/

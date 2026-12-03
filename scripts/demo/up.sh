@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# One-command RelayForge demo on a Linux Docker host. Synthetic data only. Safe to run again: existing secrets,
+# users and volumes are kept, so a second run restarts the same install.
+#
+#   scripts/demo/up.sh        start or resume the demo
+#   scripts/demo/check.sh     health checks and a real login as the operator
+#   scripts/demo/down.sh      stop it, keep the data
+#   scripts/demo/reset.sh --yes   delete the demo data and secrets
+#
+# Steps: generate per-install secrets and Dex users under .demo/ (gitignored), build and start the Compose stack
+# (profiles app and demo, plus examples/compose.demo.yml), run the database migrations, check that only Caddy
+# publishes a port, wait for the health checks, provision the demo workspace through the supported entry point
+# (python -m relayforge.entrypoints.provisioning ensure-demo-workspace), then print the URL and the users.
+# Passwords are written only to .demo/demo-users.txt (mode 0600), never to the terminal.
+#
+# Exit codes: 0 ready, 1 failure, 3 the stack runs but a provisioning step reported NOT_AVAILABLE.
+set -euo pipefail
+# shellcheck source=scripts/demo/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+cd "$ROOT"
+
+require_tools
+load_settings
+validate_settings
+export_compose_env
+umask 077
+mkdir -p "$DEMO_DIR" "$SECRETS_DIR"
+chmod 0700 "$DEMO_DIR" "$SECRETS_DIR"
+write_runtime_env
+
+random() { head -c 32 /dev/urandom | base64 | tr -d '\n=+/'; }
+
+# ---- 1. secrets: random per install, created once, never printed ------------------------------------------------
+for name in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema \
+            gateway_hs256 session_signing oidc_client_secret; do
+  [ -s "$SECRETS_DIR/$name" ] || random >"$SECRETS_DIR/$name"
+done
+bash "$ROOT/examples/scripts/make_example_secrets.sh" "$SECRETS_DIR" >/dev/null
+# Containers run as non-root uids (backend 10001, Dex, the gateway, PostgreSQL) and read these files through
+# bind mounts. The files are readable, the directory stays 0700 so other host users cannot reach them.
+chmod 0644 "$SECRETS_DIR"/*
+
+# ---- 2. one Dex user per demo role, distinct identities (SEC-27) ------------------------------------------------
+if [ ! -s "$USERS_FILE" ]; then
+  tmp="$(mktemp "$DEMO_DIR/users.XXXXXX")"
+  for role in "${DEMO_ROLES[@]}"; do
+    printf '%s %s %s %s\n' "$role" "demo-$role@$DEMO_EMAIL_DOMAIN" "$(cat /proc/sys/kernel/random/uuid)" \
+      "$(head -c 18 /dev/urandom | base64 | tr '+/' '-_')"
+  done >"$tmp"
+  chmod 0600 "$tmp"
+  mv "$tmp" "$USERS_FILE"
+  rm -f "$SECRETS_DIR/dex_config.yaml"  # new users need a new Dex config
+fi
+chmod 0600 "$USERS_FILE"
+
+# ---- 3. Dex configuration: password database with bcrypt hashes, the issuer and callback of this install --------
+if [ ! -s "$SECRETS_DIR/dex_config.yaml" ]; then
+  note "building the Caddy image (also used to compute the bcrypt hashes of the Dex users)"
+  docker compose build --quiet caddy
+  {
+    cat <<YAML
+issuer: $DEX_ISSUER
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+enablePasswordDB: true
+oauth2:
+  skipApprovalScreen: true
+staticClients:
+  - id: relayforge-ci
+    name: RelayForge demo
+    secret: $(cat "$SECRETS_DIR/oidc_client_secret")
+    redirectURIs:
+      - "$RF_OIDC_REDIRECT_URI"
+staticPasswords:
+YAML
+    while read -r role email user_id password; do
+      # The password goes to caddy on stdin, never into an argument list.
+      hash="$(printf '%s\n' "$password" | docker compose run --rm --no-deps -T --entrypoint caddy caddy \
+        hash-password --algorithm bcrypt --bcrypt-cost 10)"
+      case "$hash" in \$2*) ;; *) die "could not compute a bcrypt hash for the $role user" ;; esac
+      printf '  - email: %s\n    hash: "%s"\n    username: demo-%s\n    userID: %s\n' "$email" "$hash" "$role" "$user_id"
+    done <"$USERS_FILE"
+  } >"$SECRETS_DIR/dex_config.yaml.tmp"
+  chmod 0644 "$SECRETS_DIR/dex_config.yaml.tmp"
+  mv "$SECRETS_DIR/dex_config.yaml.tmp" "$SECRETS_DIR/dex_config.yaml"
+fi
+
+# ---- 4. build and start; the migrate one-shot runs before the API starts ---------------------------------------
+note "building and starting the stack (first run builds every image; this takes several minutes)"
+python3 "$ROOT/scripts/ci/compose_up.py" --wait-timeout "$DEMO_WAIT_TIMEOUT" --require \
+  postgres temporal-schema temporal temporal-namespace migrate api relay worker gateway egress-proxy dex caddy \
+  frontend example-postgres example-tickets example-mcp
+python3 "$ROOT/scripts/ci/verify_stack.py" \
+  --running postgres temporal api relay worker gateway egress-proxy dex caddy frontend example-postgres \
+            example-tickets example-mcp \
+  --oneshot temporal-schema temporal-namespace migrate
+
+# ---- 5. exposure: Caddy is the only published port, on DEMO_BIND --------------------------------------------------
+docker compose ps --format json | python3 "$ROOT/scripts/demo/demo_checks.py" ports "$DEMO_BIND"
+
+# ---- 6. health ----------------------------------------------------------------------------------------------------
+probe="http://$DEMO_BIND:8080"
+[ "$DEMO_BIND" = "0.0.0.0" ] && probe="http://127.0.0.1:8080"
+for path in /healthz /health/ready /dex/.well-known/openid-configuration; do
+  ok=""
+  for _ in $(seq 1 60); do
+    if curl -fsS -o /dev/null "$probe$path"; then ok=1; break; fi
+    sleep 2
+  done
+  [ -n "$ok" ] || die "health check $path did not pass"
+done
+curl -fsS "$probe/dex/.well-known/openid-configuration" | python3 "$ROOT/scripts/demo/demo_checks.py" issuer "$DEX_ISSUER"
+
+# ---- 7. provisioning through the supported entry point -----------------------------------------------------------
+run_provisioning() {
+  docker compose run --rm --no-deps -T \
+    -e RELAYFORGE_PROVISIONING_PROFILE=demo -e "RELAYFORGE_PROVISIONING_ISSUERS=$DEX_ISSUER" -e RELAYFORGE_ENV=demo \
+    --entrypoint /bin/sh migrate -ec \
+    'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
+     exec python -m relayforge.entrypoints.provisioning "$@"' provisioning "$@"
+}
+help_text="$(run_provisioning ensure-demo-workspace --help)"
+args=(ensure-demo-workspace --profile demo --issuer "$DEX_ISSUER" --workspace "$DEMO_WORKSPACE")
+missing_roles=()
+for role in "${DEMO_ROLES[@]}"; do
+  if grep -q -- "--$role-dex-user-id" <<<"$help_text"; then
+    args+=("--$role-dex-user-id" "$(user_field "$role" 3)" "--$role-email" "$(user_field "$role" 2)")
+  else
+    missing_roles+=("$role")
+  fi
+done
+note "provisioning workspace $DEMO_WORKSPACE"
+result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
+printf '%s\n' "$result" >"$DEMO_DIR/provisioning.json"
+status=0
+summary="$(python3 "$ROOT/scripts/demo/demo_checks.py" provisioning "$DEMO_DIR/provisioning.json" ${missing_roles[@]+"${missing_roles[@]}"})"
+grep -q '^NOT_AVAILABLE ' <<<"$summary" && status=3
+
+# ---- 8. result ----------------------------------------------------------------------------------------------------
+echo
+echo "RelayForge demo: $DEMO_PUBLIC_URL  (published on $DEMO_BIND:8080 only)"
+echo "Workspace: $DEMO_WORKSPACE (${summary%%$'\n'*})"
+echo "Users (passwords in $USERS_FILE, mode 0600):"
+while read -r role email _ _; do
+  printf '  %-10s %s\n' "$role" "$email"
+done <"$USERS_FILE"
+if [ "$status" -ne 0 ]; then
+  echo
+  echo "The stack is running, but the demo workspace is not fully initialized:" >&2
+  grep '^NOT_AVAILABLE ' <<<"$summary" | sed 's/^NOT_AVAILABLE /  - /' >&2
+  echo "These steps need the provisioning work that registers them through application services." >&2
+fi
+exit "$status"

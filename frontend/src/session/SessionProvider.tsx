@@ -67,7 +67,7 @@ export interface SessionValue {
    * aborted, streams closed, caches cleared and the new context set. Otherwise the current state is kept.
    */
   switchWorkspace: (workspaceId: string) => Promise<void>;
-  /** "not_applied": the server resolved another workspace (cookie sessions have no switch). "failed": the check failed. */
+  /** "not_applied": the server refused the switch or resolved another workspace. "failed": the request failed. */
   switchState: "idle" | "pending" | "not_applied" | "failed";
   /** True when a switch was requested and not confirmed by the server. */
   switchNotApplied: boolean;
@@ -198,6 +198,38 @@ export function SessionProvider({
         return;
       }
       setSwitchState("pending");
+      // Cookie sessions (the web app): POST /v1/session/workspace (api_006) asks the server to replace the session
+      // with one bound to the target workspace. The server checks the membership; the old cookie stops working.
+      // A bearer client has no server session and gets 400, and then selects the workspace with X-Workspace.
+      let cookieOutcome: "confirmed" | "not_applied" | "failed" | "bearer" = "failed";
+      try {
+        const res = await createApiClient(baseUrl, fetchImpl).POST("/v1/session/workspace", { body: { workspace_id: workspaceId } });
+        const status = res.response.status;
+        if (status === 401) {
+          if (seq === switchSeq.current) reportUnauthenticatedRef.current();
+          return;
+        }
+        if (res.response.ok) cookieOutcome = parseMe(unwrap(res)).workspace_id === workspaceId ? "confirmed" : "not_applied";
+        else if (status === 400) cookieOutcome = "bearer";
+        else if (status === 403 || status === 404) cookieOutcome = "not_applied";
+      } catch {
+        cookieOutcome = "failed";
+      }
+      if (seq !== switchSeq.current) return;
+      if (cookieOutcome === "confirmed") {
+        // The server session now addresses the target: tear down everything of the old one, then re-read identity.
+        sessionScope.reset();
+        sessionScope.requestWorkspace(undefined);
+        identityKey.current = undefined;
+        setSwitchState("idle");
+        setState(INITIAL);
+        setRequestedId(workspaceId);
+        return;
+      }
+      if (cookieOutcome !== "bearer") {
+        setSwitchState(cookieOutcome);
+        return;
+      }
       // The backend selects a workspace by slug among the caller's memberships (SessionService.select_workspace).
       const target = workspacesRef.current.find((w) => w.id === workspaceId)?.slug ?? workspaceId;
       // Ask the backend first with a separate client. Nothing in the current session is touched yet.

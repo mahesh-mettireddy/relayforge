@@ -620,3 +620,88 @@ jobs:
           path: mcp-demo-junit.xml
           retention-days: 7
           if-no-files-found: ignore
+
+  # One-command demo deployment (scripts/demo/up.sh) on a clean checkout. The script generates the secrets and
+  # one Dex user per demo role at runtime under .demo/ (never uploaded), starts the stack with profiles app and
+  # demo plus examples/compose.demo.yml, runs the migrations, refuses any published port other than Caddy's on
+  # 127.0.0.1, waits for the health checks and provisions the demo workspace through the supported entry point.
+  # It exits 3 while a provisioning step reports NOT_AVAILABLE, which fails this job. The later steps still run,
+  # so the evidence (login, footprint, disk, recovery and reset) exists whatever the provisioning state is.
+  demo-up:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Clean clone, nothing untracked or ignored before the install
+        run: test -z "$(git status --porcelain --ignored)" || { git status --porcelain --ignored; exit 1; }
+      - name: scripts/demo/up.sh
+        id: up
+        run: |
+          start=$(date +%s)
+          bash scripts/demo/up.sh
+          echo "up.sh completed in $(( $(date +%s) - start ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Mask the generated passwords and load the install's Compose settings
+        if: always()
+        run: |
+          test -s .demo/runtime.env || { echo "up.sh wrote no runtime settings"; exit 1; }
+          if [ -s .demo/demo-users.txt ]; then
+            while read -r _ _ _ password; do echo "::add-mask::$password"; done < .demo/demo-users.txt
+          fi
+          grep -E '^(COMPOSE_FILE|COMPOSE_PROFILES|SECRETS_DIR|CADDY_BIND|DEX_ISSUER|RF_OIDC_REDIRECT_URI|RF_ALLOWED_ORIGINS|EXAMPLE_RESTART)=' \
+            .demo/runtime.env >> "$GITHUB_ENV"
+          cp .demo/provisioning.json demo-provisioning.json 2>/dev/null || true
+      - name: Smoke test, health and a real login of the demo operator
+        if: always()
+        run: bash scripts/demo/check.sh
+      - name: Only Caddy is reachable from the host
+        if: always()
+        run: |
+          docker compose ps --format json | python3 scripts/demo/demo_checks.py ports 127.0.0.1
+          for port in 5432 7233 5556 8000 8081 3128; do
+            if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is reachable from the host"; exit 1; fi
+          done
+      - name: Measure the running demo (docker stats, memory, CPU) and its disk use
+        if: always()
+        run: |
+          python3 scripts/ci/measure_footprint.py --out demo-footprint.json --window 60 --interval 10 --settle 15
+          docker system df -v > demo-disk.txt
+          df -h / >> demo-disk.txt
+      - name: Recovery, down.sh then up.sh resumes the same install and data
+        if: always()
+        run: |
+          before="$(python3 -c 'import json; print(json.load(open(".demo/provisioning.json"))["workspace_id"])')"
+          bash scripts/demo/down.sh
+          rc=0
+          bash scripts/demo/up.sh || rc=$?
+          after="$(python3 -c 'import json; print(json.load(open(".demo/provisioning.json"))["workspace_id"])')"
+          test "$before" = "$after" || { echo "the workspace changed across down and up: $before $after"; exit 1; }
+          echo "up.sh after down.sh exited $rc with the same workspace $after" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash scripts/demo/check.sh
+      - name: Collect sanitized logs on failure
+        if: failure()
+        run: |
+          mkdir -p ci-logs
+          for s in $(docker compose ps --all --services); do docker compose logs --no-color --tail 300 "$s" >"ci-logs/$s.log" 2>&1 || true; done
+          python3 scripts/ci/redact_logs.py ci-logs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: demo-up-evidence
+          path: |
+            demo-footprint.json
+            demo-disk.txt
+            demo-provisioning.json
+            ci-logs/
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: reset.sh removes the containers, volumes and generated secrets
+        if: always()
+        run: |
+          bash scripts/demo/reset.sh --yes
+          test ! -e .demo
+          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=relayforge)"

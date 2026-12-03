@@ -1,10 +1,112 @@
 # RelayForge
 
-Governed AI workflows against SQL, file, REST and MCP systems. Backend (`backend/`), reasoning worker gateway
-(`reasoning-worker/`), frontend (`frontend/`), deployment (`deploy/`), contracts (`contracts/`) and documentation (`docs/`).
+**Keep your systems. Add intelligence. Retain control.**
 
-- Architecture and requirements: `docs/`, start at `docs/TASKS.md` and `docs/DEPLOYMENT.md`.
-- Operations (backup, restore, release engineering): `docs/operations/` and `docs/runbooks/`.
-- Supply chain checks: `python scripts/ops/supply_chain/cli.py --help`.
-- Release gate and CI scripts: `scripts/ci/`, with tests in `tests/ci/`; operations tests in `tests/operations/`.
-- Third-party licences: `THIRD_PARTY_NOTICES.md`. Original project code is licensed under [Apache-2.0](LICENSE). Dependencies retain their own licences.
+RelayForge connects AI workflows to the systems a business already runs: SQL databases, file drops, REST services
+and MCP servers. Nothing is migrated or replaced. A workflow first runs in shadow mode next to the existing
+process, its results are compared and evaluated, and only an activation backed by that evidence lets it act.
+Every write to a legacy system needs an exact, independent approval, is sent once with an idempotency key, and is
+verified against the target afterwards.
+
+## What it does
+
+| Step | What happens | Where |
+|---|---|---|
+| Connect | Register a connector to an existing system with read-only credentials, validate it, publish its capabilities. | Forge Registry `/connectors` |
+| Describe | Define the workflow contract: inputs, outputs, budgets, model profile, policy and privacy policy. | Workflow Studio `/workflows` |
+| Shadow | Run the workflow without any write. Compare its result with the existing process. | Run Explorer `/runs`, Mission Control `/runs/:id/mission` |
+| Evaluate | Score shadow runs against labelled cases and declared thresholds. | Evaluation Lab `/evaluations` |
+| Activate | Bind an activation to the exact contract revision and the qualifying evaluation. A change to any dependency makes it stale. | Governance Center `/governance` |
+| Approve and execute | A second person approves the exact action hash; the executor re-checks authority at claim time, sends once and verifies the effect. | Approval Inbox `/approvals` |
+| Inspect | Durable event timeline, context provenance and token counts, audit trail. | Context Inspector `/runs/:id/context`, Operations `/operations` |
+
+Durable execution runs on Temporal; PostgreSQL holds all business state with row-level tenant isolation;
+a Presidio-based privacy filter screens what reaches the model; the model is called only through an internal
+gateway with an egress allow-list.
+
+## Architecture
+
+```
+browser ── Caddy (only published port) ──┬── frontend (React, static)
+                                         ├── API (FastAPI) ── PostgreSQL (RLS, restricted roles)
+                                         └── Dex (OIDC)          │  outbox
+                                                                 ▼
+                         relay ── Temporal ── worker ──┬── model gateway ── egress proxy ── model provider
+                                                       └── Forge adapters ── SQL / file / REST / MCP systems
+```
+
+- Components, trust boundaries and topology: [docs/HLD.md](docs/HLD.md). Decisions: [docs/ADR.md](docs/ADR.md).
+- Detailed design: [docs/LLD.md](docs/LLD.md), data model [docs/DATA_MODEL.md](docs/DATA_MODEL.md),
+  API [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md) and [contracts/openapi.json](contracts/openapi.json),
+  security [docs/SECURITY.md](docs/SECURITY.md), agent harness [docs/AGENT_HARNESS.md](docs/AGENT_HARNESS.md).
+- Deployment design: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Tests: [docs/TEST_STRATEGY.md](docs/TEST_STRATEGY.md).
+
+Code: `backend/` (API, relay, worker, migrations), `reasoning-worker/` (model gateway), `frontend/`,
+`deploy/` (Compose, images, Caddy, Dex, Squid), `examples/financial-reconciliation/` (synthetic legacy systems).
+
+## Quickstart (Linux Docker host)
+
+Requirements: Linux on x86_64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
+
+```
+git clone https://github.com/mahesh-mettireddy/relayforge.git
+cd relayforge
+scripts/demo/up.sh
+```
+
+`up.sh` generates every secret and one login per demo role under `.demo/` (gitignored), builds and starts the
+Compose stack with the synthetic legacy systems (a ledger database with a read-only role, a ticket REST service, an
+MCP server), runs the database migrations, checks that Caddy on `127.0.0.1:8080` is the only published port, waits
+for the health checks and provisions the demo workspace. It then prints the URL (`http://localhost:8080`) and the
+users; their passwords are only in `.demo/demo-users.txt` (mode 0600). If the provisioning entry point in your
+checkout reports a step as `NOT_AVAILABLE`, `up.sh` lists it and exits with code 3 while the stack keeps running.
+
+| Command | Effect |
+|---|---|
+| `scripts/demo/up.sh` | Start or resume the demo. Safe to repeat: secrets, users and data are kept. |
+| `scripts/demo/check.sh` | Health checks and a real login of the demo operator. |
+| `scripts/demo/down.sh` | Stop the demo and keep its data. `up.sh` resumes it. |
+| `scripts/demo/reset.sh --yes` | Delete the demo containers, volumes, secrets and users. |
+
+Settings (bind address, public URL, workspace slug) are in [deploy/demo/.env.example](deploy/demo/.env.example).
+On a remote host keep the default bind address and use an SSH tunnel:
+`ssh -L 8080:127.0.0.1:8080 user@host`, then open `http://localhost:8080`. Session cookies are Secure, so any
+other URL must be HTTPS through a TLS proxy you operate. PostgreSQL, Temporal, Dex and the services stay on
+internal networks. Runbooks: [docs/runbooks/](docs/runbooks/) (backup and restore, worker restart, reconciliation).
+
+### Measured footprint
+
+Idle stack (profiles `app` and `demo` with the example systems), measured by the `footprint` job of
+`ci-integration` on commit `9fac7c3` ([run 47199002476](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47199002476)):
+GitHub-hosted runner with 4 vCPU and 16 GB RAM, Docker 28.0.4, 10 samples over 120 s, no traffic.
+
+| Figure | Value |
+|---|---|
+| Sum of the per-container peak memory | 604 MiB (largest: worker 146 MiB, PostgreSQL 118 MiB, Temporal 72 MiB) |
+| Sum of the configured memory limits | 4288 MiB |
+| Highest mean CPU of one container while idle | 4.9 % of one core (example ticket service) |
+| Disk (images and volumes) | Recorded by the `demo-up` job (`demo-disk.txt`); no figure yet |
+
+These are idle measurements of one runner. Plan for the configured limits (about 4.2 GiB) plus the operating
+system, and measure your own host under load before relying on it.
+
+## Development and verification
+
+| Area | Command or workflow |
+|---|---|
+| Backend lint, types, architecture | `cd backend && uv sync --frozen && uv run ruff check . ../tests && uv run mypy && uv run lint-imports` |
+| Backend tests | `uv run pytest ../tests/unit ../tests/architecture`; database suites need `RELAYFORGE_TEST_ADMIN_DSN` |
+| Chaos and performance (T24) | `uv run pytest ../tests/chaos ../tests/performance` (real PostgreSQL and a Temporal dev server) |
+| Frontend | `cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build` |
+| CI | `.github/workflows/`: ci-fast, ci-integration, ci-security, ci-browser, ci-reliability, ci-supply-chain, ci-eval, ci-release |
+
+## Status and limitations
+
+What works, what is gated and what is still open is listed in
+[docs/submission/KNOWN_LIMITATIONS.md](docs/submission/KNOWN_LIMITATIONS.md). Image vulnerability findings and their
+upstream status: [docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md](docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md).
+
+## Licence
+
+Original project code is licensed under [Apache-2.0](LICENSE). Dependencies keep their own licences:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All example data is synthetic.
