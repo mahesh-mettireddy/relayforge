@@ -68,6 +68,41 @@ function classify(message: string | undefined): { code: FailureCode; retryable: 
   return { code: "PROVIDER_ERROR", retryable: false };
 }
 
+/** Pi's Google adapter consumes the SSE stream but does not surface Gemini's modelVersion. */
+function observeGeminiVersion(fetch: typeof globalThis.fetch, report: (version: string) => void): typeof globalThis.fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) return response;
+    // Observe the same stream Pi consumes, retaining at most one bounded Gemini JSON line.
+    const decoder = new TextDecoder();
+    let line: string | null = "";
+    const inspect = (text: string) => {
+      const parts = text.split("\n");
+      for (const [index, part] of parts.entries()) {
+        line = line !== null && line.length + part.length <= 64 * 1024 ? line + part : null;
+        if (index === parts.length - 1) break;
+        if (line?.startsWith("data:")) {
+          try {
+            const version: unknown = JSON.parse(line.slice(5))?.modelVersion;
+            if (typeof version === "string" && /^gemini-[a-z0-9.-]{1,80}$/.test(version)) report(version);
+          } catch {
+            // Pi remains responsible for parsing and validating the provider response.
+          }
+        }
+        line = "";
+      }
+    };
+    const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        inspect(decoder.decode(chunk, { stream: true }));
+        controller.enqueue(chunk);
+      },
+      flush() { inspect(decoder.decode() + "\n"); },
+    }));
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  };
+}
+
 export class PiProvider implements ModelProvider {
   private readonly models: Models;
   private readonly fetchImpl: typeof globalThis.fetch;
@@ -93,17 +128,23 @@ export class PiProvider implements ModelProvider {
     const model = this.resolve();
     if (!model) return fail("MODEL_UNAVAILABLE", false);
     const context: Context = { systemPrompt: call.system, messages: [{ role: "user", content: call.user, timestamp: Date.now() }] };
+    const geminiVersions = new Set<string>();
+    const isGemini = model.api === "google-generative-ai" && this.cfg.providerId === "google";
+    const fetch = isGemini ? observeGeminiVersion(this.fetchImpl, (version) => {
+      if (geminiVersions.size < 2) geminiVersions.add(version);
+    }) : this.fetchImpl;
     try {
       const msg = await this.models.complete(model, context, {
         apiKey: this.cfg.apiKey,
-        fetch: this.fetchImpl,
+        fetch,
         signal: AbortSignal.timeout(call.timeoutMs),
         timeoutMs: call.timeoutMs,
         maxRetries: 0,
         maxTokens: call.maxOutputTokens,
       });
       const usage = usageFrom(msg.usage);
-      const reported = typeof msg.responseModel === "string" && msg.responseModel.length <= 200 ? msg.responseModel : null;
+      const reported = isGemini ? (geminiVersions.size === 1 ? geminiVersions.values().next().value ?? null : null)
+        : typeof msg.responseModel === "string" && msg.responseModel.length <= 200 ? msg.responseModel : null;
       if (msg.stopReason === "error" || msg.stopReason === "aborted") {
         const c = classify(msg.errorMessage);
         return fail(c.code, c.retryable, usage, reported);

@@ -98,7 +98,13 @@ describe("usageFrom", () => {
   });
 });
 
-it("uses the guarded fetch for the built-in Gemini Flash-Lite adapter", async () => {
+it.each([
+  [["gemini-2.5-flash-lite-001"], "gemini-2.5-flash-lite-001"],
+  [[undefined], null],
+  [["gemini-2.5-flash-lite\nfixture"], null],
+  [["other-provider-model"], null],
+  [["gemini-2.5-flash-lite-001", "gemini-2.5-flash-lite-002"], null],
+] as const)("uses the guarded Gemini fetch with reported metadata %j", async (versions, reportedVersion) => {
   const requests: Request[] = [];
   const provider = new PiProvider({
     providerId: "google",
@@ -116,9 +122,22 @@ it("uses the guarded fetch for the built-in Gemini Flash-Lite adapter", async ()
         }],
         usageMetadata: {
           promptTokenCount: 19, cachedContentTokenCount: 3, candidatesTokenCount: 7, totalTokenCount: 26,
+          thoughtsTokenCount: 2,
         },
       };
-      return new Response(`data: ${JSON.stringify(chunk)}\n\n`, {
+      const frames = versions.slice(0, -1).map((modelVersion) => ({ modelVersion }));
+      const payload = [...frames, { ...chunk, modelVersion: versions.at(-1) }]
+        .map((frame) => `data: ${JSON.stringify(frame)}\r\n\r\n`).join("");
+      const encoder = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          for (let offset = 0; offset < payload.length; offset += 13) {
+            controller.enqueue(encoder.encode(payload.slice(offset, offset + 13)));
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, {
         headers: { "content-type": "text/event-stream" },
       });
     },
@@ -128,7 +147,8 @@ it("uses the guarded fetch for the built-in Gemini Flash-Lite adapter", async ()
   expect(outcome).toMatchObject({
     ok: true,
     text: '{"kind":"finish"}',
-    usage: { input_tokens: { state: "ACTUAL", value: 19 }, output_tokens: { state: "ACTUAL", value: 7 } },
+    modelIdReported: reportedVersion,
+    usage: { input_tokens: { state: "ACTUAL", value: 19 }, output_tokens: { state: "ACTUAL", value: 9 } },
   });
   expect(requests).toHaveLength(1);
   const request = requests[0]!;
