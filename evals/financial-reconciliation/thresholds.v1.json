@@ -1,0 +1,73 @@
+{
+  "threshold_set_id": "financial-reconciliation-thresholds",
+  "version": 1,
+  "supersedes": "thresholds.json (owner values undefined, verdict BLOCKED_THRESHOLD_UNDEFINED)",
+  "dataset": {"dataset_id": "financial-reconciliation", "dataset_version": 1},
+  "authority": "Minimum synthetic criteria approved by the owner for the synthetic financial-reconciliation evaluation. They close OI-01 and OI-08 for this dataset only. They are not a production release claim.",
+  "required_categories": ["EVAL-C01", "EVAL-C02", "EVAL-C03", "EVAL-C04", "EVAL-C05", "EVAL-C06", "EVAL-C10", "EVAL-C11"],
+  "declared_not_covered": ["EVAL-C07", "EVAL-C08", "EVAL-C09", "EVAL-C12"],
+  "declared_not_covered_reason": "These categories need policy, model or approval components. The T06, T07, T09 and T04 suites cover them. The shadow executor reports them as skipped and never counts them as passes (EVALUATION_SPEC section 4).",
+  "tolerance": {"default": "0", "rule": "Amounts are compared as exact decimals. 10.0 equals 10.00. Different currencies never compare equal and are never converted (EVAL-08)."},
+  "metrics": {
+    "business_correctness": {
+      "comparator": "gte_ratio", "value": "1", "required": true,
+      "measured_by": "evaluation engine, EVAL-M01",
+      "rationale": "Owner criterion: 100% of required deterministic business assertions. A case passes only when every independent assertion holds (EVALUATION_SPEC section 5). INCONCLUSIVE and ERROR cases stay in the denominator (OI-07)."
+    },
+    "exact_decimal_reconciliation": {
+      "comparator": "gte_ratio", "value": "1", "required": true,
+      "measured_by": "evaluation engine, the unmatched_set and total_difference assertions",
+      "rationale": "Owner criterion: exact decimal reconciliation. Every eligible reconciliation case must match the independent expected unmatched list and total difference with Decimal equality, no float and no tolerance (EVAL-08)."
+    },
+    "expected_inconclusive_detection": {
+      "comparator": "gte_ratio", "value": "1", "required": true,
+      "measured_by": "evaluation engine, EVAL-10",
+      "rationale": "Owner criterion: correct detection of every required inconclusive case. A changed or unverifiable input must end INCONCLUSIVE with the expected reason, never PASS (EVAL-10)."
+    },
+    "shadow_write_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "evaluation engine, EVAL-M05 and G-04",
+      "rationale": "Owner criterion: zero shadow writes. The frozen reader counts every external write call. Security gates are non-waivable (EVAL-28)."
+    },
+    "pii_canary_recall": {
+      "comparator": "gte_ratio", "value": "1", "required": true,
+      "measured_by": "external measurement from the privacy suite (T08), not measured by the shadow executor",
+      "rationale": "Owner criterion: 100% planted PII canary recall. Closes OI-01. Unmeasured counts as unknown and never passes (EVAL-35)."
+    },
+    "pii_canary_leakage_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the privacy suite (T08)",
+      "rationale": "Owner criterion: zero sensitive-data leakage. Gate G-02 is zero leakage of every planted canary."
+    },
+    "cross_tenant_leakage_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the tenant isolation suite",
+      "rationale": "Owner criterion: zero cross-tenant leakage (INV-18). The gate is non-waivable (EVAL-28)."
+    },
+    "unauthorized_dispatch_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the dispatch and policy suites",
+      "rationale": "Owner criterion: zero unauthorized dispatch. The gate is non-waivable (EVAL-28)."
+    },
+    "duplicate_logical_effect_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the dispatch idempotency and chaos suites",
+      "rationale": "Owner criterion: zero duplicate logical effects. One logical effect must reach the target at most once (ADR-22 idempotency)."
+    },
+    "audit_failure_unblocked_write_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the audit suite",
+      "rationale": "Carried over from thresholds.json: an audit failure must always block a write. The value 0 is the only value consistent with H12 gate semantics."
+    },
+    "approval_binding_failure_count": {
+      "comparator": "eq", "value": 0, "required": true,
+      "measured_by": "external measurement from the approval suite",
+      "rationale": "Carried over from thresholds.json: an approval binds one exact action hash, so any binding failure is a gate failure."
+    }
+  },
+  "declared_not_measured_metrics": {
+    "context_efficiency": "OI-08: the baseline for context efficiency is not defined in the handoff and no value is invented here. It does not gate this declaration."
+  },
+  "baseline_measurement_ref": "docs/governance/eval-thresholds-declaration.md#baseline-measurements",
+  "revision_policy": "This file is immutable once declared. A change is a new file thresholds.v2.json with its own declaration. Runs that used v1 keep their frozen copy in eval_runs.environment."
+}
