@@ -64,8 +64,8 @@ async function csrf(page: Page): Promise<string | undefined> {
   return cookies.find((c) => c.name === CSRF_COOKIE)?.value;
 }
 
-export async function get(page: Page, path: string, workspace?: string): Promise<APIResponse> {
-  return page.request.get(path, { headers: workspace ? { "X-Workspace": workspace } : {} });
+export async function get(page: Page, path: string): Promise<APIResponse> {
+  return page.request.get(path);
 }
 
 export async function send(page: Page, method: "POST" | "PUT" | "PATCH", path: string, body: unknown, extra: Record<string, string> = {}): Promise<APIResponse> {
