@@ -99,16 +99,16 @@ describe("usageFrom", () => {
 });
 
 it.each([
-  [["gemini-2.5-flash-lite-001"], "gemini-2.5-flash-lite-001"],
+  [["gemini-3.1-flash-lite-001"], "gemini-3.1-flash-lite-001"],
   [[undefined], null],
-  [["gemini-2.5-flash-lite\nfixture"], null],
+  [["gemini-3.1-flash-lite\nfixture"], null],
   [["other-provider-model"], null],
-  [["gemini-2.5-flash-lite-001", "gemini-2.5-flash-lite-002"], null],
+  [["gemini-3.1-flash-lite-001", "gemini-3.1-flash-lite-002"], null],
 ] as const)("uses the guarded Gemini fetch with reported metadata %j", async (versions, reportedVersion) => {
   const requests: Request[] = [];
   const provider = new PiProvider({
     providerId: "google",
-    modelId: "gemini-2.5-flash-lite",
+    modelId: "gemini-3.1-flash-lite",
     allowedHost: "generativelanguage.googleapis.com",
     apiKey: "synthetic-google-key",
   }, {
@@ -154,7 +154,7 @@ it.each([
   const request = requests[0]!;
   const url = new URL(request.url);
   expect(url.origin).toBe("https://generativelanguage.googleapis.com");
-  expect(url.pathname).toBe("/v1beta/models/gemini-2.5-flash-lite:streamGenerateContent");
+  expect(url.pathname).toBe("/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent");
   expect(request.redirect).toBe("error");
   expect(request.headers.get("x-goog-api-key")).toBe("synthetic-google-key");
   expect(request.url).not.toContain("synthetic-google-key");
