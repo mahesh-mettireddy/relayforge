@@ -145,3 +145,5 @@ the PR head. That is not set up here. An unknown `RELEASE_GATE_MODE` fails the j
 4. Record the last verified image digests and migration revision before deployment. Use the documented compatibility
    check and bounded worker drain for rollback. Use the restore and reconciliation procedure when database state
    requires recovery. See [Deployment runbooks](../DEPLOYMENT.md#12-runbooks).
+
+Supply-chain CI now emits `candidate-evidence.json` in its artifact. It records the actual build SHA (the merge SHA on a pull request), local Docker image configuration IDs, SBOM hashes and measured vulnerability counts. Review status remains pending. A final release needs independently approved evidence and registry manifest digests from an approved publisher. The release workflow still needs a trusted way to retrieve that bundle outside the checkout. CODEOWNERS routes review requests when GitHub can do so. Enforcement and independent approval remain prerequisites.

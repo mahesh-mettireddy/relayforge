@@ -36,3 +36,9 @@ To enable a provider: add the key file to the secrets directory, set `MODEL_PROV
 ## Exercised
 
 NO. Not run against a live stack. Commands and file references were checked statically by `scripts/ops/check_runbooks.py` (paths exist, compose services and profiles exist in `deploy/compose/compose.yml`). No Docker was available.
+
+## Bounded evaluation on an owner-controlled machine
+
+Use an existing machine and a separate Gemini test project with billing disabled and a confirmed free quota for the selected model. If those conditions cannot be verified, stop before making a request. Keep the GitHub environment secret in GitHub. Provision a separate key through the provider on the owner machine, keep it in a private local file outside the checkout, and mount it read-only into the gateway only.
+
+Review the exact checkout first. Set the model provider and model ID in the local override, allow only `generativelanguage.googleapis.com` through Squid, and require `NODE_USE_ENV_PROXY=1`. Use synthetic input only. Run the existing `scripts/eval/spk01_proposal.py` probe once with its bounded proposal request against the local gateway, using its separate gateway token signer. Stop on an error or quota refusal. Record the commit, provider, model, measured usage and verdict. Retain sanitized results only and revoke the disposable key after the run. The synthetic protocol test remains separate evidence. This local probe does not satisfy the GitHub release gate.

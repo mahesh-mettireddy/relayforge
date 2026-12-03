@@ -23,3 +23,10 @@ Keep the existing guarded CI profile, synthetic issuer, and disposable stack. Us
 
 Successful SQL validation also needs an approved writer to bind a READ capability to the newly registered revision before validation starts. Shadow admission needs a published revision and shadow execution still needs the worker's spec, policy, grant and READ executor bindings. Activation requires a distinct authorized approver, current dependency versions and qualifying evaluation evidence. Governed dispatch remains behind ADR-22 and TASK-41.
 
+
+### Minimum authority to approve
+
+- The publisher may publish only a reviewed synthetic draft in the disposable workspace through API-026. The draft author retains its existing integration role.
+- The capability writer needs a supported application command that binds a READ descriptor to the exact registered connector revision. Scope the command to the disposable workspace, its fixture destination and a read credential reference. The registry currently has no supported writer for this operation.
+- Keep the approval reviewer separate from the requester. A distinct activator may publish only after independently produced qualifying evidence and current dependency validation. No principal acquires a production write capability from the fixture lifecycle.
+- Approve the scope and bootstrap authority for these principals before extending provisioning. Use short-lived identities and remove the disposable stack after execution. Keep ADR-22 and TASK-41 as-is.
