@@ -15,6 +15,7 @@ chk has_integration tests/integration/stack
 chk has_security tests/security
 chk has_e2e frontend/playwright.config.ts
 chk has_chaos tests/chaos
+chk has_performance tests/performance
 chk has_evals evals/datasets
 
 # Dev optimisation (above) versus mandatory release verification (below). A job that is allowed to skip when its

@@ -25,8 +25,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       has_backend: ${{ steps.d.outputs.has_backend }}
-      has_chaos: ${{ steps.d.outputs.has_chaos }}
-      has_compose: ${{ steps.d.outputs.has_compose }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -208,30 +206,38 @@ jobs:
 
   chaos:
     needs: detect
-    if: >-
-      needs.detect.outputs.has_chaos == 'true' && needs.detect.outputs.has_compose == 'true' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       COMPOSE_FILE: deploy/compose/compose.yml
-      COMPOSE_PROFILES: demo
+      COMPOSE_PROFILES: app,demo
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Require full-stack chaos and performance inputs
+        env:
+          RF_REQUIRE: has_backend has_compose has_chaos has_performance
+        run: bash scripts/ci/detect.sh
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: bash scripts/ci/make_ci_secrets.sh
       - run: python3 scripts/ci/compose_up.py --wait-timeout 600
-      - name: Chaos and concurrency suites
+      - name: Chaos and concurrency suite
         working-directory: backend
+        shell: bash
         run: |
           uv sync --frozen
-          uv run pytest ../tests/chaos ../tests/performance -m "not live_provider" -q \
+          uv run pytest ../tests/chaos -m "not live_provider" -q \
             --junitxml=../chaos-junit.xml --durations=20 | tee ../chaos-output.txt
+      - name: Performance suite
+        working-directory: backend
+        run: uv run --frozen pytest ../tests/performance -m "not live_provider" -q --junitxml=../performance-junit.xml
+      - name: Require executed chaos and performance tests
+        run: python3 scripts/ci/check_junit_executed.py chaos-junit.xml:1 performance-junit.xml:1
       - if: failure()
         run: |
           mkdir -p ci-logs
@@ -244,6 +250,7 @@ jobs:
           path: |
             chaos-junit.xml
             chaos-output.txt
+            performance-junit.xml
             ci-logs/
           retention-days: 7
           if-no-files-found: ignore

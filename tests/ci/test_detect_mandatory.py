@@ -50,6 +50,15 @@ class DetectMandatory(unittest.TestCase):
     def test_retention_dir_alone_does_not_satisfy_integration(self):
         self.assertIn("has_integration=false", detect(self.tree).stdout + (self.tree / "out.txt").read_text())
 
+    def test_chaos_and_performance_are_distinct_mandatory_inputs(self):
+        for name in ("reliability", "chaos"):
+            (self.tree / "tests" / name).mkdir()
+        result = detect(self.tree, "has_chaos has_performance")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("has_performance", result.stderr)
+        (self.tree / "tests/performance").mkdir()
+        self.assertEqual(detect(self.tree, "has_chaos has_performance").returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
