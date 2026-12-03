@@ -566,6 +566,7 @@ package metadata. Entries marked UNKNOWN need manual review before a release.
 | pypi | murmurhash | 1.0.16 | MIT License |
 | pypi | mypy | 2.4.1 | MIT |
 | pypi | mypy-extensions | 1.2.0 | MIT |
+| pypi | nexus-rpc | 1.5.0 | MIT |
 | pypi | numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
 | pypi | opentelemetry-api | 1.45.3 | Apache-2.0 |
 | pypi | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
@@ -599,6 +600,7 @@ package metadata. Entries marked UNKNOWN need manual review before a release.
 | pypi | sqlalchemy | 2.1.9 | MIT |
 | pypi | srsly | 2.5.6 | MIT License |
 | pypi | starlette | 1.10.0 | BSD-3-Clause |
+| pypi | temporalio | 1.37.0 | MIT |
 | pypi | thinc | 8.3.11 | MIT License |
 | pypi | tldextract | 5.4.0 | BSD-3-Clause |
 | pypi | tqdm | 4.70.1 | MPL-2.0 AND MIT |

@@ -11,7 +11,7 @@ COPY backend/src ./src
 RUN uv sync --frozen --no-dev --no-editable \
  && uv pip uninstall --python /app/.venv/bin/python types-protobuf
 
-# types-protobuf is declared by temporalio 1.9.0 but holds only type stubs (google-stubs), never imported at runtime,
+# types-protobuf is declared by temporalio but holds only type stubs (google-stubs), never imported at runtime,
 # so it is removed from the venv: the production images carry no type stubs (scripts/ci/verify_image_content.py).
 
 # Worker only: the worker extra (spacy, presidio-analyzer, mcp, typer, click) from uv.lock, then the spaCy model from
