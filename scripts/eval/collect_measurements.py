@@ -305,7 +305,7 @@ def _run_suite(suite: str, out: Path, extra_env: dict[str, str]) -> dict[str, An
         env["T08_REPORT"] = str(report)
         report.unlink(missing_ok=True)
     started = datetime.now(UTC).isoformat()
-    cmd = [sys.executable, "-m", "pytest", "-q", "--junitxml", str(out / junit), *SUITES[suite]]
+    cmd = [sys.executable, "-m", "pytest", "-q", "--junitxml", str(out / junit), *(str(REPO / x) for x in SUITES[suite])]
     proc = subprocess.run(cmd, cwd=REPO / "backend", env=env, check=False)  # noqa: S603
     meta: dict[str, Any] = {
         "paths": list(SUITES[suite]),
