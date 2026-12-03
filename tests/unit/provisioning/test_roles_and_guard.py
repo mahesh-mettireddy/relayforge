@@ -28,6 +28,12 @@ def test_maker_cannot_decide_and_checker_cannot_create_runs() -> None:
     assert SEPARATED_ROLES["operator"] == {"reviewer"} and SEPARATED_ROLES["reviewer"] == {"operator"}
 
 
+def test_operator_can_list_evaluations_but_not_start_them() -> None:
+    """api_060, api_063 and api_064 need eval:read (contracts/openapi.json). Starting a run (eval:run) is not granted."""
+    perms = {g.permission for g in grants_for("operator")}
+    assert "eval:read" in perms and "eval:run" not in perms
+
+
 def test_unknown_or_admin_role_is_refused() -> None:
     for role in ("admin", "platform-admin", "*", ""):
         with pytest.raises(ProvisioningRefused) as err:

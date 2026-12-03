@@ -26,7 +26,7 @@ ROLE_GRANTS: dict[str, tuple[GrantSpec, ...]] = {
     "operator": _grants(
         "identity:read", "run:read", "run:create", "run:steer", "run:cancel", "artifact:read",
         "artifact:write", "contract:read", "connector:read", "capability:read", "approval:read",
-        "activation:read",
+        "activation:read", "eval:read",
     ),
     # Checker: reads the evidence and decides approvals, can not create or steer runs.
     "reviewer": _grants(
