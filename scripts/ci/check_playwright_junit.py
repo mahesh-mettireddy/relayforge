@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 
 def project_of(classname: str, name: str) -> str | None:
-    """Playwright prefixes the title with the project, for example `[stack] › anonymous.spec.ts`."""
+    """Read the project prefix used by reporters configured to include it in a title."""
     for text in (classname, name):
         m = re.match(r"\s*\[([^\]]+)\]", text or "")
         if m:
@@ -25,9 +25,17 @@ def evaluate(root: ET.Element, required: list[str]) -> list[str]:
     findings: list[str] = []
     if not cases:
         return ["zero tests ran"]
+    # Playwright writes one suite per project and test file. The suite's hostname
+    # is the project name even when the same file runs under multiple projects.
+    projects = {
+        case: project
+        for suite in root.iter("testsuite")
+        if (project := suite.get("hostname"))
+        for case in suite.findall("testcase")
+    }
     executed: dict[str, int] = {}
     for tc in cases:
-        project = project_of(tc.get("classname", ""), tc.get("name", "")) or ""
+        project = projects.get(tc) or project_of(tc.get("classname", ""), tc.get("name", "")) or ""
         label = f"{tc.get('classname', '')}::{tc.get('name', '')}"
         if tc.find("skipped") is not None:
             findings.append(f"skipped: {label}")

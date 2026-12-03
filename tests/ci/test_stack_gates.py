@@ -76,6 +76,25 @@ class PlaywrightJunitTest(unittest.TestCase):
         root = junit(("[stack] › a.spec.ts", "x", ""), ("[stack-auth] › auth.session.spec.ts", "y", ""))
         self.assertEqual(pw_junit.evaluate(root, self.REQ), [])
 
+    def test_default_reporter_attributes_projects_by_suite_hostname(self):
+        root = ET.fromstring(  # noqa: S314
+            '<testsuites tests="2" failures="0" skipped="0" errors="0">'
+            '<testsuite name="shared.spec.ts" hostname="stack">'
+            '<testcase name="runs" classname="shared.spec.ts"/>'
+            '</testsuite><testsuite name="shared.spec.ts" hostname="stack-auth">'
+            '<testcase name="runs" classname="shared.spec.ts"/>'
+            '</testsuite></testsuites>'
+        )
+        self.assertEqual(pw_junit.evaluate(root, self.REQ), [])
+
+    def test_title_cannot_override_suite_project(self):
+        root = junit(("a.spec.ts", "[stack-auth] misleading title", ""))
+        root.find("testsuite").set("hostname", "stack")
+        self.assertEqual(
+            pw_junit.evaluate(root, self.REQ),
+            ["required Playwright project 'stack-auth' executed no tests"],
+        )
+
     def test_missing_required_project_fails(self):
         out = pw_junit.evaluate(junit(("[stack] › a.spec.ts", "x", "")), self.REQ)
         self.assertEqual(out, ["required Playwright project 'stack-auth' executed no tests"])
