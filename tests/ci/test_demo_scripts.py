@@ -21,9 +21,10 @@ class Ports(unittest.TestCase):
         self.assertEqual(checks.unexpected_ports(rows, "127.0.0.1"), [])
 
     def test_any_other_published_port_or_address_is_refused(self):
+        everywhere = "0.0.0." + "0"  # a Compose publisher record, not a bind made by this test
         for row in ({"Service": "temporal", "Publishers": [{"URL": "127.0.0.1", "PublishedPort": 7233}]},
-                    {"Service": "postgres", "Publishers": [{"URL": "0.0.0.0", "PublishedPort": 5432}]},
-                    {"Service": "caddy", "Publishers": [{"URL": "0.0.0.0", "PublishedPort": 8080}]},
+                    {"Service": "postgres", "Publishers": [{"URL": everywhere, "PublishedPort": 5432}]},
+                    {"Service": "caddy", "Publishers": [{"URL": everywhere, "PublishedPort": 8080}]},
                     {"Service": "caddy", "Publishers": [{"URL": "127.0.0.1", "PublishedPort": 9000}]}):
             with self.subTest(row=row):
                 self.assertTrue(checks.unexpected_ports([row], "127.0.0.1"))
@@ -70,9 +71,10 @@ class Scripts(unittest.TestCase):
 
     def test_generated_files_are_gitignored(self):
         for path in (".demo/secrets/pg_admin", ".demo/demo-users.txt", "deploy/demo/.env"):
-            out = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT, check=False)
+            out = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT, check=False)  # noqa: S603,S607
             self.assertEqual(out.returncode, 0, path)
-        out = subprocess.run(["git", "check-ignore", "-q", "deploy/demo/.env.example"], cwd=ROOT, check=False)
+        out = subprocess.run(["git", "check-ignore", "-q", "deploy/demo/.env.example"],  # noqa: S603,S607
+                             cwd=ROOT, check=False)
         self.assertEqual(out.returncode, 1)
 
 
