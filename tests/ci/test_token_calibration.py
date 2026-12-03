@@ -7,11 +7,13 @@ from a trusted ci-eval run.
 
 import importlib.util
 import json
+import os
 import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("calibrate", ROOT / "scripts" / "eval" / "token_calibration" / "calibrate.py")
@@ -30,10 +32,10 @@ def _stub(credential: str, report_usage: bool) -> HTTPServer:
             self.end_headers()
             self.wfile.write(raw)
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             self._send({"status": "ok", "provider_credential": credential})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             size = sum(len(s["text"]) for s in body["context"]["sections"]) + len(json.dumps(body["context"]["allowed_capabilities"]))
             count = {"state": "ACTUAL", "value": 100 + size // 2} if report_usage else {"state": "UNKNOWN", "value": None}
@@ -95,10 +97,6 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(cal.estimate("₹"), 1)  # 3 UTF-8 bytes
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 _spk = importlib.util.spec_from_file_location("spk01", ROOT / "scripts" / "eval" / "spk01_proposal.py")
 assert _spk and _spk.loader
 spk01 = importlib.util.module_from_spec(_spk)
@@ -116,10 +114,10 @@ def _spk_stub(answer: dict) -> HTTPServer:
             self.end_headers()
             self.wfile.write(raw)
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             self._send({"provider_credential": "configured", "provider_availability": "available" if state["called"] else "unknown"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             self.rfile.read(int(self.headers["content-length"]))
             state["called"] = True
             self._send(answer)
@@ -133,6 +131,11 @@ def _spk_stub(answer: dict) -> HTTPServer:
 
 
 class Spk01Test(unittest.TestCase):
+    def setUp(self) -> None:
+        env = self.enterContext(patch.dict(os.environ))
+        for name in ("GITHUB_RUN_ID", "GITHUB_SHA", "GITHUB_RUN_ATTEMPT"):
+            env.pop(name, None)
+
     def run_spk(self, answer: dict | None) -> tuple[int, dict]:
         with tempfile.TemporaryDirectory() as d:
             secret, out = Path(d) / "s", Path(d) / "r.json"
@@ -162,3 +165,42 @@ class Spk01Test(unittest.TestCase):
         code, res = self.run_spk({"status": "FAILED", "proposal": None, "failure": {"code": "MODEL_OUTPUT_INVALID"},
                                   "usage": {"input_tokens": unknown, "output_tokens": unknown}, "provider": {"model_id_reported": None}})
         self.assertEqual((code, res["status"], res["failure_code"]), (1, "FAILED", "MODEL_OUTPUT_INVALID"))
+
+    def test_ci_evidence_records_build_and_run_for_a_blocked_probe(self) -> None:
+        with patch.dict(os.environ, GITHUB_SHA="a" * 40, GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2"):
+            code, result = self.run_spk(None)
+        self.assertEqual(code, 2)
+        self.assertEqual(result, {
+            "spike": "SPK-01",
+            "status": "BLOCKED",
+            "build_sha": "a" * 40,
+            "run_id": "42",
+            "run_attempt": "2",
+            "provider": "google",
+        })
+
+    def test_ci_evidence_requires_a_sanitized_provider_reported_model(self) -> None:
+        actual = {"state": "ACTUAL", "value": 900}
+        with patch.dict(os.environ, GITHUB_SHA="a" * 40, GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2"):
+            for model, expected_code, expected_model in (
+                ("gemini-2.5-flash-lite", 0, "gemini-2.5-flash-lite"),
+                ("m", 1, None),
+                ("gemini-2.5-flash-lite\nfixture", 1, None),
+                (None, 1, None),
+            ):
+                with self.subTest(model=model):
+                    code, result = self.run_spk({
+                        "status": "OK",
+                        "proposal": {"kind": "finish"},
+                        "failure": None,
+                        "usage": {"input_tokens": actual, "output_tokens": actual},
+                        "provider": {"model_id_reported": model},
+                    })
+                    self.assertEqual(code, expected_code)
+                    self.assertEqual(result["status"], "PASSED" if expected_code == 0 else "FAILED")
+                    self.assertEqual(result["model_id_reported"], expected_model)
+                    self.assertEqual(result["checks"]["model_id_reported"], expected_model is not None)
+
+
+if __name__ == "__main__":
+    unittest.main()
