@@ -44,6 +44,28 @@ def trivy(data, subject: str | None, minimum: int, fail_on: frozenset[str] = fro
                         f"{len(gated)} at {'/'.join(sorted(fail_on))}")
 
 
+def annotate_trivy(data, fail_on: frozenset[str]) -> None:
+    """Expose release-blocking package records without including arbitrary scanner descriptions."""
+    records = [
+        {
+            "class": result.get("Class"),
+            "type": result.get("Type"),
+            "id": vuln.get("VulnerabilityID"),
+            "severity": vuln.get("Severity"),
+            "package": vuln.get("PkgName"),
+            "installed": vuln.get("InstalledVersion"),
+            "fixed": vuln.get("FixedVersion") or None,
+        }
+        for result in data["Results"]
+        for vuln in result.get("Vulnerabilities") or []
+        if not fail_on or str(vuln.get("Severity", "UNKNOWN")).upper() in fail_on
+    ]
+    # Keep each annotation small and preserve escaped data in the workflow command protocol.
+    for offset in range(0, len(records), 25):
+        payload = json.dumps(records[offset:offset + 25], separators=(",", ":")).replace("%", "%25")
+        print(f"::error title=Trivy release findings::{payload}")
+
+
 def trivy_db(data, subject: str | None, minimum: int) -> tuple[int, str]:
     """Trivy DB metadata.json: proves a database was downloaded and records when it was built."""
     if not isinstance(data, dict) or data.get("Version") != 2:
@@ -97,10 +119,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--subject")
     ap.add_argument("--min", type=int, default=1)
     ap.add_argument("--fail-on", default="", help="trivy only: comma separated failing severities, default every severity")
+    ap.add_argument("--annotate", action="store_true", help="trivy only: annotate gated findings in GitHub Actions")
     a = ap.parse_args(argv)
     fail_on = frozenset(x.strip().upper() for x in a.fail_on.split(",") if x.strip())
-    if fail_on and a.kind != "trivy":
-        ap.error("--fail-on applies to trivy only")
+    if (fail_on or a.annotate) and a.kind != "trivy":
+        ap.error("--fail-on and --annotate apply to trivy only")
     try:
         data = _load(a.report)
         count, line = trivy(data, a.subject, a.min, fail_on) if a.kind == "trivy" else KINDS[a.kind](data, a.subject, a.min)
@@ -108,6 +131,8 @@ def main(argv: list[str]) -> int:
         print(f"NOT RUN: {exc}")
         return 2
     print(line)
+    if count and a.annotate:
+        annotate_trivy(data, fail_on)
     return 1 if count else 0
 
 

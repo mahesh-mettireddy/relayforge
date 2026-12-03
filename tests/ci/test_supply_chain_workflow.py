@@ -159,6 +159,30 @@ class ScanReports(unittest.TestCase):
             self.assertEqual(run("verify_scan_report.py", "gitleaks", write(d, "e.json", [])).returncode, 0)
             self.assertEqual(run("verify_scan_report.py", "gitleaks", write(d, "f.json", [{"RuleID": "x"}])).returncode, 1)
 
+    def test_trivy_annotates_only_gated_package_metadata_and_still_fails(self):
+        report = {
+            "SchemaVersion": 2, "ArtifactName": "image", "Metadata": {"OS": {"Family": "debian"}},
+            "Results": [{"Class": "os-pkgs", "Type": "debian", "Vulnerabilities": [
+                {
+                    "VulnerabilityID": "CVE-0000-0001", "PkgName": "ephemeral-package",
+                    "Severity": "HIGH", "InstalledVersion": "1.0", "Description": "::error::ignored",
+                },
+                {"VulnerabilityID": "CVE-0000-0002", "Severity": "LOW"},
+            ]}],
+        }
+        with tempfile.TemporaryDirectory() as d:
+            result = run(
+                "verify_scan_report.py", "trivy", write(d, "report.json", report),
+                "--fail-on", "CRITICAL,HIGH", "--annotate",
+            )
+        self.assertEqual(result.returncode, 1)
+        annotations = [line for line in result.stdout.splitlines() if line.startswith("::error")]
+        self.assertEqual(len(annotations), 1)
+        self.assertEqual(json.loads(annotations[0].split("::", 2)[2]), [{
+            "class": "os-pkgs", "type": "debian", "id": "CVE-0000-0001",
+            "severity": "HIGH", "package": "ephemeral-package", "installed": "1.0", "fixed": None,
+        }])
+
     def test_junit_executed_check(self):
         ok = '<testsuites><testsuite tests="3" skipped="0" failures="0" errors="0"/></testsuites>'
         with tempfile.TemporaryDirectory() as d:

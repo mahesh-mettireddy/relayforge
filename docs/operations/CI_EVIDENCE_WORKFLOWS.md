@@ -1,8 +1,7 @@
 # CI evidence workflows: production-path T06 and supply chain
 
-Status: written and unit-tested locally. Nothing in this document has run in GitHub Actions yet. Every workflow result
-below is PENDING until a run on the candidate commit is green. The sandbox has no Docker, so no image was built, scanned
-or inspected locally.
+On candidate `effee54`, production-path T06 passed and the supply-chain workflow failed its API, worker, and Caddy
+image checks. These are historical results. Verify both workflows against the intended release SHA.
 
 ## What executes where
 
@@ -18,15 +17,16 @@ or inspected locally.
 | `npm audit --omit=dev` for frontend and reasoning-worker | `ci-supply-chain/npm-audit` | report parser tests only |
 | gitleaks, full history | `ci-supply-chain/secrets` (`ci-security/secrets` stays the gate) | none |
 | Licence report (NOTICES) and lockfile SBOMs | `ci-supply-chain/licences` | `scripts/ops/supply_chain/cli.py notices` |
-| Completeness of the evidence bundle, digests bound to the commit | `ci-supply-chain/evidence`, `scripts/ci/verify_supply_chain_evidence.py` | unit test with a synthetic bundle |
+| Evidence bundle completeness, image IDs and shared Trivy metadata | `ci-supply-chain/evidence`, `scripts/ci/verify_supply_chain_evidence.py` | synthetic bundle checks and local by-ID scanner samples |
 
 The `relay` service runs the `relayforge-api` image, so the api job checks the `api` and `relay` content rules.
 
 ## How a tool that did not run fails the job
 
 Scanners run with their own exit code set aside, then `scripts/ci/verify_scan_report.py` reads the report file:
-exit 0 means the tool ran and found nothing, 1 means findings, 2 means no usable report (missing, empty, wrong shape,
-no operating system detected, fewer packages than a floor). All three fail the job. `scripts/ci/check_junit_executed.py`
+exit 0 means the tool ran and found no gated findings, 1 means gated findings, and 2 means no usable report
+(missing, empty, wrong shape, no operating system detected, or fewer packages than a floor). Exit 1 and 2 fail
+the job. Trivy's gated package records also appear in job annotations. `scripts/ci/check_junit_executed.py`
 does the same for JUnit: missing file, fewer tests than the minimum, any skip, any failure. There is no ignore file or
 `continue-on-error`. The Trivy report keeps every severity; the gate (`--fail-on CRITICAL,HIGH`, env `TRIVY_FAIL_ON`)
 fails on CRITICAL and HIGH findings, fixed or unfixed. Other scanners count every finding. Every job uploads its
