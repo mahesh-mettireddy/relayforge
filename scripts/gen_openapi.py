@@ -553,8 +553,27 @@ def resource_schemas(base: dict) -> dict:
     s["StepGraphContext"] = _obj({
         "field_allowlist": _map(_arr(_str(1, 200), 200), hi=100), "constraints": _arr(_str(1, 500), 100)},
         optional=("field_allowlist", "constraints"))
-    s["StepGraph"] = _obj({"steps": _arr(ref("StepNode"), 100), "context": ref("StepGraphContext")},
-                          optional=("steps", "context"))
+    nm = _str(1, 255)
+    s["DeterministicCapabilities"] = _obj({"file": nm, "query": nm, "match": nm})
+    fmt_fields = ("key_field", "exceptions_field", "category_field", "difference_field", "inputs_field",
+                  "left_input", "right_input", "matched_category")
+    s["DeterministicBaselineFormat"] = _obj({
+        "category_map": {"type": "object", "minProperties": 1, "maxProperties": 100,
+                         "additionalProperties": {"type": "string"}},
+        **{f: nm for f in fmt_fields}}, optional=fmt_fields)
+    det_optional = ("key_field", "amount_field", "currency_field", "tolerance", "max_rows", "explain", "exact_fields")
+    s["DeterministicBlock"] = _obj({
+        "capabilities": ref("DeterministicCapabilities"),
+        "query": _str(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,99}$"),
+        "baseline_format": ref("DeterministicBaselineFormat"),
+        "digest_fields": _arr(nm, 100, lo=1, unique=True),
+        "key_field": nm, "amount_field": nm, "currency_field": nm, "tolerance": dec,
+        "max_rows": _int(1, 50000), "explain": {"type": "boolean"},
+        "exact_fields": _arr(nm, 100, unique=True)}, optional=det_optional)
+    s["StepGraph"] = _obj({"steps": _arr(ref("StepNode"), 100), "context": ref("StepGraphContext"),
+                           "execution_mode": _enum("planner", "deterministic"),
+                           "deterministic": ref("DeterministicBlock")},
+                          optional=("steps", "context", "execution_mode", "deterministic"))
     draft = {
         "input_schema": jd, "output_schema": jd, "business_assertions": _map(ref("BusinessAssertion")),
         "budgets": _map({"type": "number", "minimum": 0}, kinds, hi=len(kinds)), "default_mode": ref("RunMode"),

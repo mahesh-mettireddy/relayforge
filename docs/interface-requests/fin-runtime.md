@@ -2,7 +2,7 @@
 
 Needs of the runtime that sit in code owned elsewhere. Each item names the exact interface.
 
-1. **API: carry the deterministic step graph** (`backend/src/relayforge/api/schemas_contracts.py`, `StepGraph`).
+1. **API: carry the deterministic step graph** (done in wave 2: `StepGraph` carries `execution_mode` and `deterministic`, ADR-29 amendment 1) (`backend/src/relayforge/api/schemas_contracts.py`, `StepGraph`).
    Add two optional fields so a contract can be created and published through `POST /v1/contracts` and
    `PUT /v1/contracts/{id}/draft`:
    - `execution_mode: Literal["planner", "deterministic"] | None = None`
@@ -14,7 +14,7 @@ Needs of the runtime that sit in code owned elsewhere. Each item names the exact
    Then regenerate `contracts/openapi.json`. Until then the journey test publishes through `ContractStore`
    (`tests/integration/journey/journeylib.py::publish_contract`). `step_graph` is stored as given, so no
    migration is needed.
-2. **Provisioning: register capabilities from a connector manifest.** No service writes `capabilities` rows
+2. **Provisioning: register capabilities from a connector manifest.** (done in wave 2: `CapabilityService`, ADR-29 amendment 2) No service writes `capabilities` rows
    (only the CI-guarded fixture does). A service for connector revisions that reads `config.capability` (key,
    adapter_id, destination, data_classification, resource_resolver) and inserts one READ capability per
    revision (`effect_class = READ`, `credential_class = READ`, `capability_version = 1`) would remove the

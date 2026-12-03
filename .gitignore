@@ -44,3 +44,6 @@ deploy/compose/.volumes/
 
 # Demo deployment: generated secrets, users and settings (scripts/demo/up.sh)
 .demo/
+
+# Output of the example customer baseline process (scripts/ci/provision_ci_identity.py --seed-demo-workspace)
+examples/financial-reconciliation/data/baseline_result.json

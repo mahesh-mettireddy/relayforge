@@ -25,7 +25,7 @@ from relayforge.application.provisioning.dex import LOCAL_CONNECTOR_ID, dex_subj
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
 from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
-from relayforge.application.provisioning.service import ProvisioningService
+from relayforge.application.provisioning.service import DEFAULT_VALIDATION_WAIT_SECONDS, ProvisioningService
 from relayforge.infrastructure.provisioning import PgDemoSteps, PgProvisioningRepository
 
 
@@ -82,7 +82,19 @@ def build_parser() -> argparse.ArgumentParser:
     _add_identity(demo, "operator", "operator (maker)")
     _add_identity(demo, "reviewer", "reviewer (checker)")
     _add_identity(
-        demo, "engineer", "integration engineer (optional, registers the connector)", required=False
+        demo, "engineer", "integration engineer (registers the connectors and drafts the contract)",
+        required=False,
+    )
+    _add_identity(demo, "publisher", "contract publisher (scoped to the contract)", required=False)
+    _add_identity(demo, "evaluator", "evaluator (scoped to an evaluation dataset)", required=False)
+    _add_identity(demo, "activator", "activator (scoped to the contract, short-lived)", required=False)
+    demo.add_argument(
+        "--start-shadow-run", action="store_true",
+        help="admit one real deterministic shadow run as the operator (needs the engineer and a publisher)",
+    )
+    demo.add_argument(
+        "--validation-wait-seconds", type=float, default=DEFAULT_VALIDATION_WAIT_SECONDS,
+        help="how long to wait for the worker to validate the connector revisions (default: %(default)s)",
     )
     register = sub.add_parser("register-ci-sql-read", help="bind the fixed synthetic READ capability")
     common(register)
@@ -146,11 +158,15 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             ttl_minutes=args.ttl_minutes,
         )
         return {"profile": args.profile, **scoped_result.to_json()}
-    engineer = (
-        _identity(args, "engineer")
-        if args.engineer_subject is not None or args.engineer_dex_user_id is not None
-        else None
-    )
+
+    def optional(prefix: str) -> Identity | None:
+        given = (
+            getattr(args, f"{prefix}_subject") is not None
+            or getattr(args, f"{prefix}_dex_user_id") is not None
+        )
+        return _identity(args, prefix) if given else None
+
+    engineer = optional("engineer")
     return {
         "profile": args.profile,
         **service.ensure_demo_workspace(
@@ -158,7 +174,12 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             operator=_identity(args, "operator"),
             reviewer=_identity(args, "reviewer"),
             engineer=engineer,
+            publisher=optional("publisher"),
+            evaluator=optional("evaluator"),
+            activator=optional("activator"),
             steps=PgDemoSteps(lambda: psycopg.connect(dsn)) if engineer is not None else None,
+            start_shadow_run=args.start_shadow_run,
+            validation_wait_seconds=args.validation_wait_seconds,
         ),
     }
 

@@ -4,9 +4,7 @@ The service decides what may be provisioned (profile, issuer, role to grants). T
 one tenant-scoped transaction and audits every created row.
 """
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from uuid import UUID
 
 from relayforge.application.provisioning import guard
@@ -26,45 +24,17 @@ from relayforge.application.provisioning.roles import (
 
 NOT_AVAILABLE = "NOT_AVAILABLE"
 SCOPED_ROLES_KEYS = frozenset(SCOPED_ROLE_GRANTS)
+DEFAULT_SCOPED_TTL_MINUTES = 60
+DEFAULT_VALIDATION_WAIT_SECONDS = 240.0
 
-
-@dataclass(frozen=True)
-class DemoStep:
-    name: str
-    reason: str
-    intended: Mapping[str, Any]
-
-    def to_json(self) -> dict[str, object]:
-        return {"status": NOT_AVAILABLE, "reason": self.reason, **self.intended}
-
-
-# Steps that no approved application command performs for the demo profile. They are reported, never written
-# with raw SQL. The connector steps become real when an integration engineer is given (`DemoSteps`).
-DEMO_STEPS: tuple[DemoStep, ...] = (
-    DemoStep(
-        "connector_instance",
-        "no engineer was given, so no principal may register the connector (API-011)",
-        {"source": "examples/financial-reconciliation", "name": "example-postgres", "protocol": "SQL"},
-    ),
-    DemoStep(
-        "connector_revision",
-        "no engineer was given, so no principal may create the revision (API-011)",
-        {"read_secret_ref_names": ["example_pg_reader"], "write_secret_ref": None},
-    ),
-    DemoStep(
-        "contract_draft",
-        (
-            "a draft needs prompt, model profile, policy and privacy versions and a validated READ"
-            " capability. No approved command writes those versions for the demo profile"
-        ),
-        {"contract": "financial-reconciliation"},
-    ),
-    DemoStep(
-        "reconciliation_records",
-        "the synthetic ledger and settlement records live in example-postgres and need a connector",
-        {"source": "examples/financial-reconciliation/data"},
-    ),
+NO_ENGINEER = (
+    "no integration engineer was given, so no principal may register the connectors, create the versions and"
+    " draft the contract (API-011, API-020)"
 )
+
+
+def unavailable(reason: str, **intended: object) -> dict[str, object]:
+    return {"status": NOT_AVAILABLE, "reason": reason, **intended}
 
 
 class ProvisioningService:
@@ -141,17 +111,30 @@ class ProvisioningService:
         operator: Identity,
         reviewer: Identity,
         engineer: Identity | None = None,
+        publisher: Identity | None = None,
+        evaluator: Identity | None = None,
+        activator: Identity | None = None,
         steps: DemoSteps | None = None,
+        start_shadow_run: bool = False,
+        validation_wait_seconds: float = DEFAULT_VALIDATION_WAIT_SECONDS,
     ) -> dict[str, object]:
         """Maker (operator) and checker (reviewer) are two distinct principals (SEC-27, SEC-75).
 
-        With an `engineer` and `steps`, the connector is registered and its validation requested through the
-        application commands, as that engineer. Without them nothing but identities is written. Steps that no
-        approved command can perform are reported as NOT_AVAILABLE and never written with raw SQL."""
-        people = {(i.issuer, i.subject) for i in (operator, reviewer)}
-        if len(people) != 2 or (engineer is not None and (engineer.issuer, engineer.subject) in people):
-            raise ProvisioningRefused("SEPARATION_OF_DUTIES", "operator, reviewer and engineer must differ")
-        if (engineer is None) != (steps is None):
+        With an `engineer` and `steps`, the workflow of the demo is prepared through the application commands
+        as the principals that hold the permissions: the engineer registers and validates the connectors,
+        binds their READ capabilities, creates the versions and drafts the deterministic contract. The
+        resource-scoped `publisher` publishes it and the `activator` is bound to it. With `start_shadow_run`
+        the operator admits one real shadow run (the worker executes it). Anything that cannot be done is
+        reported as NOT_AVAILABLE
+        with the reason, or DEFERRED when it waits for a resource that another workflow creates. Nothing is
+        written with raw SQL on behalf of a step that has an application command."""
+        given = [i for i in (operator, reviewer, engineer, publisher, evaluator, activator) if i is not None]
+        if len({(i.issuer, i.subject) for i in given}) != len(given):
+            raise ProvisioningRefused(
+                "SEPARATION_OF_DUTIES",
+                "operator, reviewer, engineer, publisher, evaluator and activator must differ",
+            )
+        if engineer is not None and steps is None:
             raise ProvisioningRefused("DEMO_STEPS_INVALID", "an engineer and the demo steps come together")
         maker = self.ensure_member(workspace_slug=workspace_slug, identity=operator, role_key="operator")
         checker = self.ensure_member(workspace_slug=workspace_slug, identity=reviewer, role_key="reviewer")
@@ -160,15 +143,91 @@ class ProvisioningService:
             "operator": maker.to_json(),
             "reviewer": checker.to_json(),
         }
-        pending = {s.name: s.to_json() for s in DEMO_STEPS}
-        if engineer is not None and steps is not None:
-            member = self.ensure_member(
-                workspace_slug=workspace_slug, identity=engineer, role_key="integration_engineer"
+        report: dict[str, object] = {}
+        out["steps"] = report
+        if engineer is None or steps is None:
+            for name in ("connector_instance", "connector_revision", "capabilities", "contract_draft"):
+                report[name] = unavailable(NO_ENGINEER)
+            report["contract_publish"] = unavailable(NO_ENGINEER)
+            report["reconciliation_records"] = (
+                unavailable("the shadow run needs a published contract, which needs an engineer")
+                if start_shadow_run
+                else {"status": "NOT_REQUESTED", "reason": "pass --start-shadow-run to admit the shadow run"}
             )
-            out["engineer"] = member.to_json()
-            registered = steps.register_connector(member.tenant_id, member.principal_id)
-            pending.pop("connector_instance")
-            pending.pop("connector_revision")
-            pending.update(registered)  # type: ignore[arg-type]
-        out["steps"] = pending
+            self._unscoped_note(report, publisher, evaluator, activator)
+            return out
+        member = self.ensure_member(
+            workspace_slug=workspace_slug, identity=engineer, role_key="integration_engineer"
+        )
+        out["engineer"] = member.to_json()
+        prepared = steps.prepare(member.tenant_id, member.principal_id, wait_seconds=validation_wait_seconds)
+        report.update(prepared.steps)
+        revision = prepared.published_revision_id
+        if prepared.contract_id is None:
+            reason = "the contract draft is not available (see contract_draft)"
+            report["contract_publish"] = unavailable(reason)
+        elif publisher is None:
+            report["contract_publish"] = (
+                {"status": "PUBLISHED", "revision_id": str(revision)} if revision is not None
+                else unavailable("no publisher identity was given (--publisher-dex-user-id)")
+            )
+        elif revision is not None:
+            report["contract_publish"] = {"status": "PUBLISHED", "revision_id": str(revision)}
+        elif prepared.draft_id is None:
+            report["contract_publish"] = unavailable("the contract has no draft to publish")
+        else:
+            scoped = self.ensure_scoped_member(
+                workspace_slug=workspace_slug, identity=publisher, role_key="publisher",
+                resource_id=prepared.contract_id, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
+            )
+            out["publisher"] = scoped.to_json()
+            revision = steps.publish(
+                scoped.tenant_id, scoped.principal_id, prepared.contract_id, prepared.draft_id
+            )
+            report["contract_publish"] = {"status": "PUBLISHED", "revision_id": str(revision)}
+        if prepared.contract_id is not None and activator is not None:
+            bound = self.ensure_scoped_member(
+                workspace_slug=workspace_slug, identity=activator, role_key="activator",
+                resource_id=prepared.contract_id, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
+            )
+            out["activator"] = bound.to_json()
+        if evaluator is not None:
+            dataset = steps.eval_dataset(member.tenant_id) if prepared.contract_id is not None else None
+            if dataset is None:
+                report["evaluator"] = {
+                    "status": "DEFERRED",
+                    "reason": "an evaluator is bound to one evaluation dataset, and the evaluation workflow"
+                    " has not created one yet. Run this command again afterwards",
+                }
+            else:
+                bound_eval = self.ensure_scoped_member(
+                    workspace_slug=workspace_slug, identity=evaluator, role_key="evaluator",
+                    resource_id=dataset, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
+                )
+                out["evaluator"] = bound_eval.to_json()
+        if not start_shadow_run:
+            report["reconciliation_records"] = {
+                "status": "NOT_REQUESTED", "reason": "pass --start-shadow-run to admit the shadow run",
+            }
+        elif revision is None:
+            report["reconciliation_records"] = unavailable(
+                "the shadow run needs a published contract revision (see contract_publish)"
+            )
+        else:
+            run = steps.start_run(member.tenant_id, maker.principal_id, revision)
+            report["reconciliation_records"] = dict(run)
+            out["shadow_run_id"] = run["shadow_run_id"]
         return out
+
+    @staticmethod
+    def _unscoped_note(
+        report: dict[str, object],
+        publisher: Identity | None,
+        evaluator: Identity | None,
+        activator: Identity | None,
+    ) -> None:
+        for name, who in (("publisher", publisher), ("evaluator", evaluator), ("activator", activator)):
+            if who is not None:
+                report[name] = unavailable(
+                    "a scoped role names a resource that only exists after the contract draft"
+                )

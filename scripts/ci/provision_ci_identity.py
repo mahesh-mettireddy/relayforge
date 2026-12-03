@@ -7,6 +7,13 @@ password is in the argument list, the environment of this process or the Compose
 Dex userID to the token `sub` itself (dex_subject) and is idempotent. It prints only IDs. Exit code 0 is done and
 2 is refused, both are passed through. check_ci_identity.py stays the fail-closed verifier that runs afterwards.
 Input: E2E_DEX_USER_ID (written to GITHUB_ENV by make_dex_identity.py), optional DEX_ISSUER.
+
+`--seed-demo-workspace` runs the business workflow of the demo through `ensure-demo-workspace --start-shadow-run`
+in the CI workspace (connectors, validation, capabilities, contract, publication, one real deterministic shadow
+run), waits (bounded) for the run to reach a terminal state through the API and writes the real IDs to GITHUB_ENV
+(E2E_SHADOW_RUN_ID, E2E_DEMO_CONTRACT_ID). It needs the stack of the demo profile with the worker mounts of
+examples/compose.demo.yml (FILE root and the SQL reader). It never creates a run, approval or result by itself, and
+it fails when a step is NOT_AVAILABLE or the run does not complete.
 COMPOSE_FILE and COMPOSE_PROFILES come from the environment, as in the workflows.
 """
 import argparse
@@ -14,8 +21,12 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 import uuid
 from collections.abc import Mapping
+from pathlib import Path
 
 DEFAULT_ISSUER = "http://localhost:8080/dex"
 EMAIL = "ci-user@example.test"
@@ -70,13 +81,127 @@ def build_command(
     ]
 
 
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "examples" / "financial-reconciliation"
+SEED_ROLES = ("reviewer", "publisher", "evaluator", "activator")
+TERMINAL = frozenset({"COMPLETED", "FAILED", "DENIED", "CANCELLED", "EXPIRED", "NEEDS_RECONCILIATION"})
+
+
+def seed_identities(env: Mapping[str, str]) -> dict[str, str]:
+    """Dex user IDs of the demo roles. The operator and the engineer exist already (make_dex_identity.py). The
+    others are principals without login credentials, derived from the operator's ID."""
+    operator = user_id(env)
+    engineer = user_id(env, "E2E_AUTHOR_DEX_USER_ID")
+    if engineer == operator:
+        raise SystemExit("the engineer must be a separate identity")
+    ids = {"operator": operator, "engineer": engineer}
+    for role in SEED_ROLES:
+        ids[role] = str(uuid.uuid5(uuid.UUID(operator), f"ci-seed-{role}"))
+    return ids
+
+
+def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> list[str]:
+    issuer = env.get("DEX_ISSUER") or DEFAULT_ISSUER
+    ids = seed_identities(env)
+    args = [
+        "ensure-demo-workspace", "--profile", "ci", "--issuer", issuer, "--workspace", WORKSPACE,
+        "--start-shadow-run", "--validation-wait-seconds", str(wait_seconds),
+    ]
+    for role, dex_id in ids.items():
+        args += [f"--{role}-dex-user-id", dex_id, f"--{role}-email", f"ci-{role}@example.test"]
+    return [
+        "docker", "compose", "run", "--rm", "--no-deps",
+        "-e", "RELAYFORGE_PROVISIONING_PROFILE=ci",
+        "-e", f"RELAYFORGE_PROVISIONING_ISSUERS={issuer}",
+        "-e", "RELAYFORGE_ENV=ci",
+        "--entrypoint", "/bin/sh",
+        "migrate",
+        "-ec", WRAPPER, "provisioning", *args,
+    ]
+
+
+def write_baseline_output() -> Path:
+    """The customer's existing baseline process, run over the exact example files, writes the baseline output that
+    the shadow run compares against. It is an independent program (examples/.../baseline.py), not RelayForge."""
+    data = EXAMPLE / "data"
+    out = data / "baseline_result.json"
+    subprocess.run(  # noqa: S603 (fixed interpreter and repository paths)
+        [sys.executable, str(EXAMPLE / "baseline" / "baseline.py"),
+         "--settlement", str(data / "settlement_2026-12-01.csv"), "--ledger", str(data / "ledger_2026-12-01.csv"),
+         "--output", str(out)],
+        check=True,
+    )
+    return out
+
+
+def not_available(report: Mapping[str, object]) -> list[str]:
+    steps = report.get("steps")
+    if not isinstance(steps, dict):
+        return ["the provisioning result has no steps"]
+    return [f"{name}: {step.get('reason', 'no reason')}" for name, step in sorted(steps.items())
+            if isinstance(step, dict) and step.get("status") == "NOT_AVAILABLE"]
+
+
+def wait_for_run(base: str, user: str, password: str, run_id: str, timeout: int) -> dict[str, object]:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_ci_identity import login  # noqa: PLC0415
+
+    opener, _ = login(base, user, password)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with opener.open(f"{base}/v1/runs/{run_id}", timeout=30) as response:
+                run = json.load(response)
+        except urllib.error.HTTPError as err:
+            raise SystemExit(f"reading the run failed: HTTP {err.code}") from None
+        if run.get("status") in TERMINAL:
+            return dict(run)
+        if time.monotonic() >= deadline:
+            raise SystemExit(f"the run is still {run.get('status')} after {timeout} seconds")
+        time.sleep(3)
+
+
+def seed_demo_workspace(env: Mapping[str, str], timeout: int) -> int:
+    github_env = env.get("GITHUB_ENV")
+    password = env.get("E2E_PASSWORD", "")
+    user = env.get("E2E_USER", "")
+    if not (user and password):
+        raise SystemExit("E2E_USER and E2E_PASSWORD are required to read the run")
+    write_baseline_output()
+    result = subprocess.run(  # noqa: S603 (fixed Docker command and validated UUIDs)
+        build_seed_command(env, wait_seconds=timeout), check=False, capture_output=True, text=True
+    )
+    if result.returncode:
+        print(result.stderr.strip() or "ensure-demo-workspace failed", file=sys.stderr)
+        return result.returncode
+    report = json.loads(result.stdout)
+    missing = not_available(report)
+    if missing:
+        print("ensure-demo-workspace reported NOT_AVAILABLE steps:\n  " + "\n  ".join(missing), file=sys.stderr)
+        return 3
+    run_id = str(uuid.UUID(str(report["shadow_run_id"])))
+    run = wait_for_run(env.get("E2E_BASE_URL", "http://localhost:8080"), user, password, run_id, timeout)
+    print(f"shadow run {run_id}: {run.get('status')} ({run.get('status_reason')})")
+    if run.get("status") != "COMPLETED":
+        return 3
+    contract = report["steps"]["contract_draft"]["contract_id"]  # type: ignore[index]
+    if github_env:
+        with open(github_env, "a", encoding="utf-8") as destination:
+            destination.write(f"E2E_SHADOW_RUN_ID={run_id}\nE2E_DEMO_CONTRACT_ID={contract}\n")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace-isolation", action="store_true")
     parser.add_argument("--with-connector-author", action="store_true")
     parser.add_argument("--register-sql-revision", type=uuid.UUID)
+    parser.add_argument("--seed-demo-workspace", action="store_true")
+    parser.add_argument("--timeout", type=int, default=300, help="seconds to wait for validation and the run")
     args = parser.parse_args()
     env = os.environ
+    if args.seed_demo_workspace:
+        return seed_demo_workspace(env, args.timeout)
     if args.register_sql_revision:
         command = build_command(env, connector_author=True)
         index = command.index("ensure-member")

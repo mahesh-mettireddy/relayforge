@@ -22,6 +22,7 @@ from jsonschema import SchemaError as JsonSchemaError
 from psycopg.rows import TupleRow
 from psycopg.types.json import Jsonb
 
+from relayforge.application.shadow.plan import PlanInvalid, is_deterministic, parse_plan
 from relayforge.infrastructure.db.mutations import (
     Caller,
     Done,
@@ -649,6 +650,20 @@ class ContractStore:
                     )
         if _has_cycle(by_key):
             add("step_graph.steps", "STEP_CYCLE", "The step dependencies contain a cycle.")
+        graph = doc["step_graph"] or {}
+        if is_deterministic(graph):
+            try:
+                plan = parse_plan(graph)
+            except PlanInvalid as exc:
+                add("step_graph.deterministic", exc.code, str(exc)[:500])
+            else:
+                for role, key in plan.capability_keys.items():
+                    if key not in known_keys:
+                        add(
+                            f"step_graph.deterministic.capabilities.{role}",
+                            "UNKNOWN_CAPABILITY_KEY",
+                            "The deterministic plan names a capability that the contract does not list.",
+                        )
         return issues[:MAX_ISSUES]
 
 

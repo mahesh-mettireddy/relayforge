@@ -96,9 +96,52 @@ class StepGraphContext(Strict):
     ) = None
 
 
+Name255 = Annotated[str, Field(min_length=1, max_length=255)]
+QueryName = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,99}$")]
+
+
+class DeterministicCapabilities(Strict):
+    file: Name255
+    query: Name255
+    match: Name255
+
+
+class DeterministicBaselineFormat(Strict):
+    category_map: Annotated[dict[str, str], Field(min_length=1, max_length=100)]
+    key_field: Name255 | SkipJsonSchema[None] = None
+    exceptions_field: Name255 | SkipJsonSchema[None] = None
+    category_field: Name255 | SkipJsonSchema[None] = None
+    difference_field: Name255 | SkipJsonSchema[None] = None
+    inputs_field: Name255 | SkipJsonSchema[None] = None
+    left_input: Name255 | SkipJsonSchema[None] = None
+    right_input: Name255 | SkipJsonSchema[None] = None
+    matched_category: Name255 | SkipJsonSchema[None] = None
+
+
+class DeterministicBlock(Strict):
+    capabilities: DeterministicCapabilities
+    query: QueryName
+    baseline_format: DeterministicBaselineFormat
+    digest_fields: Annotated[
+        list[Name255], Field(min_length=1, max_length=100, json_schema_extra=_UNIQUE), AfterValidator(_unique)
+    ]
+    key_field: Name255 | SkipJsonSchema[None] = None
+    amount_field: Name255 | SkipJsonSchema[None] = None
+    currency_field: Name255 | SkipJsonSchema[None] = None
+    tolerance: Decimal_ | SkipJsonSchema[None] = None
+    max_rows: Annotated[int, Field(ge=1, le=50000)] | SkipJsonSchema[None] = None
+    explain: bool | SkipJsonSchema[None] = None
+    exact_fields: (
+        Annotated[list[Name255], Field(max_length=100, json_schema_extra=_UNIQUE), AfterValidator(_unique)]
+        | SkipJsonSchema[None]
+    ) = None
+
+
 class StepGraph(Strict):
     steps: Annotated[list[StepNode], Field(max_length=100)] | SkipJsonSchema[None] = None
     context: StepGraphContext | SkipJsonSchema[None] = None
+    execution_mode: Literal["planner", "deterministic"] | SkipJsonSchema[None] = None
+    deterministic: DeterministicBlock | SkipJsonSchema[None] = None
 
 
 Budgets = Annotated[dict[BudgetKind, Annotated[float, Field(ge=0)]], Field(max_length=8)]

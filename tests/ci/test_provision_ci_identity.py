@@ -80,6 +80,31 @@ class BuildCommandTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             prov.build_command(env, workspace="ci-workspace-secondary", connector_author=True)
 
+    def test_seed_command_names_every_role_with_distinct_identities_and_starts_the_run(self):
+        author = str(uuid.uuid5(uuid.UUID(UID), "author"))
+        env = {"E2E_DEX_USER_ID": UID, "E2E_AUTHOR_DEX_USER_ID": author, "E2E_PASSWORD": "s3cret-value-xyz"}  # noqa: S106
+        command = prov.build_seed_command(env, wait_seconds=120)
+        tail = command[command.index("ensure-demo-workspace"):]
+        self.assertEqual(tail[:2], ["ensure-demo-workspace", "--profile"])
+        self.assertIn("--start-shadow-run", tail)
+        self.assertEqual(tail[tail.index("--validation-wait-seconds") + 1], "120")
+        ids = [tail[i + 1] for i, a in enumerate(tail) if a.endswith("-dex-user-id")]
+        self.assertEqual(len(ids), 6)
+        self.assertEqual(len(set(ids)), 6)  # operator, engineer, reviewer, publisher, evaluator, activator differ
+        self.assertEqual(tail[tail.index("--operator-dex-user-id") + 1], UID)
+        self.assertEqual(tail[tail.index("--engineer-dex-user-id") + 1], author)
+        self.assertNotIn("s3cret-value-xyz", "\n".join(command))
+        with self.assertRaises(SystemExit):
+            prov.build_seed_command({"E2E_DEX_USER_ID": UID, "E2E_AUTHOR_DEX_USER_ID": UID})
+
+    def test_seed_fails_on_not_available_steps_and_never_invents_a_run(self):
+        self.assertEqual(prov.not_available({"steps": {"a": {"status": "REGISTERED"}}}), [])
+        self.assertEqual(
+            prov.not_available({"steps": {"contract_draft": {"status": "NOT_AVAILABLE", "reason": "why"}}}),
+            ["contract_draft: why"],
+        )
+        self.assertTrue(prov.not_available({}))
+
     def test_wrapper_reads_secret_inside_the_container_and_no_password_in_argv(self):
         c = self.cmd(E2E_PASSWORD="s3cret-value-xyz")  # noqa: S106 synthetic
         wrapper = c[c.index("-ec") + 1]

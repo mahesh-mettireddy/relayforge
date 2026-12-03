@@ -25,15 +25,18 @@ import httpx
 import psycopg
 import pytest
 import pytest_asyncio
+from api_helpers import add_revision
 from journeylib import (
     BUSINESS_DATE_FILES,
     CountingPlanner,
     admin_rows,
     create_policy,
+    draft_contract,
     grant_reads,
     idem,
     new_world,
     publish_contract,
+    publish_request,
     register_and_validate,
     relay_once,
     start_run,
@@ -43,6 +46,7 @@ from journeylib import (
 )
 from temporalio.worker import Replayer
 
+from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.worker.activities.deterministic import DeterministicStepExecutor
 from relayforge.worker.workflows.run import RunWorkflow
 
@@ -71,7 +75,7 @@ async def journey(env, keys, api, client, example_db, secret_dir, file_root, pri
         registered = await register_and_validate(http, client, env, w, example_db, secret_dir, file_root, privacy)
         grants = grant_reads(http, w, registered)
         policy = create_policy(http, w, registered.capability)
-        contract_rev = publish_contract(env, w, registered, policy, step_graph())
+        contract_rev = publish_contract(http, w, registered, policy, step_graph())
     return SimpleNamespace(w=w, registered=registered, grants=grants, policy=policy, contract_rev=contract_rev)
 
 
@@ -332,12 +336,33 @@ async def test_a_revoked_grant_stops_the_next_run_and_no_input_is_read(  # type:
     assert _states(env, run)[0] == ("READ", "FAILED", "INPUTS")
 
 
+async def test_publication_refuses_an_invalid_deterministic_plan(env, journey, http) -> None:  # type: ignore[no-untyped-def]
+    """The schema accepts the field (a decimal string), the plan parser refuses it (ADR-29): nothing is published."""
+    bad = step_graph()
+    bad["deterministic"]["tolerance"] = "-1"
+    contract, content_hash = draft_contract(http, journey.w, journey.registered, journey.policy, bad, "refused-plan")
+    refused = publish_request(http, journey.w, contract, content_hash)
+    assert refused.status_code == 422, refused.text
+    assert {e["code"] for e in refused.json()["field_errors"]} == {"DETERMINISTIC_PLAN_INVALID"}
+    assert admin_rows(env, "SELECT state FROM contract_revisions WHERE id = %s", (contract["draft_revision_id"],)) == [("DRAFT",)]
+    # the API schema refuses a plan that lacks a capability role before it is stored
+    missing = step_graph()
+    del missing["deterministic"]["capabilities"]["match"]
+    again = http.post("/v1/contracts", json={"name": "no-match", "draft": {
+        **flow.contract_draft(list(journey.registered.capability.values()), prompt=journey.w.seed.prompt,
+                              profile=journey.w.seed.profile, policy=journey.policy, privacy=journey.w.seed.privacy),
+        "step_graph": missing}}, headers={**journey.w.headers, **idem()})
+    assert again.status_code == 422, again.text
+
+
 async def test_a_deterministic_contract_with_an_invalid_plan_fails_closed(  # type: ignore[no-untyped-def]
     env, journey, http, client, secret_dir, file_root, privacy
 ) -> None:
+    """A revision published before the plan was validated at publication (an older release) still fails closed."""
     broken = step_graph()
     del broken["deterministic"]["capabilities"]["match"]
-    rev = publish_contract(env, journey.w, journey.registered, journey.policy, broken, name="broken-plan")
+    rev = add_revision(env, journey.w, step_graph=broken, input_schema={}, default_mode="shadow",
+                       budgets=flow.BUDGETS, policy_version_id=journey.policy)
     planner = CountingPlanner()
     run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
                              secret_dir, file_root, privacy, planner)
@@ -349,7 +374,7 @@ async def test_a_deterministic_contract_with_an_invalid_plan_fails_closed(  # ty
 async def test_a_contract_that_needs_ai_planning_keeps_the_planner_path(  # type: ignore[no-untyped-def]
     env, journey, http, client, secret_dir, file_root, privacy
 ) -> None:
-    rev = publish_contract(env, journey.w, journey.registered, journey.policy, {}, name="planner-contract")
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, {}, name="planner-contract")
     planner = CountingPlanner()  # answers MODEL_UNAVAILABLE, as the gateway does without a provider key
     run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
                              secret_dir, file_root, privacy, planner)
@@ -412,7 +437,7 @@ async def test_the_optional_explanation_reports_model_unavailable_and_changes_no
 ) -> None:
     graph = step_graph()
     graph["deterministic"]["explain"] = True
-    rev = publish_contract(env, journey.w, journey.registered, journey.policy, graph, name="with-explanation")
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, graph, name="with-explanation")
     planner = CountingPlanner()
     run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
                              secret_dir, file_root, privacy, planner, explain=NoProvider())

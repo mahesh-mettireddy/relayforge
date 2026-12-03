@@ -34,10 +34,12 @@ ROLE_GRANTS: dict[str, tuple[GrantSpec, ...]] = {
         "identity:read", "run:read", "artifact:read", "contract:read", "connector:read", "capability:read",
         "approval:read", "approval:decide", "activation:read",
     ),
+    # Prepares the versions a contract names (profile, prompt, policy, privacy: API-030..054) and drafts it,
+    # but never publishes it, decides approvals or creates runs.
     "integration_engineer": _grants(
         "identity:read", "connector:read", "connector:write", "connector:validate", "capability:read",
-        "contract:read", "contract:write", "profile:read", "policy:read", "privacy:read", "run:read",
-        "eval:read",
+        "contract:read", "contract:write", "profile:read", "profile:write", "policy:read", "policy:write",
+        "privacy:read", "privacy:write", "artifact:write", "artifact:read", "run:read", "eval:read",
     ),
     "auditor": _grants(
         "identity:read", "run:read", "audit:read", "approval:read", "activation:read", "connector:read",
