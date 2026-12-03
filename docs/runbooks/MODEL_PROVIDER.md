@@ -50,3 +50,50 @@ Use the Gemini protocol probe workflow only on `integration/relayforge-candidate
 The probe requires actual reported usage and a single valid provider-reported Gemini model version from the response stream. The gateway leaves the model version unknown if it is absent, invalid or conflicting. Offline protocol tests exercise the configured model and this metadata handling. Live authentication and inference still require owner approval and execution. The mandatory live evaluation suite has separate acceptance requirements.
 
 If the workflow is missing on the default branch, the owner may review a dispatch-only bootstrap at the same workflow path. Its sole job should fail with a message directing the operator to the candidate branch. It needs no checkout, environment binding, credentials or token permissions. Once GitHub registers the path, select the candidate branch and confirm that the run has the reviewed candidate SHA before approving the environment job.
+
+### Diagnose Gemini without inference
+
+Run this preflight from the gateway network with the deployed `HTTPS_PROXY`
+configuration and Node 22.23.5. Leave `GOOGLE_METADATA_APPROVED` unset for the
+credential-free run. Any HTTP response distinguishes a reachable HTTPS route
+from a transport failure. The unauthenticated status cannot establish entitlement.
+
+For the authenticated metadata check, obtain separate owner approval first.
+Then set `GOOGLE_METADATA_APPROVED=1` and point `MODEL_PROVIDER_KEY_FILE` at the
+existing mounted secret. The command issues a single five-second GET for the
+configured model, follows no redirects, discards the response body and prints
+only the status or a fixed transport failure message. It does not generate content.
+
+```sh
+NODE_USE_ENV_PROXY=1 node --input-type=module <<'JS'
+import { readFile } from "node:fs/promises";
+const headers = {};
+if (process.env.GOOGLE_METADATA_APPROVED === "1") {
+  try {
+    const key = (await readFile(process.env.MODEL_PROVIDER_KEY_FILE, "utf8")).trim();
+    if (!key) throw new Error();
+    headers["x-goog-api-key"] = key;
+  } catch {
+    console.error("Model metadata credential unavailable");
+    process.exit(2);
+  }
+}
+try {
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite",
+    { headers, redirect: "error", signal: AbortSignal.timeout(5000) },
+  );
+  console.log(response.status);
+  void response.body?.cancel().catch(() => {});
+  if (process.env.GOOGLE_METADATA_APPROVED === "1" && !response.ok) process.exitCode = 1;
+} catch {
+  console.error("Model metadata transport failed");
+  process.exitCode = 2;
+}
+JS
+```
+
+A metadata 200 confirms access to the model resource. Streaming inference still
+requires its own evidence. Compare request fields with the
+[Gemini thinking guide](https://ai.google.dev/gemini-api/docs/thinking) and
+[GenerateContent API](https://ai.google.dev/api/generate-content).
