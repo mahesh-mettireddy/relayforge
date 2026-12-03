@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { scopedKey } from "../api/queryKeys";
-import { createFakeBackend, newTestQueryClient, TestSession } from "../testing/session";
+import { createFakeBackend, type FakeBackendOptions, newTestQueryClient, TestSession } from "../testing/session";
 import { useSession } from "./SessionProvider";
 
 const KEY = scopedKey({ tenantId: "ws-a", principalId: "p-1" }, "runs");
@@ -11,12 +11,13 @@ const KEY = scopedKey({ tenantId: "ws-a", principalId: "p-1" }, "runs");
 let posted = 0;
 const sentKeys: (string | null)[] = [];
 
-function setup(wrap: (inner: typeof fetch) => typeof fetch) {
+function setup(wrap: (inner: typeof fetch) => typeof fetch, options: FakeBackendOptions = {}) {
   const queryClient = newTestQueryClient();
   posted = 0;
   sentKeys.length = 0;
   // A write that always fails with 503, so its intent key stays pending and a retry would reuse it.
   const base = createFakeBackend({
+    ...options,
     routes: { "POST /v1/connectors/c1/validate": (r) => (sentKeys.push(r.headers.get("Idempotency-Key")), new Response("{}", { status: 503 })) },
   });
   const backend = { ...base, fetchImpl: wrap(base.fetchImpl) };
@@ -64,7 +65,7 @@ function setup(wrap: (inner: typeof fetch) => typeof fetch) {
 const probeOf = (r: Request) => r.headers.get("x-workspace") === "beta";
 
 describe("workspace switch confirms with the backend first", () => {
-  it("keeps all state and reports it when the server does not switch (cookie session)", async () => {
+  it("keeps all state and reports it when the server does not apply X-Workspace (bearer client)", async () => {
     const user = userEvent.setup();
     // The server ignores X-Workspace and keeps resolving ws-a.
     const t = setup((inner) => ((i: RequestInfo | URL, init?: RequestInit) => {
@@ -162,5 +163,66 @@ describe("workspace switch confirms with the backend first", () => {
     expect(sentKeys[1]).not.toBe(sentKeys[0]);
     const post = t.backend.calls.slice(before).find((c) => c.method === "POST")!;
     expect(post.headers.get("x-workspace")).toBe("beta");
+  });
+});
+
+const switchCalls = (calls: Request[]) => calls.filter((c) => c.method === "POST" && new URL(c.url).pathname === "/v1/session/workspace");
+
+describe("workspace switch of a cookie session uses POST /v1/session/workspace (api_006)", () => {
+  it("replaces the server session, then clears everything of the old workspace and scopes by cookie only", async () => {
+    const user = userEvent.setup();
+    // jsdom drops __Host- cookies on http, so the readable CSRF cookie is provided through the getter.
+    const cookie = vi.spyOn(document, "cookie", "get").mockReturnValue("__Host-rf_csrf=csrf-1");
+    const t = setup((inner) => inner, { auth: "cookie" });
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a"));
+    t.queryClient.setQueryData(KEY, ["old"]);
+    await user.click(screen.getByText("switch"));
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-b"));
+    const [post] = switchCalls(t.backend.calls);
+    expect(switchCalls(t.backend.calls)).toHaveLength(1);
+    expect(await post!.clone().json()).toEqual({ workspace_id: "ws-b" });
+    expect(post!.headers.get("x-csrf-token")).toBe("csrf-1");
+    expect(t.isAborted()).toBe(true);
+    expect(t.closed).toHaveBeenCalled();
+    expect(t.cleared).toHaveBeenCalled();
+    expect(t.queryClient.getQueryData(KEY)).toBeUndefined();
+    expect(screen.getByTestId("switch")).toHaveTextContent("idle");
+    // The new cookie carries the workspace; no request after the switch sends X-Workspace.
+    const before = t.backend.calls.length;
+    await user.click(screen.getByText("post"));
+    await waitFor(() => expect(sentKeys).toHaveLength(1));
+    expect(t.backend.calls.slice(before).every((c) => c.headers.get("x-workspace") === null)).toBe(true);
+    cookie.mockRestore();
+  });
+
+  it("keeps all state when the server refuses a workspace outside the memberships", async () => {
+    const user = userEvent.setup();
+    const t = setup((inner) => inner, { auth: "cookie", memberOf: ["ws-a"] });
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a"));
+    t.queryClient.setQueryData(KEY, ["keep"]);
+    await user.click(screen.getByText("switch"));
+    await waitFor(() => expect(screen.getByTestId("switch")).toHaveTextContent("not_applied"));
+    expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a");
+    expect(t.isAborted()).toBe(false);
+    expect(t.cleared).not.toHaveBeenCalled();
+    expect(t.queryClient.getQueryData(KEY)).toEqual(["keep"]);
+    // A refused cookie switch never falls back to X-Workspace.
+    expect(t.backend.calls.some((c) => c.headers.get("x-workspace") !== null)).toBe(false);
+  });
+
+  it("keeps all state when the switch request fails", async () => {
+    const user = userEvent.setup();
+    const t = setup((inner) => ((i: RequestInfo | URL, init?: RequestInit) => {
+      const req = i instanceof Request ? i : new Request(i, init);
+      if (new URL(req.url).pathname === "/v1/session/workspace") return Promise.resolve(new Response("{}", { status: 503 }));
+      return inner(i, init);
+    }) as typeof fetch, { auth: "cookie" });
+    await waitFor(() => expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a"));
+    t.queryClient.setQueryData(KEY, ["keep"]);
+    await user.click(screen.getByText("switch"));
+    await waitFor(() => expect(screen.getByTestId("switch")).toHaveTextContent("failed"));
+    expect(screen.getByTestId("tenant")).toHaveTextContent("ws-a");
+    expect(t.cleared).not.toHaveBeenCalled();
+    expect(t.queryClient.getQueryData(KEY)).toEqual(["keep"]);
   });
 });
