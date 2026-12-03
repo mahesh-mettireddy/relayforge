@@ -103,6 +103,8 @@ it.each([
   [[undefined], null],
   [["gemini-3.1-flash-lite\nfixture"], null],
   [["other-provider-model"], null],
+  [["gemini-3.1-flash-lite-001", "other-provider-model"], null],
+  [["other-provider-model", "gemini-3.1-flash-lite-001"], null],
   [["gemini-3.1-flash-lite-001", "gemini-3.1-flash-lite-002"], null],
 ] as const)("uses the guarded Gemini fetch with reported metadata %j", async (versions, reportedVersion) => {
   const requests: Request[] = [];

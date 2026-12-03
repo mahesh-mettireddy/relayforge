@@ -69,7 +69,7 @@ function classify(message: string | undefined): { code: FailureCode; retryable: 
 }
 
 /** Pi's Google adapter consumes the SSE stream but does not surface Gemini's modelVersion. */
-function observeGeminiVersion(fetch: typeof globalThis.fetch, report: (version: string) => void): typeof globalThis.fetch {
+function observeGeminiVersion(fetch: typeof globalThis.fetch, report: (version: string | null) => void): typeof globalThis.fetch {
   return async (input, init) => {
     const response = await fetch(input, init);
     if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) return response;
@@ -83,8 +83,11 @@ function observeGeminiVersion(fetch: typeof globalThis.fetch, report: (version: 
         if (index === parts.length - 1) break;
         if (line?.startsWith("data:")) {
           try {
-            const version: unknown = JSON.parse(line.slice(5))?.modelVersion;
-            if (typeof version === "string" && /^gemini-[a-z0-9.-]{1,80}$/.test(version)) report(version);
+            const frame: unknown = JSON.parse(line.slice(5));
+            if (frame && typeof frame === "object" && "modelVersion" in frame) {
+              const version = frame.modelVersion;
+              report(typeof version === "string" && /^gemini-[a-z0-9.-]{1,80}$/.test(version) ? version : null);
+            }
           } catch {
             // Pi remains responsible for parsing and validating the provider response.
           }
@@ -128,7 +131,7 @@ export class PiProvider implements ModelProvider {
     const model = this.resolve();
     if (!model) return fail("MODEL_UNAVAILABLE", false);
     const context: Context = { systemPrompt: call.system, messages: [{ role: "user", content: call.user, timestamp: Date.now() }] };
-    const geminiVersions = new Set<string>();
+    const geminiVersions = new Set<string | null>();
     const isGemini = model.api === "google-generative-ai" && this.cfg.providerId === "google";
     const fetch = isGemini ? observeGeminiVersion(this.fetchImpl, (version) => {
       if (geminiVersions.size < 2) geminiVersions.add(version);
