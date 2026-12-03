@@ -101,3 +101,27 @@ services:
   # needs: the read-only database password, the ticket read and write tokens, and the MCP token.
   worker:
     secrets: [example_pg_reader, example_tickets_read_token, example_tickets_write_token, example_mcp_token]
+    environment:
+      # FILE capabilities read the synthetic settlement export through the logical root `example-exports`.
+      RELAYFORGE_FILE_ROOTS: example-exports=/srv/demo/exports
+      # The customer's existing baseline process and its category map, for evaluation runs (OI-12).
+      RELAYFORGE_EVAL_BASELINE_SCRIPT: /srv/demo/baseline/baseline.py
+      RELAYFORGE_EVAL_BASELINE_FORMAT_FILE: /srv/demo/baseline-format.json
+      # The activation sweep cannot list tenants (rf_worker is tenant isolated), so up.sh names the demo workspace
+      # here after provisioning it (scripts/demo/up.sh). Empty before the first provisioning.
+      RELAYFORGE_ACTIVATION_SWEEP_TENANTS: "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}"
+    volumes:
+      # Read-only. The image build contexts exclude examples/ and evals/, so the production images carry none of this.
+      - ../../examples/financial-reconciliation/data:/srv/demo/exports:ro
+      - ../../examples/financial-reconciliation/baseline:/srv/demo/baseline:ro
+      - ../../deploy/demo/baseline-format.json:/srv/demo/baseline-format.json:ro
+      - ../../evals/financial-reconciliation:/srv/demo/evals:ro
+
+  # The API reads the owner's declared evaluation thresholds (thresholds.v1.json beside its declaration file).
+  # Without the file POST /v1/eval-runs answers 503.
+  api:
+    environment:
+      RELAYFORGE_EVAL_THRESHOLDS_FILE: /srv/demo/evals/thresholds.v1.json
+      RELAYFORGE_APP_VERSION: "${RELAYFORGE_APP_VERSION:-demo}"
+    volumes:
+      - ../../evals/financial-reconciliation:/srv/demo/evals:ro

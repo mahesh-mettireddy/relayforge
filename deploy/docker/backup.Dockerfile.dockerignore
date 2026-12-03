@@ -1,0 +1,4 @@
+**
+!scripts/ops/backup.py
+!scripts/ops/ops_common.py
+!scripts/ci/redact_logs.py

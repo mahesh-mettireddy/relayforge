@@ -31,7 +31,7 @@ write_runtime_env
 random() { head -c 32 /dev/urandom | base64 | tr -d '\n=+/'; }
 
 # ---- 1. secrets: random per install, created once, never printed ------------------------------------------------
-for name in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema \
+for name in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema backup_key \
             gateway_hs256 session_signing oidc_client_secret; do
   [ -s "$SECRETS_DIR/$name" ] || random >"$SECRETS_DIR/$name"
 done
@@ -131,12 +131,39 @@ for role in "${DEMO_ROLES[@]}"; do
     missing_roles+=("$role")
   fi
 done
+shadow=""
+if grep -q -- "--start-shadow-run" <<<"$help_text"; then
+  args+=(--start-shadow-run)
+  shadow=1
+fi
 note "provisioning workspace $DEMO_WORKSPACE"
 result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
 printf '%s\n' "$result" >"$DEMO_DIR/provisioning.json"
 status=0
 summary="$(python3 "$ROOT/scripts/demo/demo_checks.py" provisioning "$DEMO_DIR/provisioning.json" ${missing_roles[@]+"${missing_roles[@]}"})"
 grep -q '^NOT_AVAILABLE ' <<<"$summary" && status=3
+
+# The worker's activation sweep needs the tenant id (rf_worker cannot list tenants). Recreate only the worker when
+# the id is new, so a second run of up.sh restarts nothing.
+tenant="$(sed -n 's/^workspace_id=//p' <<<"$summary" | head -n 1)"
+if [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]] && [ "$tenant" != "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}" ]; then
+  printf '%s\n' "$tenant" >"$TENANT_FILE"
+  export RELAYFORGE_ACTIVATION_SWEEP_TENANTS="$tenant"
+  write_runtime_env
+  note "recreating the worker with the demo workspace for the activation sweep"
+  docker compose up -d --no-deps --wait --wait-timeout "$DEMO_WAIT_TIMEOUT" worker
+fi
+
+# ---- 7b. the shadow run started by provisioning, when this build supports it -------------------------------------
+shadow_lines=""
+if [ -n "$shadow" ]; then
+  note "waiting for the demo shadow run (up to 300 seconds)"
+  shadow_rc=0
+  shadow_lines="$(E2E_USER="$(user_field operator 2)" E2E_PASSWORD="$(user_field operator 4)" \
+    python3 "$ROOT/scripts/demo/wait_shadow_run.py" --provisioning "$DEMO_DIR/provisioning.json" \
+      --base-url "$DEMO_PUBLIC_URL" --timeout 300)" || shadow_rc=$?
+  [ "$shadow_rc" -eq 0 ] || status=3
+fi
 
 # ---- 8. result ----------------------------------------------------------------------------------------------------
 echo
@@ -146,10 +173,17 @@ echo "Users (passwords in $USERS_FILE, mode 0600):"
 while read -r role email _ _; do
   printf '  %-10s %s\n' "$role" "$email"
 done <"$USERS_FILE"
+if [ -n "$shadow_lines" ]; then
+  echo "Shadow run:"
+  while IFS= read -r line; do printf '  %s\n' "$line"; done <<<"$shadow_lines"
+fi
 if [ "$status" -ne 0 ]; then
   echo
   echo "The stack is running, but the demo workspace is not fully initialized:" >&2
   grep '^NOT_AVAILABLE ' <<<"$summary" | sed 's/^NOT_AVAILABLE /  - /' >&2
+  if [ -n "$shadow" ] && [ "${shadow_rc:-0}" -ne 0 ]; then
+    echo "  - the shadow run did not complete (see the status above)" >&2
+  fi
   echo "These steps need the provisioning work that registers them through application services." >&2
 fi
 exit "$status"

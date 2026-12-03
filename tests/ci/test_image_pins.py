@@ -17,7 +17,7 @@ def external_images(text: str) -> list[str]:
 class ImagePins(unittest.TestCase):
     def test_dockerfiles_found(self):
         self.assertEqual({p.name for p in DOCKERFILES},
-                         {"backend.Dockerfile", "caddy.Dockerfile", "frontend.Dockerfile", "gateway.Dockerfile"})
+                         {"backend.Dockerfile", "backup.Dockerfile", "caddy.Dockerfile", "frontend.Dockerfile", "gateway.Dockerfile"})
 
     def test_every_from_and_copy_from_is_tag_at_digest(self):
         for path in DOCKERFILES:

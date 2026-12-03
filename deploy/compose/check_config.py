@@ -1,6 +1,6 @@
 """Asserts the network and secret invariants of the rendered Compose model (DEPLOYMENT section 2, T21, T28).
 
-Usage: docker compose -f deploy/compose/compose.yml --profile app --profile demo config --format json | python deploy/compose/check_config.py
+Usage: docker compose -f deploy/compose/compose.yml --profile app --profile demo --profile backup config --format json | python deploy/compose/check_config.py
 Needs no running containers. Runtime network probes belong to the integration tests.
 """
 import json
@@ -61,6 +61,33 @@ def check(model: dict) -> list[str]:
     if "temporal-namespace" in svcs:
         if (svcs["temporal-namespace"].get("depends_on") or {}).get("temporal", {}).get("condition") != "service_healthy":
             bad.append("temporal-namespace must wait for temporal to be healthy")
+    # Backup role (TASK-47): pg_backup and backup_key belong to the one-shot `backup` service only. The postgres
+    # service also mounts pg_backup, because its init script creates the rf_backup role from it.
+    holders = {s: {x if isinstance(x, str) else x.get("source") for x in d.get("secrets") or []} for s, d in svcs.items()}
+    for s, names in holders.items():
+        if "pg_backup" in names and s not in ("backup", "postgres"):
+            bad.append(f"{s} mounts pg_backup; only the backup service and the postgres init may")
+        if "backup_key" in names and s != "backup":
+            bad.append(f"{s} mounts backup_key; only the backup service may")
+    if "backup" in svcs:
+        b = svcs["backup"]
+        if holders["backup"] != {"pg_backup", "backup_key"}:
+            bad.append(f"backup must mount exactly pg_backup and backup_key, got {sorted(holders['backup'])}")
+        if set(b.get("networks") or {}) != {"data"}:
+            bad.append("backup must be on the data network only")
+        if list(b.get("profiles") or []) != ["backup"]:
+            bad.append("backup must belong to the backup profile only")
+        if (b.get("labels") or {}).get("relayforge.lifecycle") != "oneshot":
+            bad.append("backup must be a one-shot")
+        for v in b.get("volumes") or []:
+            if v.get("type") == "bind":
+                bad.append("backup must write to a named volume, not a bind mount")
+    # Host files mounted into application services (the demo's synthetic export, baseline script, evaluation
+    # thresholds) must be read-only.
+    for s in ("api", "relay", "worker", "gateway", "migrate"):
+        for v in (svcs.get(s) or {}).get("volumes") or []:
+            if v.get("type") == "bind" and not v.get("read_only"):
+                bad.append(f"{s} has a writable bind mount of {v.get('source')}")
     if "api" in svcs and set(svcs["api"].get("networks") or {}) & {"control", "model-internal", "demo"}:
         bad.append("api is on control, model-internal or demo")
     if "frontend" in svcs:

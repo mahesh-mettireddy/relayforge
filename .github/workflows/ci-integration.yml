@@ -70,10 +70,10 @@ jobs:
           bash scripts/ci/make_ci_secrets.sh
       - name: Render every profile and check network and secret invariants
         run: |
-          for p in dev test demo production; do
+          for p in dev test demo production backup; do
             docker compose --profile app --profile "$p" config --quiet
           done
-          docker compose --profile app --profile demo config --format json | python3 deploy/compose/check_config.py
+          docker compose --profile app --profile demo --profile backup config --format json | python3 deploy/compose/check_config.py
       - name: Build images
         run: docker compose --profile app build
 
@@ -185,8 +185,8 @@ jobs:
           chmod -R a+rX .ci-secrets
       - name: Render the demo override and check network and secret invariants
         run: |
-          for p in test demo; do docker compose --profile app --profile "$p" config --quiet; done
-          docker compose --profile app --profile demo config --format json | python3 deploy/compose/check_config.py
+          for p in test demo backup; do docker compose --profile app --profile "$p" config --quiet; done
+          docker compose --profile app --profile demo --profile backup config --format json | python3 deploy/compose/check_config.py
       - name: Start example services
         run: docker compose up -d --build --wait --wait-timeout 300 example-postgres example-tickets example-mcp
       - name: Smoke test the running containers
@@ -652,7 +652,7 @@ jobs:
           if [ -s .demo/demo-users.txt ]; then
             while read -r _ _ _ password; do echo "::add-mask::$password"; done < .demo/demo-users.txt
           fi
-          grep -E '^(COMPOSE_FILE|COMPOSE_PROFILES|SECRETS_DIR|CADDY_BIND|DEX_ISSUER|RF_OIDC_REDIRECT_URI|RF_ALLOWED_ORIGINS|EXAMPLE_RESTART)=' \
+          grep -E '^(COMPOSE_FILE|COMPOSE_PROFILES|SECRETS_DIR|CADDY_BIND|DEX_ISSUER|RF_OIDC_REDIRECT_URI|RF_ALLOWED_ORIGINS|EXAMPLE_RESTART|RELAYFORGE_ACTIVATION_SWEEP_TENANTS)=' \
             .demo/runtime.env >> "$GITHUB_ENV"
           cp .demo/provisioning.json demo-provisioning.json 2>/dev/null || true
       - name: Smoke test, health and a real login of the demo operator
@@ -682,6 +682,11 @@ jobs:
           test "$before" = "$after" || { echo "the workspace changed across down and up: $before $after"; exit 1; }
           echo "up.sh after down.sh exited $rc with the same workspace $after" | tee -a "$GITHUB_STEP_SUMMARY"
           bash scripts/demo/check.sh
+      - name: Backup role, one encrypted backup of the demo database to the named volume
+        run: |
+          docker compose --profile backup run --rm backup --quiesce-attested
+          docker compose --profile backup run --rm --no-deps --entrypoint /bin/sh backup -c \
+            'set -e; set_dir="$(ls -d /backups/*/ | head -n 1)"; ls -l "$set_dir"; test -s "$set_dir/manifest.json"; test -s "$set_dir/app.dump.enc"'
       - name: Collect sanitized logs on failure
         if: failure()
         run: |
