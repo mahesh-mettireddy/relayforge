@@ -9,12 +9,14 @@ Connects as rf_admin through RELAYFORGE_MIGRATE_DSN. Refuses unless RELAYFORGE_P
 separated) or the file named by RELAYFORGE_PROVISIONING_ISSUERS_FILE. Prints one JSON object with IDs and
 flags on stdout. Exit codes: 0 done, 2 refused or invalid, 1 unexpected failure.
 """
+
 import argparse
 import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 
@@ -44,10 +46,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--profile", required=True, choices=PROFILES)
-        p.add_argument("--issuer", required=True, help="exact OIDC issuer, for example http://localhost:8080/dex")
+        p.add_argument(
+            "--issuer", required=True, help="exact OIDC issuer, for example http://localhost:8080/dex"
+        )
         p.add_argument("--workspace", required=True, help="workspace slug, ^[a-z0-9-]{3,63}$")
-        p.add_argument("--dex-connector-id", default=LOCAL_CONNECTOR_ID,
-                       help="connector ID in the Dex subject (default: local, the password database)")
+        p.add_argument(
+            "--dex-connector-id",
+            default=LOCAL_CONNECTOR_ID,
+            help="connector ID in the Dex subject (default: local, the password database)",
+        )
 
     member = sub.add_parser("ensure-member", help="ensure workspace, principal, membership, grants")
     common(member)
@@ -59,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     common(demo)
     _add_identity(demo, "operator", "operator (maker)")
     _add_identity(demo, "reviewer", "reviewer (checker)")
+    register = sub.add_parser("register-ci-sql-read", help="bind the fixed synthetic READ capability")
+    common(register)
+    _add_identity(register, "", "existing CI connector author")
+    register.add_argument("--revision-id", required=True, type=UUID)
     return parser
 
 
@@ -87,20 +98,32 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
     dsn = environ.get("RELAYFORGE_MIGRATE_DSN")
     if not dsn:
         raise ProvisioningRefused("DSN_MISSING", "RELAYFORGE_MIGRATE_DSN is not set")
+    repository = PgProvisioningRepository(lambda: psycopg.connect(dsn))
+    allowed_issuers = _allowlist(environ)
+    if args.command == "register-ci-sql-read":
+        guard.require_ci_fixture(args.profile, args.workspace, args.issuer, environ)
+        guard.require_issuer(args.issuer, allowed_issuers)
+        capability = repository.register_ci_sql_read(_identity(args, ""), args.revision_id)
+        return {"capability_id": str(capability), "connector_revision_id": str(args.revision_id)}
     service = ProvisioningService(
-        PgProvisioningRepository(lambda: psycopg.connect(dsn)),
-        profile=args.profile, environ=environ, allowed_issuers=_allowlist(environ),
+        repository,
+        profile=args.profile,
+        environ=environ,
+        allowed_issuers=allowed_issuers,
     )
     if args.command == "ensure-member":
         result = service.ensure_member(
-            workspace_slug=args.workspace, identity=_identity(args, ""), role_key=args.role,
+            workspace_slug=args.workspace,
+            identity=_identity(args, ""),
+            role_key=args.role,
             workspace_name=args.workspace_name,
         )
         return {"profile": args.profile, **result.to_json()}
     return {
         "profile": args.profile,
         **service.ensure_demo_workspace(
-            workspace_slug=args.workspace, operator=_identity(args, "operator"),
+            workspace_slug=args.workspace,
+            operator=_identity(args, "operator"),
             reviewer=_identity(args, "reviewer"),
         ),
     }

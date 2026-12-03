@@ -74,8 +74,16 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace-isolation", action="store_true")
     parser.add_argument("--with-connector-author", action="store_true")
+    parser.add_argument("--register-sql-revision", type=uuid.UUID)
     args = parser.parse_args()
     env = os.environ
+    if args.register_sql_revision:
+        command = build_command(env, connector_author=True)
+        index = command.index("ensure-member")
+        command[index] = "register-ci-sql-read"
+        role_index = command.index("--role")
+        command[role_index:] = ["--revision-id", str(args.register_sql_revision)]
+        return subprocess.run(command, check=False).returncode  # noqa: S603 (fixed command)
     if args.with_connector_author and not args.workspace_isolation:
         parser.error("--with-connector-author requires --workspace-isolation")
     author_command = build_command(env, connector_author=True) if args.with_connector_author else None

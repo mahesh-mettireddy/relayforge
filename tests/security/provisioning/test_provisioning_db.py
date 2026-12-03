@@ -334,3 +334,44 @@ def test_module_entry_point_refuses_with_exit_code_2(env) -> None:  # type: igno
     )
     assert proc.returncode == 2 and proc.stdout == ""
     assert json.loads(proc.stderr)["refused"] == "PRODUCTION_REFUSED"
+
+
+def test_cli_binds_only_the_current_synthetic_sql_read_revision(env):  # type: ignore[no-untyped-def]
+    from relayforge.application.provisioning.ci_fixture import sql_manifest
+    from relayforge.infrastructure.db.connector_store import ConnectorStore
+    from relayforge.infrastructure.db.mutations import Caller
+
+    uid = str(uuid.uuid4())
+    settings = environ(env)
+    member = cli.run(member_argv("ci-workspace", user_id=uid, role="integration_engineer"), settings)
+    caller = Caller(uuid.UUID(str(member["workspace_id"])), uuid.UUID(str(member["principal_id"])), "ci-read-test")
+    store = ConnectorStore(lambda: psycopg.connect(env.dsn["rf_api"]))
+    body = {
+        "name": "CI example ledger", "protocol": "SQL", "config": sql_manifest(),
+        "read_secret_ref": {"provider": "file", "ref": "example_pg_reader"},
+        "network_scopes": ["example-postgres:5432"],
+    }
+    created = store.create_connector(caller, str(uuid.uuid4()), body)
+    assert created.status == 201
+    argv = [
+        "register-ci-sql-read", "--profile", "ci", "--issuer", ISSUER, "--workspace", "ci-workspace",
+        "--dex-user-id", uid, "--revision-id", str(created.body["latest_revision"]["id"]),
+    ]
+    for invalid in ("", "production", "demo"):
+        with pytest.raises(ProvisioningRefused):
+            cli.run(argv, {**settings, "RELAYFORGE_ENV": invalid})
+    with pytest.raises(ProvisioningRefused, match="current revision"):
+        cli.run([str(uuid.uuid4()) if value == uid else value for value in argv], settings)
+    with pytest.raises(ProvisioningRefused, match="synthetic workspace"):
+        cli.run(["foreign-workspace" if value == "ci-workspace" else value for value in argv], settings)
+    result = cli.run(argv, settings)
+    assert cli.run(argv, settings) == result
+    with psycopg.connect(env.dsn["rf_admin"]) as conn:
+        assert conn.execute(
+            "SELECT effect_class, credential_class FROM capabilities WHERE tenant_id = %s AND id = %s",
+            (caller.tenant_id, result["capability_id"]),
+        ).fetchone() == ("READ", "READ")
+        assert conn.execute(
+            "SELECT count(*) FROM audit_events WHERE tenant_id = %s AND event_type = 'provisioning.ci_read_registered'",
+            (caller.tenant_id,),
+        ).fetchone() == (1,)

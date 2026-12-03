@@ -1,0 +1,27 @@
+{
+  "endpoint": {
+    "host": "example-postgres",
+    "port": 5432,
+    "dbname": "example",
+    "user": "example_reader",
+    "sslmode": "disable"
+  },
+  "queries": [
+    {
+      "name": "ledger_by_trade",
+      "sql": "SELECT trade_ref, amount, currency FROM settlement_ledger_v WHERE trade_ref = %(trade_ref)s",
+      "params": {"trade_ref": "str"}
+    }
+  ],
+  "capability": {
+    "key": "ledger.read_by_trade",
+    "destination": "example-postgres:5432",
+    "data_classification": "INTERNAL",
+    "adapter_id": "sql"
+  },
+  "validation": {
+    "query": "ledger_by_trade",
+    "params": {"trade_ref": "SYN-T-000001"},
+    "expected_fields": ["trade_ref", "amount", "currency"]
+  }
+}

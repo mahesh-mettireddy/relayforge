@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from pathlib import Path
 
 FORM_ACTION = re.compile(r"<form[^>]*\saction=\"([^\"]*)\"", re.I)
 CI_BASE = "http://localhost:8080"
@@ -109,7 +110,7 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
         return err.code, ""
 
 
-def register_example_connector(user: str, password: str) -> None:
+def register_example_connector(user: str, password: str) -> str:
     opener, jar = login(CI_BASE, user, password, local_dex=True)
     csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
     if not csrf:
@@ -117,9 +118,10 @@ def register_example_connector(user: str, password: str) -> None:
     body = {
         "name": "CI example ledger",
         "protocol": "SQL",
-        "config": {"endpoint": {
-            "host": "example-postgres", "port": 5432, "dbname": "example", "user": "example_reader",
-        }},
+        "config": json.loads((
+            Path(__file__).resolve().parents[2]
+            / "backend/src/relayforge/application/provisioning/ci_sql_manifest.json"
+        ).read_text(encoding="utf-8")),
         "read_secret_ref": {"provider": "file", "ref": "example_pg_reader"},
         "network_scopes": ["example-postgres:5432"],
     }
@@ -137,6 +139,7 @@ def register_example_connector(user: str, password: str) -> None:
             revision = connector.get("latest_revision") if isinstance(connector, dict) else None
             if response.status != 201 or not isinstance(revision, dict) or not revision.get("id"):
                 raise SystemExit("connector registration did not create a revision")
+            return str(uuid.UUID(revision["id"]))
     except urllib.error.HTTPError as err:
         raise SystemExit(f"connector registration failed: HTTP {err.code}") from None
     except ValueError:
@@ -176,13 +179,16 @@ def main() -> int:
             print("connector registration requires the separate CI author")
             return 2
         try:
-            register_example_connector(author, author_password)
+            revision_id = register_example_connector(author, author_password)
         except SystemExit as err:
             print(err)
             return 2
         except (urllib.error.URLError, OSError) as err:
             print(f"connector registration failed: {type(err).__name__}")
             return 2
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a", encoding="utf-8") as stream:
+                stream.write(f"connector_revision_id={revision_id}\n")
         print("CI SQL connector revision registered through the authenticated API")
     return 0
 

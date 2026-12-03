@@ -51,7 +51,7 @@ class EvaluateMeTest(unittest.TestCase):
 class ConnectorRegistrationTest(unittest.TestCase):
     def test_posts_to_the_supported_api_with_only_the_fixture_read_reference(self):
         opener = MagicMock()
-        response = BytesIO(b'{"latest_revision":{"id":"fixture-revision"}}')
+        response = BytesIO(b'{"latest_revision":{"id":"7c087821-c22d-4642-aa9e-07cd595046a4"}}')
         response.status = 201
         opener.open.return_value = response
         cookie = MagicMock(value="fixture-csrf")

@@ -97,3 +97,11 @@ A metadata 200 confirms access to the model resource. Streaming inference still
 requires its own evidence. Compare request fields with the
 [Gemini thinking guide](https://ai.google.dev/gemini-api/docs/thinking) and
 [GenerateContent API](https://ai.google.dev/api/generate-content).
+
+Google's [API key guidance](https://ai.google.dev/gemini-api/docs/api-key)
+describes rejection of unrestricted standard API keys and service-account binding
+for new AI Studio authorization keys. This is a possible cause of the earlier
+probe failure. The recorded evidence does not establish the key type or policy.
+Google documents the non-inference endpoint in the
+[Models API](https://ai.google.dev/api/models). Authenticated metadata checks
+and live inference remain deferred until the owner is available.

@@ -6,6 +6,9 @@ with `app.tenant_id` set, and every statement filters by tenant_id. A transactio
 workspace slug serializes concurrent runs, and unique constraints back it up. Every created row
 emits an `audit_events` row (and the tenant also a `security_audit_events` row, DATA-T60).
 """
+
+import hashlib
+import json
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -16,10 +19,13 @@ import psycopg
 from psycopg.rows import TupleRow
 from psycopg.types.json import Jsonb
 
+from relayforge.application.provisioning.ci_fixture import sql_manifest
 from relayforge.application.provisioning.errors import ProvisioningRefused
+from relayforge.application.provisioning.guard import CI_FIXTURE_ISSUER, CI_FIXTURE_WORKSPACE
 from relayforge.application.provisioning.model import (
     PROVISIONER_ISSUER,
     PROVISIONER_SUBJECT,
+    Identity,
     MemberPlan,
     MemberResult,
 )
@@ -32,6 +38,114 @@ ConnectionProvider = Callable[[], AbstractContextManager["psycopg.Connection[Tup
 class PgProvisioningRepository:
     def __init__(self, connect: ConnectionProvider) -> None:
         self._connect = connect
+
+    def register_ci_sql_read(self, author: Identity, revision_id: UUID) -> UUID:
+        """Bind one fixed READ descriptor to a current, author-owned fixture revision."""
+        if author.issuer != CI_FIXTURE_ISSUER:
+            raise ProvisioningRefused("CI_SCOPE_REQUIRED", "fixture author must use the synthetic issuer")
+        manifest = sql_manifest()
+        with self._connect() as conn, conn.transaction():
+            workspace = conn.execute(
+                "SELECT t.id, p.id FROM tenants t JOIN principals p ON p.tenant_id = t.id"
+                " WHERE t.slug = %s AND t.status = 'ACTIVE' AND p.issuer = %s AND p.subject = %s"
+                " AND p.kind = 'SERVICE' AND p.status = 'ACTIVE' AND EXISTS ("
+                " SELECT 1 FROM security_audit_events e WHERE e.event_type = 'provisioning.workspace_created'"
+                " AND e.requested_workspace = t.slug AND e.reason_code = 'ci'"
+                " AND e.data->>'workspace_id' = t.id::text)",
+                (CI_FIXTURE_WORKSPACE, PROVISIONER_ISSUER, PROVISIONER_SUBJECT),
+            ).fetchone()
+            if workspace is None:
+                raise ProvisioningRefused("CI_WORKSPACE_MISSING", "the workspace was not provisioned by CI")
+            tenant_id, provisioner = workspace
+            with tenant_transaction(conn, tenant_id):
+                connector = conn.execute(
+                    "SELECT c.id FROM connector_instances c JOIN connector_revisions r"
+                    " ON r.tenant_id = c.tenant_id AND r.connector_id = c.id"
+                    " WHERE c.tenant_id = %s AND r.id = %s AND c.protocol = 'SQL'"
+                    " AND c.name = 'CI example ledger' FOR UPDATE OF c",
+                    (tenant_id, revision_id),
+                ).fetchone()
+                if connector is None:
+                    raise ProvisioningRefused("CI_CONNECTOR_MISSING", "the synthetic connector was not found")
+                current = conn.execute(
+                    "SELECT r.id, r.lifecycle_state, r.manifest, r.read_secret_ref, r.write_secret_ref,"
+                    " r.network_scopes, p.issuer, p.subject, p.status, EXISTS ("
+                    " SELECT 1 FROM memberships m WHERE m.tenant_id = r.tenant_id"
+                    " AND m.principal_id = r.created_by"
+                    " AND m.role_key = 'integration_engineer' AND m.status = 'ACTIVE')"
+                    " FROM connector_revisions r JOIN principals p ON p.tenant_id = r.tenant_id"
+                    " AND p.id = r.created_by"
+                    " WHERE r.tenant_id = %s AND r.connector_id = %s ORDER BY r.revision_no DESC LIMIT 1",
+                    (tenant_id, connector[0]),
+                ).fetchone()
+                if current != (
+                    revision_id,
+                    "REGISTERED",
+                    manifest,
+                    {"provider": "file", "ref": "example_pg_reader"},
+                    None,
+                    ["example-postgres:5432"],
+                    author.issuer,
+                    author.subject,
+                    "ACTIVE",
+                    True,
+                ):
+                    raise ProvisioningRefused(
+                        "CI_REVISION_REFUSED", "the current revision must match the authorized fixture"
+                    )
+                descriptor = {
+                    **manifest["capability"],
+                    "input_schema": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {"trade_ref": {"type": "string"}},
+                        "required": ["trade_ref"],
+                    },
+                    "output_schema": {"type": "array", "items": {"type": "object"}},
+                }
+                digest = hashlib.sha256(
+                    json.dumps(descriptor, sort_keys=True, separators=(",", ":")).encode()
+                ).digest()
+                capability_id = uuid.uuid4()
+                inserted = conn.execute(
+                    "INSERT INTO capabilities (tenant_id,id,connector_revision_id,"
+                    " capability_key,capability_version,"
+                    " descriptor,descriptor_hash,effect_class,risk_class,"
+                    " idempotency_support,reconcile_support,"
+                    " external_fencing,credential_class)"
+                    " VALUES (%s,%s,%s,%s,1,%s,%s,'READ','LOW','NONE','NONE','NONE','READ')"
+                    " ON CONFLICT (tenant_id,connector_revision_id,capability_key,capability_version)"
+                    " DO NOTHING RETURNING id",
+                    (tenant_id, capability_id, revision_id, descriptor["key"], Jsonb(descriptor), digest),
+                ).fetchone()
+                if inserted is None:
+                    existing = conn.execute(
+                        "SELECT id FROM capabilities WHERE tenant_id = %s AND connector_revision_id = %s"
+                        " AND capability_key = %s AND capability_version = 1 AND descriptor_hash = %s"
+                        " AND effect_class = 'READ' AND credential_class = 'READ'",
+                        (tenant_id, revision_id, descriptor["key"], digest),
+                    ).fetchone()
+                    if existing is None:
+                        raise ProvisioningRefused(
+                            "CI_CAPABILITY_CONFLICT", "an incompatible capability already exists"
+                        )
+                    return UUID(str(existing[0]))
+                conn.execute(
+                    "INSERT INTO audit_events (tenant_id,id,event_type,actor_kind,"
+                    " actor_principal_id,decision,"
+                    " rule_ids,data) VALUES"
+                    " (%s,%s,'provisioning.ci_read_registered','SYSTEM',%s,'ALLOW',%s,%s)",
+                    (
+                        tenant_id,
+                        uuid.uuid4(),
+                        provisioner,
+                        ["provisioning:ci"],
+                        Jsonb(
+                            {"capability_id": str(capability_id), "connector_revision_id": str(revision_id)}
+                        ),
+                    ),
+                )
+                return capability_id
 
     def ensure_member(self, plan: MemberPlan) -> MemberResult:
         with self._connect() as conn, conn.transaction():

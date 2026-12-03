@@ -122,8 +122,13 @@ jobs:
           test "$result" = "$(printf 'on\nt')"
           SH
       - name: Pre-flight, the CI identity can log in and has a membership (mandatory)
+        id: ci-connector
         # Fails closed. Verifies the identity created by the provisioning step above. Never skipped, never softened.
         run: python3 scripts/ci/check_ci_identity.py --base-url http://localhost:8080 --register-example-connector
+      - name: Bind the CI SQL READ capability
+        env:
+          CI_SQL_REVISION: ${{ steps.ci-connector.outputs.connector_revision_id }}
+        run: python3 scripts/ci/provision_ci_identity.py --register-sql-revision "$CI_SQL_REVISION"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc
