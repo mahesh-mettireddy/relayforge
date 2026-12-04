@@ -123,6 +123,8 @@ environment values for a separately provisioned synthetic test workspace:
 | Variable | `OCI_TEST_SHADOW_RUN_ID` | Completed deterministic shadow run in the test workspace |
 | Secret | `OCI_TEST_USER` | Scoped test account |
 | Secret | `OCI_TEST_PASSWORD` | Password for that account |
+| Secret | `OCI_TEST_AUDITOR_USER` | Separate synthetic auditor, in the disposable test workspace |
+| Secret | `OCI_TEST_AUDITOR_PASSWORD` | Password for the auditor |
 
 After reviewing the exact deployed SHA, open [Hosted browser acceptance](https://github.com/mahesh-mettireddy/relayforge/actions/workflows/ci-oci-browser.yml),
 select the candidate branch and enter that SHA as `reviewed_sha`. A new

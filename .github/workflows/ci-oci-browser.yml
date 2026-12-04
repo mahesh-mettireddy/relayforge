@@ -55,20 +55,27 @@ jobs:
           E2E_SHADOW_RUN_ID: ${{ vars.OCI_TEST_SHADOW_RUN_ID }}
           E2E_USER: ${{ secrets.OCI_TEST_USER }}
           E2E_PASSWORD: ${{ secrets.OCI_TEST_PASSWORD }}
+          E2E_AUDITOR_USER: ${{ secrets.OCI_TEST_AUDITOR_USER }}
+          E2E_AUDITOR_PASSWORD: ${{ secrets.OCI_TEST_AUDITOR_PASSWORD }}
           E2E_AUTH_VIEWPORT: ${{ matrix.viewport }}
           E2E_REQUIRE_VALID_TLS: "1"
         run: |
           node -e 'const url = new URL(process.env.E2E_BASE_URL); if (url.protocol !== "https:" || url.href !== url.origin + "/") process.exit(1)'
           test -n "$E2E_SHADOW_RUN_ID"
           test -n "$E2E_USER" && test -n "$E2E_PASSWORD"
+          test -n "$E2E_AUDITOR_USER" && test -n "$E2E_AUDITOR_PASSWORD"
           npx playwright test --project stack-auth --trace off --grep 'sign in, read runs|Forge Registry shows|Workflow Studio shows|shadow settlement:|Mission Control: graph|SSE: the stream|audit: api_090|evaluation evidence:|a real run: Mission Control|L1 Shadow: server and UI'
       - name: Require executed tests and sanitize JUnit
         if: always()
         env:
           E2E_PASSWORD: ${{ secrets.OCI_TEST_PASSWORD }}
           E2E_USER: ${{ secrets.OCI_TEST_USER }}
+          E2E_AUDITOR_USER: ${{ secrets.OCI_TEST_AUDITOR_USER }}
+          E2E_AUDITOR_PASSWORD: ${{ secrets.OCI_TEST_AUDITOR_PASSWORD }}
         run: |
-          python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml             --require-project stack-auth --scrub-env E2E_PASSWORD --scrub-env E2E_USER --out evidence/browser-junit.xml
+          python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml \
+            --require-project stack-auth --scrub-env E2E_PASSWORD --scrub-env E2E_USER \
+            --scrub-env E2E_AUDITOR_PASSWORD --scrub-env E2E_AUDITOR_USER --out evidence/browser-junit.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

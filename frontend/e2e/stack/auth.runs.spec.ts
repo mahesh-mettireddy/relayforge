@@ -258,7 +258,14 @@ test("failure and reconciliation: a run needing reconciliation offers reconcile 
 test("audit: api_090 decisions render for the exact persisted Shadow run", async ({ page }) => {
   const id = process.env.E2E_SHADOW_RUN_ID;
   expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
-  const response = await get(page, `/v1/audit?run_id=${encodeURIComponent(id!)}&limit=25`);
+  const query = `/v1/audit?run_id=${encodeURIComponent(id!)}&limit=25`;
+  expect((await get(page, query)).status(), "the operator must lack audit:read").toBe(403);
+  const auditor = process.env.E2E_AUDITOR_USER;
+  const password = process.env.E2E_AUDITOR_PASSWORD;
+  expect(Boolean(auditor && password && auditor !== process.env.E2E_USER), "the stack must provide a separate auditor").toBe(true);
+  await page.context().clearCookies();
+  await signIn(page, auditor, password);
+  const response = await get(page, query);
   expect(response.status()).toBe(200);
   const { items } = await response.json() as components["schemas"]["Page_AuditEvent"];
   expect(items.length).toBeGreaterThan(0);
