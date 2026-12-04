@@ -13,8 +13,6 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
-from relayforge.application.shadow.plan import exact_field_rules
-
 ROOT_NAME = "example-exports"  # logical file root, mapped to a read-only directory by RELAYFORGE_FILE_ROOTS
 LEDGER_CONNECTOR = "legacy-ledger"
 FILES_CONNECTOR = "settlement-exports"
@@ -174,6 +172,10 @@ def policy_rules(capabilities: Mapping[str, UUID | str]) -> list[dict[str, Any]]
 
 
 def privacy_body() -> dict[str, Any]:
+    # Imported here: scripts/ci/provision_ci_identity.py loads this file on a host python without the backend
+    # package, and the host needs run_body only. Keep module-level imports standard library only.
+    from relayforge.application.shadow.plan import exact_field_rules  # noqa: PLC0415
+
     return {
         "name": PRIVACY_NAME,
         "classification_rules": [

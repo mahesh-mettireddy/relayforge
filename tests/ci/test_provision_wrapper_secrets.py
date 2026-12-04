@@ -37,12 +37,27 @@ def migrate_secrets(files, tmp):
     env = {**os.environ, "SECRETS_DIR": tmp, "COMPOSE_PROFILES": "app,demo"}
     env.pop("COMPOSE_FILE", None)
     cmd = [*binary, *(x for f in files for x in ("-f", f)), "config", "--format", "json"]
-    out = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
-    return set(json.loads(out)["services"]["migrate"].get("secrets") and
-               [x if isinstance(x, str) else x["source"] for x in json.loads(out)["services"]["migrate"]["secrets"]])
+    out = subprocess.run(  # noqa: S603 (fixed compose binary and repository compose files)
+        cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+    ).stdout
+    mounted = json.loads(out)["services"]["migrate"].get("secrets") or []
+    return {x if isinstance(x, str) else x["source"] for x in mounted}
 
 
 class WrapperSecretsTest(unittest.TestCase):
+    def test_seed_workflow_loads_on_a_host_python_without_the_backend(self):
+        code = (
+            "import sys; sys.path[:] = [p for p in sys.path if 'backend' not in p]\n"
+            f"sys.path.insert(0, {str(ROOT / 'scripts/ci')!r})\n"
+            "import provision_ci_identity as p\n"
+            "body = p.load_workflow().run_body('00000000-0000-0000-0000-000000000001')\n"
+            "assert body['mode'] == 'shadow' and 'relayforge' not in sys.modules, body\n"
+        )
+        result = subprocess.run(  # noqa: S603 (fixed interpreter, inline code)
+            [sys.executable, "-I", "-c", code], cwd="/", env={}, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_seed_wrapper_reads_both_secrets_and_identity_wrapper_only_admin(self):
         self.assertEqual(secrets_read(prov.SEED_WRAPPER), {"pg_admin", "pg_api"})
         self.assertEqual(secrets_read(prov.WRAPPER), {"pg_admin"})
