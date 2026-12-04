@@ -67,7 +67,32 @@ jobs:
               --out "$RUNNER_TEMP/l1-evidence/$1.xml"
             return "$status"
           }
+          load_settings
+          validate_settings
+          export_compose_env
+          mkdir -p "$RUNNER_TEMP/l1-evidence"
+          footprint=(python3 scripts/ci/measure_footprint.py --existing --settle 0 --interval 3)
+          "${footprint[@]}" --window 15 --out "$RUNNER_TEMP/l1-evidence/idle-footprint.json"
+          "${footprint[@]}" --load browser-shadow --window 30 --out "$RUNNER_TEMP/l1-evidence/active-footprint.json" &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
           run_phase admit desktop
+          wait "$sampler"
+          trap - EXIT
+          python3 - "$RUNNER_TEMP/l1-evidence/active-footprint.json" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as evidence:
+              data = json.load(evidence)
+          for field, limit, actual in (
+              ("running service memory limits (GiB)", 6, data["running_mem_limit_bytes"] / 2**30),
+              ("available host memory (GiB)", 2, data["min_host_available_bytes"] / 2**30),
+              ("checkout disk free (GiB)", 25, data["min_checkout_free_bytes"] / 2**30),
+          ):
+              print(f"{field}: {actual:.2f} (target {limit} GiB)")
+          if data["running_mem_limit_bytes"] > 6 * 2**30:
+              sys.exit("running service memory limits exceed 6 GiB")
+          PY
           bash scripts/demo/down.sh
           bash scripts/demo/up.sh
           bash scripts/demo/check.sh
@@ -75,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: native-arm64-l1-junit
+          name: native-arm64-l1-evidence
           path: ${{ runner.temp }}/l1-evidence/
           retention-days: 7
       - name: Reset the ARM runner deployment

@@ -150,6 +150,15 @@ bash scripts/demo/down.sh
 bash scripts/demo/up.sh
 ```
 
+The native ARM64 workflow attaches idle and Shadow-browser footprint samples.
+Those samples describe the GitHub runner. Repeat the checks on the VM and
+keep at least 2 GiB available under load and 25 GiB free on the Docker and
+checkout filesystems. The Compose local log driver keeps three 10 MB files per
+container. Review Docker image and volume usage with `docker system df -v`.
+Clean only explicitly identified unused images after confirming the rollback
+release is still available. Keep persistent volumes and retained encrypted
+backups through normal cleanup.
+
 Inspect logs locally. Use the repository redactor before transmitting a
 diagnostic file and review the result for sensitive fields. See
 [Backup and restore](BACKUP_RESTORE.md) for encryption, verification and restore

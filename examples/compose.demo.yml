@@ -16,6 +16,9 @@ x-example-hardened: &hardened
   read_only: true
   restart: ${EXAMPLE_RESTART:-unless-stopped}   # DEPLOYMENT: `no` in test, `unless-stopped` in demo
   stop_grace_period: 30s
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
 
 secrets:
   example_pg_admin: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_pg_admin" }
