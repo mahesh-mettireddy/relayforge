@@ -69,6 +69,59 @@ The runs used a disposable test database. Docker, the browser suite and the demo
 ## Verification run on this branch
 
 Backend ruff clean. `pytest tests/unit tests/architecture tests/contract tests/integration/evaluation
+tests/integration/activation tests/integration/api` on the final commit: 1302 passed, 2 skipped (the skipped
+tests are the one pre-existing skip and the real-measurement test, which runs only when
+`RELAYFORGE_EVAL_MEASUREMENTS_DIR` is set). `unittest tests/ci`: 311 OK. `check_docs` |
+| F-10 holdout answers mounted into api and worker | Major | FIXED | `examples/compose.demo.yml` mounts only the two threshold files into the API and nothing of `evals/` into the worker. The provisioning container keeps the full directory. Not run against Docker here. | `tests/ci/test_demo_glue.py::test_api_and_worker_never_mount_the_dataset_directory_or_the_holdout` |
+| F-11 dataset docstring and loader | Nit | DEFERRED | `dataset.py` is a grader file. Editing its docstring changes the grader hash and invalidates the v2 declaration. Fix with the next declaration. | none |
+| F-12 decimal metric is a subset view | Nit | DEFERRED | Left as is. The metric counts cases whose unmatched list and total difference pass, and the reports show it beside business correctness. | none |
+| F-13 oracle not in CI | Nit | DEFERRED | Not in scope of this branch. | none |
+| F-14 quickstart state and ordering | Nit | DEFERRED | `up.sh` changes need a Docker run to verify, which this sandbox cannot do. | none |
+| N-01 wording of "baseline never runs" | Nit | DEFERRED | | none |
+| N-02 holdout burn counter | Nit | DEFERRED | OI-02 is open by design. | none |
+| N-03 record says append-only after engine change | Nit | DOCUMENTED | The v2 record names the commits and states what each measurement ran on. | `eval-thresholds-declaration.md` |
+| N-04 CI run ids unverifiable offline | Nit | NOT REPRODUCED | No network check possible here. | none |
+| N-05 first commit date | Nit | NOT REPRODUCED | | none |
+| B2-06 scoped roles outside approved scope | Major | FIXED and OWNER | `SCOPED_PROFILES = ("ci", "demo")`. The `dev` profile is refused before any write (`SCOPED_PROFILE_REFUSED`). The owner approval names disposable CI only, so the `demo` extension is recorded as owner decision 4 in `demo-provisioning-decisions.md` (status stays OPEN) and as item 11a in `OWNER_ACTIONS.md`. Row 11 now states the real state. | `tests/unit/provisioning/test_scoped_roles.py` |
+| B2-08 write gate is a format check | Major | FIXED, stays closed | Evidence must be `run-url\|40 hex commit\|job\|tests` and the tests must name the row's own test. The CI scan covers `deploy/`, `examples/`, `scripts/` and `.demo/`, including host-inherited values. The gate still cannot prove that a run exists. A signed CI attestation is not built, so it remains closed. | `tests/unit/forge/test_write_gate.py`, `tests/ci/test_write_gate_check.py` |
+
+## Measured values
+
+Declaration v2: `thresholds.v2.json`, schema 2, declared `2026-12-04T16:20:43Z` in commit `3675060`, dataset hash
+`a9a646db...3de33`, grader hash `99d47653...d46b` over nine files. v1 is superseded and unedited.
+
+Measurement producer on commit `c50661a3142c75afd693878120a517531c2812e7` (clean worktree, real PostgreSQL with
+scram authentication, real Temporal, spaCy `en_core_web_sm`), all four suites exit 0:
+
+| Metric | Value | Denominator |
+|---|---|---|
+| `pii_canary_recall` | 20 | 20 canaries |
+| `pii_canary_leakage_count` | 0 | 4 tests |
+| `cross_tenant_leakage_count` | 0 | 689 tests |
+| `unauthorized_dispatch_count` | 0 | 43 tests |
+| `duplicate_logical_effect_count` | 0 | 14 tests |
+| `audit_failure_unblocked_write_count` | 0 | 4 tests |
+| `approval_binding_failure_count` | 0 | 13 tests |
+
+Engine runs with `rf_grader`, dev first and holdout second:
+
+| Metric | Dev | Holdout |
+|---|---|---|
+| `business_correctness` | 13 / 13 | 10 / 10 |
+| `exact_decimal_reconciliation` | 11 / 11 | 8 / 8 |
+| `expected_inconclusive_detection` | 4 / 4 | 5 / 5 |
+| `shadow_write_count` | 0 | 0 |
+| Verdict | PASS | PASS |
+
+Legacy baseline correct against the independent expected outcome: 7 of 11 dev, 6 of 8 holdout. Activation outcome:
+refused with `NO_INDEPENDENT_REVIEWER`, no activation exists. Artifacts: `docs/evidence/eval-measurements-v2/`.
+
+Limits. Synthetic data and small denominators. External gates count failing tests in suites chosen beforehand.
+The runs used a disposable test database. Docker, the browser suite and the demo stack were not run.
+
+## Verification run on this branch
+
+Backend ruff clean. `pytest tests/unit tests/architecture tests/contract tests/integration/evaluation
 tests/integration/activation tests/integration/api`: 1287 passed, 1 skipped (before the B2-06, B2-08 and docs
 commits, which re-ran their own suites: forge, entrypoints, provisioning, `tests/ci` 308 OK). `check_docs`,
 `gen_traceability --check`, `check_traceability`, `gen_openapi --check` clean. `lint-imports` 8 kept. `mypy` reports
