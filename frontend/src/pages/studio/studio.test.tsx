@@ -129,6 +129,8 @@ describe("Workflow Studio detail", () => {
     await user.click(screen.getByRole("tab", { name: "Revisions" }));
     const table = await screen.findByRole("table", { name: "Contract revisions" });
     expect(within(table).getByText("PUBLISHED (immutable)")).toBeInTheDocument();
+    expect(within(table).getByText("rev-d")).toBeInTheDocument();
+    expect(within(table).getByText("rev-p")).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: /edit/i })).not.toBeInTheDocument();
   });
 

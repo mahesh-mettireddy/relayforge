@@ -363,6 +363,7 @@ export function ContractDetail({ id }: { id: string }) {
                         emptyTitle="No revisions"
                         columns={[
                           { id: "no", header: "Revision", accessorFn: (r) => text(r, "revision_no") },
+                          { id: "rid", header: "Revision ID", accessorFn: (r) => text(r, "id"), cell: ({ row }) => <span className="mono">{text(row.original, "id") ?? "UNKNOWN"}</span> },
                           { id: "state", header: "State", accessorFn: (r) => text(r, "state"), cell: ({ row }) => <StateBadge state={text(row.original, "state")} /> },
                           { id: "hash", header: "Content hash", accessorFn: (r) => text(r, "content_hash"), cell: ({ row }) => <span className="mono">{text(row.original, "content_hash")?.slice(0, 16) ?? "UNKNOWN"}</span> },
                           { id: "at", header: "Published", accessorFn: (r) => fmtTime(text(r, "published_at")) },

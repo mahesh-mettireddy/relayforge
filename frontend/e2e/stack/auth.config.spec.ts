@@ -94,7 +94,11 @@ test("workflows: Workflow Studio shows every contract and its revision history f
   await expect(page.getByText(String(c.name ?? c.id)).first()).toBeVisible();
   await page.getByText(String(c.name ?? c.id)).first().click();
   await expect(page.getByTestId("studio-notice")).toHaveCount(0);
-  if (list.length > 0) await expect(page.getByText(list[0]!.id).first()).toBeVisible();
+  // The revision history (published and draft rows, with their ids) is the "Revisions" tab of the contract.
+  if (list.length > 0) {
+    await page.getByRole("tab", { name: "Revisions" }).click();
+    await expect(page.getByRole("table", { name: "Contract revisions" }).getByText(list[0]!.id)).toBeVisible();
+  }
 });
 
 test("workflows: publish a contract revision (api_026) only with a current draft", async ({ page }) => {
