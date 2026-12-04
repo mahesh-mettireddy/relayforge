@@ -63,7 +63,7 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
                                   allowed_issuers=[ISSUER])
     evals = ROOT / "evals" / "financial-reconciliation"
     evaluation = EvalConfig(evals, eval_settings_from_env({
-        "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v1.json"), "RELAYFORGE_APP_VERSION": "journey"}))
+        "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v2.json"), "RELAYFORGE_APP_VERSION": "journey"}))
     steps = PgDemoSteps(connect, connector_bodies=connector_bodies(example_db), evaluation=evaluation)
     baseline_format = tmp_path / "baseline-format.json"
     baseline_format.write_text((ROOT / "deploy" / "demo" / "baseline-format.json").read_text())

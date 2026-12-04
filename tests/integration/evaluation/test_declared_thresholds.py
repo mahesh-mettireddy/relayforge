@@ -28,8 +28,8 @@ from relayforge.infrastructure.evaluation import (
 
 pytestmark = pytest.mark.requires_db
 
-FILE = EVALS / "thresholds.v1.json"
-DECLARATION = EVALS / "thresholds.v1.declaration.json"
+FILE = EVALS / "thresholds.v2.json"
+DECLARATION = EVALS / "thresholds.v2.declaration.json"
 EXTERNAL = {
     "approval_binding_failure_count",
     "audit_failure_unblocked_write_count",
@@ -110,7 +110,7 @@ def test_holdout_under_the_declared_thresholds(env, fresh):  # type: ignore[no-u
 def test_an_edited_threshold_file_is_refused(tmp_path) -> None:  # type: ignore[no-untyped-def]
     doc = json.loads(FILE.read_text())
     doc["metrics"]["business_correctness"]["value"] = "0.5"  # lowering the bar after the declaration
-    edited = tmp_path / "thresholds.v1.json"
+    edited = tmp_path / "thresholds.v2.json"
     edited.write_text(json.dumps(doc))
     with pytest.raises(ThresholdDeclarationError):
         load_declared_thresholds(edited, DECLARATION)

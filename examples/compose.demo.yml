@@ -118,14 +118,18 @@ services:
       - "${RELAYFORGE_DEMO_EXPORTS:-../../examples/financial-reconciliation/data}:/srv/demo/exports:ro"
       - ../../examples/financial-reconciliation/baseline:/srv/demo/baseline:ro
       - ../../deploy/demo/baseline-format.json:/srv/demo/baseline-format.json:ro
-      - ../../evals/financial-reconciliation:/srv/demo/evals:ro
+      # No evaluation dataset directory is mounted into the worker. Cases reach it from the database through the
+      # frozen reader; the holdout expected outcomes are never on the worker's filesystem (B3-10, EVAL-06).
 
-  # The API reads the owner's declared evaluation thresholds (thresholds.v1.json beside its declaration file).
+  # The API reads the owner's declared evaluation thresholds (thresholds.v2.json beside its declaration file).
   # Without the file POST /v1/eval-runs answers 503.
   api:
     environment:
       RELAYFORGE_RELEASE_PROFILE: "${RELAYFORGE_RELEASE_PROFILE:-standard}"
-      RELAYFORGE_EVAL_THRESHOLDS_FILE: /srv/demo/evals/thresholds.v1.json
+      RELAYFORGE_EVAL_THRESHOLDS_FILE: /srv/demo/evals/thresholds.v2.json
       RELAYFORGE_APP_VERSION: "${RELAYFORGE_APP_VERSION:-demo}"
     volumes:
-      - ../../evals/financial-reconciliation:/srv/demo/evals:ro
+      # Only the declared thresholds and their declaration, two files. Neither the dev cases nor the holdout
+      # directory is mounted into the API, so no expected outcome of the holdout is reachable from it (B3-10).
+      - ../../evals/financial-reconciliation/thresholds.v2.json:/srv/demo/evals/thresholds.v2.json:ro
+      - ../../evals/financial-reconciliation/thresholds.v2.declaration.json:/srv/demo/evals/thresholds.v2.declaration.json:ro

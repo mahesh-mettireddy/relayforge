@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measurement producer for the seven external metrics of the financial-reconciliation thresholds v1.
+"""Measurement producer for the seven external metrics of the financial-reconciliation thresholds v2.
 
 The evaluation engine cannot measure these metrics itself (EVAL-35: unmeasured is unknown and never passes).
 This script RUNS the real suites that observe them and derives each value from the recorded test outcomes:
@@ -100,7 +100,7 @@ def collect(out: Path, *, allow_dirty: bool, from_artifacts: Path | None) -> dic
         "commit_sha": commit,
         "worktree_dirty": dirty,
         "collected_at": timestamp,
-        "thresholds_file": "evals/financial-reconciliation/thresholds.v1.json",
+        "thresholds_file": "evals/financial-reconciliation/thresholds.v2.json",
         "suites": suites_meta,
         "measurements": measured,
         "unmeasured": unmeasured,

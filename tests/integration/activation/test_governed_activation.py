@@ -68,8 +68,8 @@ def connect_api(env):  # type: ignore[no-untyped-def]
 def test_a_holdout_run_under_the_declared_thresholds_cannot_activate_a_write_contract(env) -> None:  # type: ignore[no-untyped-def]
     slug, e, seed = provisioned_world(env)
     dataset = register(env, seed)
-    doc, declaration = load_declared_thresholds(EVALS / "thresholds.v1.json",
-                                                EVALS / "thresholds.v1.declaration.json")
+    doc, declaration = load_declared_thresholds(EVALS / "thresholds.v2.json",
+                                                EVALS / "thresholds.v2.declaration.json")
     ctx = ctx_of(seed, seed.maker)
     run_id = PgEvalAdmin(connector(env, "rf_api")).create_run(
         ctx, dataset_id=dataset, contract_revision_id=seed.contract_rev, requested_by=seed.maker, thresholds=doc,
