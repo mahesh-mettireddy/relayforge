@@ -7,22 +7,20 @@ Date: 4 December 2026. Every statement is a verified fact with its source unless
 
 | Target | Verdict | Basis |
 |---|---|---|
-| Local L1 Shadow demo | **Ready** through `scripts/demo/up.sh` | `ci-integration` job `demo-up` green on `ea24205` (run 47397561941). Not yet re-run on the commits listed in section 2 |
+| Local L1 Shadow demo | **Ready** through `scripts/demo/up.sh` | `ci-integration` job `demo-up` (clean clone, exit 0, idempotent rerun) green on `75b5f9e` (run 47407572763) |
 | Hackathon submission | **Ready except owner actions** (section 11) | Submission texts state INCONCLUSIVE demo evaluation, no activation, no live model call (`tests/ci/test_submission_claims.py`) |
-| Production release | **NOT ready** | G2 (independent security review of TASK-04, TASK-42, TASK-56) and G3 (TASK-51, every mandatory stage VERIFIED on one commit) are not met (`docs/TASKS.md` section 2.1). `ci-supply-chain` fails on 1 HIGH CVE per backend image. The write gate (ADR-22) is CLOSED |
+| Production release | **NOT ready** | G2 (independent security review of TASK-04, TASK-42, TASK-56) and G3 (TASK-51, every mandatory stage VERIFIED on one commit) are not met (`docs/TASKS.md` section 2.1). `ci-supply-chain` fails on 1 HIGH CVE per backend image (CVE-2026-18140, no upstream fix on 4 December 2026). The write gate (ADR-22) is CLOSED |
 
 ## 2. Branch and commits
 
 - Branch `integration/relayforge-candidate`. PR #46 is open into `chore/ci-strategy` (GitHub API, 4 Dec 2026). `main` does not exist (GitHub API returns 404 for the branch).
-- Last CI-verified commit: `ea24205392402ba5bd1261c3cff7bbd600a8b8c7`.
-- Commits added in this round, not yet pushed or run in CI:
-  - `b74c2aa` fix: GATED registry, flaky retries fail, backdated declarations refused, Round B acceptance tests.
-  - `37dc4d0` docs: footprint figures, worker concurrency, walkthrough marker, residual trust.
-  - The commit that adds this file. Its SHA is in `git log` (the orchestrator verifies it).
+- Last fully CI-verified commit: `75b5f9e` (all workflows in section 5). Commits after it are documentation, submission text, entrypoint log-level setup and frontend work. They are not covered by the runs below until CI runs on them.
+- Final candidate SHA: see the latest comment on PR #46. Check that comment, not this file, for the commit to submit.
+- Earlier commits of this round, now covered by the `75b5f9e` runs: `b74c2aa` (GATED registry, flaky retries fail, backdated declarations refused, Round B acceptance tests) and `37dc4d0` (footprint figures, worker concurrency, walkthrough marker, residual trust).
 
 ## 3. Changes in this round (Round B re-verification findings)
 
-Source of the findings: [docs/reviews/round-B/V-reverification.md](reviews/round-B/V-reverification.md) (fresh-context Goldfish, reviewed `ea24205`, verdict NEEDS_CHANGES).
+Source of the findings: [docs/reviews/round-B/V-reverification.md](reviews/round-B/V-reverification.md) (fresh-context Goldfish, reviewed `ea24205`, an earlier commit, verdict NEEDS_CHANGES).
 
 | Finding | Severity | Remediation | Verification evidence |
 |---|---|---|---|
@@ -57,31 +55,35 @@ Local runs on the final code (`b74c2aa` plus docs), PostgreSQL 16 via pgserver w
 
 Not run locally: Playwright against the live stack, Docker image builds, the full `ci-reliability` and `ci-security` suites. They run in CI after push.
 
-## 5. CI and security gates on `ea24205`
+## 5. CI and security gates on `75b5f9e`
 
-51 check runs: 47 success, 3 failure, 1 neutral (GitHub check-runs API).
+Source: workflow runs on `integration/relayforge-candidate`, read by the conductor on 4 December 2026.
 
 | Workflow | Run id | Result |
 |---|---|---|
-| ci-fast | 47397561863 | success |
-| ci-integration (includes `demo-up`, `footprint`) | 47397561941 | success |
-| ci-browser | 47397561999 | success |
-| ci-security | 47397561939 | success |
-| ci-reliability | 47397561844 | success |
-| ci-oci-arm64 | 47397561994 | success |
-| ci-t06 | 47397561986 | success |
-| spk-03-rls | 47397561840 | success |
-| ci-supply-chain | 47397561847 | **failure**: `images` api and worker, 1 HIGH each (CVE-2026-18140, aws-smithy-json in the temporalio 1.37.0 bridge, no upstream fix), and the dependent `evidence` job. Caddy, frontend, gateway images pass |
+| ci-fast | 47407572751 | success |
+| ci-integration (includes `demo-up` on a clean clone with exit 0 and an idempotent rerun, and `footprint`) | 47407572763 | success |
+| ci-browser | 47407572783 | success |
+| ci-security | 47407572808 | success |
+| ci-reliability (includes chaos) | 47407572869 | success |
+| ci-oci-arm64 | 47407572795 | success |
+| ci-t06 | 47407572950 | success |
+| spk-03-rls | 47407572736 | success |
+| ci-supply-chain | 47407572784 | **failure**: `images` api and worker, 1 HIGH each (CVE-2026-18140, `aws-smithy-json` 0.62.3 in the temporalio 1.37.0 bridge, no upstream fix). Caddy, frontend and gateway images pass |
 | GitGuardian | external | neutral (owner action 6) |
 
-Browser results on `ea24205` (orchestrator summary of ci-browser run 47397561999, not re-read by me): a11y 20/20, config 5 passed plus 1 GATED L2, journey 1/1, runs 9 passed plus 6 GATED L2, session-lifecycle 5/5, session 1/1. The 7 GATED specs are exactly the 7 entries of `tiers.json`.
+Browser results of ci-browser run 47407572783: a11y 20/20, config 5 passed plus 1 GATED L2, journey 1/1, runs 9 passed plus 6 GATED L2, session-lifecycle 5/5, session 1/1. The 7 GATED specs are exactly the 7 entries of `frontend/e2e/support/tiers.json`.
+
+Temporal recheck on 4 December 2026: temporalio 1.37.0 (uploaded 24 November 2026) is still the newest release on PyPI. `temporalio/sdk-python` `main` (2a3e221) pins `sdk-core` at sdk-rust c9a730c (3 December 2026), whose `Cargo.lock` lists `aws-smithy-json` 0.62.3. No release carries 0.62.7 or later. Details: `docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md`.
+
+Licence: `LICENSE` (Apache-2.0) is on the candidate branch. GitHub reports no licence for the repository because the default branch `chore/ci-strategy` has no `LICENSE` file (owner action 13).
 
 ## 6. Evaluation and Gemini
 
 - Thresholds v2 declared 2026-12-04T16:20:43Z (`evals/financial-reconciliation/thresholds.v2.declaration.json`).
 - Measured run on a disposable database at commit `c50661a` (`docs/evidence/eval-measurements-v2/evaluation-results.json`): dev verdict PASS, 17 cases, 13 pass, 4 inconclusive, 0 fail; holdout verdict PASS, 15 cases, 10 pass, 5 inconclusive, 0 fail. External gates measured from the committed JUnit files.
 - Demo evaluation: INCONCLUSIVE, because no measurement directory is mounted. Activation refused with `NO_INDEPENDENT_REVIEWER`.
-- Gemini: gateway and provider adapter implemented (`reasoning-worker/src/provider.ts`, `docs/runbooks/MODEL_PROVIDER.md`); key held in the `model-eval` environment. **Live inference not executed.** It needs owner approval and a manual dispatch of `gemini-probe.yml` (and `ci-eval.yml` for live evaluation) on the reviewed SHA of `integration/relayforge-candidate`.
+- Gemini: gateway and provider adapter implemented (`reasoning-worker/src/provider.ts`, `docs/runbooks/MODEL_PROVIDER.md`); key held in the `model-eval` environment. **Live inference not executed.** Exact dispatch command, approval step and expected evidence: [docs/operations/GEMINI_PROBE.md](operations/GEMINI_PROBE.md).
 
 ## 7. Goldfish (independent) reviews
 
@@ -90,7 +92,7 @@ Browser results on `ea24205` (orchestrator summary of ci-browser run 47397561999
 | Round A verification (V1, V2, V3) | FAIL, FAIL, FAIL; resolved by the author, not re-verified | `docs/reviews/round-A-verification/RESOLUTION.md` |
 | Round B (B1 runtime, B2 security and privacy, B3 evaluation and deployment) | findings resolved | `docs/reviews/round-B/B*.md`, `RESOLUTION-*.md` |
 | Round B re-verification of `ea24205` | NEEDS_CHANGES: 23 of 26 VERIFIED_FIXED, 3 PARTIALLY_FIXED, new N-01..N-07 | `docs/reviews/round-B/V-reverification.md` |
-| After this round | N-01, N-02, N-04, N-05, B3-02 fixed in code or docs: **pending re-verification**. B2-06 and B2-08 open by owner decision | section 3 |
+| After this round | N-01, N-02, N-04, N-05, B3-02 fixed in code or docs and the CI above is green on `75b5f9e`: **pending independent re-verification**. B2-06 and B2-08 open by owner decision | section 3 |
 
 A fresh-context re-verification of the new HEAD is required before any of these can be called VERIFIED.
 
@@ -107,12 +109,12 @@ Source: `docs/operations/RESOURCE_MEASUREMENTS.md`, CI artifacts of commit `efbd
 | Image sizes, unique total | 3276 MiB (A), 3366 MiB (B) | not measured |
 | Configured memory limits, long-running | 3776 MiB | unchanged |
 
-The "After" column stays empty until `ci-integration` and `ci-oci-arm64` run on a commit carrying the demo capacity profile. Runs differ by about 42 MiB, so a smaller change is not a finding.
+The "After" column stays empty. `ci-integration` (47407572763) and `ci-oci-arm64` (47407572795) ran green on `75b5f9e` and uploaded footprint artifacts, but their figures were not downloaded or read into `RESOURCE_MEASUREMENTS.md` (artifact download needs an authenticated GitHub session, which this workstream does not have). The Before figures stay the only published ones. Runs differ by about 42 MiB, so a smaller change is not a finding.
 
 ## 9. Minimum hosting
 
 - **Recommended: 2 vCPU, 4 GiB RAM, 20 GiB disk, Linux with Docker Compose.** Basis: limits sum to 3776 MiB, measured peak use is 656 to 698 MiB, one container peaks at about 0.1 core. **Estimate**: the 2 vCPU and 20 GiB disk figures are not measured on such a host (image total 3.3 GiB plus volumes).
-- Oracle Cloud A1 ARM64 path: `scripts/deploy/oci/bootstrap.sh` (owner-operated, private L1 demo), checked by `ci-oci-arm64` (green on `ea24205`). Operations: `docs/runbooks/OCI_MOBILE_OPERATIONS.md`.
+- Oracle Cloud A1 ARM64 path: `scripts/deploy/oci/bootstrap.sh` (owner-operated, private L1 demo), checked by `ci-oci-arm64` (green on `75b5f9e`, run 47407572795). Operations: `docs/runbooks/OCI_MOBILE_OPERATIONS.md`.
 - Only Caddy publishes a port (`127.0.0.1:8080` by default). On a remote host use `ssh -L 8080:127.0.0.1:8080 user@host`.
 
 ## 10. Demo workflow, environment and commands
@@ -145,9 +147,10 @@ Owner actions (`docs/operations/OWNER_ACTIONS.md` item numbers where they exist)
 2. Record an independent dataset reviewer so activation can pass EVAL-04 (`NO_INDEPENDENT_REVIEWER`).
 3. Decide item 11a: whether `demo` may hold scoped publisher, evaluator and activator identities (B2-06).
 4. Resolve the GitGuardian incidents as false positives (item 6).
-5. Accept a supply-chain threshold exception for CVE-2026-18140 or wait for an upstream temporalio fix.
+5. Accept a supply-chain threshold exception for CVE-2026-18140 or wait for an upstream temporalio fix (still none on 4 December 2026).
 6. Arrange the independent reviews of TASK-04, TASK-42 and TASK-56 for G2.
+7. Merge a LICENSE-only pull request into the default branch so GitHub shows the licence (recommended, not done). The full list is [docs/submission/OWNER_ACTIONS.md](submission/OWNER_ACTIONS.md).
 
 ## 12. Recommended next step
 
-Push `integration/relayforge-candidate`, confirm `ci-browser`, `ci-integration` (`demo-up`) and the other workflows are green on the new HEAD, then run a fresh-context Goldfish re-verification of N-01, N-02, N-04, N-05 and B3-02. After that, deploy the L1 Shadow demo on a 2 vCPU / 4 GiB host (OCI A1 via `scripts/deploy/oci/bootstrap.sh`) and fill the "After" column of `RESOURCE_MEASUREMENTS.md` from that run.
+Confirm the workflows are green on the final HEAD named in the PR #46 comment, then run a fresh-context Goldfish re-verification of N-01, N-02, N-04, N-05 and B3-02. After that, deploy the L1 Shadow demo on a 2 vCPU / 4 GiB host (OCI A1 via `scripts/deploy/oci/bootstrap.sh`) and fill the "After" column of `RESOURCE_MEASUREMENTS.md` from that run.

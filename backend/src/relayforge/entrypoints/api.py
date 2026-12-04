@@ -61,6 +61,7 @@ from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
 from relayforge.application.evaluation.declaration import ThresholdDeclarationError
 from relayforge.application.release_profile import ReleaseProfile
+from relayforge.entrypoints.logs import configure_logging
 from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.admin_store import AdminStore
@@ -354,7 +355,7 @@ def _server_log_config() -> dict[str, object]:
 def main() -> int:
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     try:
         settings = ApiSettings.from_env()
         app = create_app(settings, IdentitySettings.from_env())

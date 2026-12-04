@@ -31,7 +31,7 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [ ] TASK-12 SPK-07 provider availability and actual token accounting
   - Depends: TASK-08. Exit: `ci-eval`. Status: BLOCKED until the key exists. Calibration harness `scripts/eval/token_calibration` writes `docs/evidence/token
 - [ ] TASK-13 SPK-08 stack footprint on a hosted runner
-  - Depends: TASK-16. Exit: `ci-integration` measurements. Status: NOT_STARTED
+  - Depends: TASK-16. Exit: `ci-integration` measurements. Status: IN_PROGRESS. footprint measured in `ci-integration` (efbd1ef artifacts); 75b5f9e artifacts not yet read into R
 - [x] TASK-14 Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy
   - Depends: none. Exit: `ci-fast` backend. Status: VERIFIED for scaffold: ruff, mypy strict, 7 import-linter contracts, 8 architecture and unit tests, [run](http
 - [x] TASK-15 Gateway scaffold (Node, token verification, schema, no tools)

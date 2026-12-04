@@ -114,6 +114,15 @@ operating system, and measure your own host under load before relying on it.
 
 ## Status and limitations
 
+Last fully CI-verified commit: `75b5f9e` (`ci-fast`, `ci-integration` including a clean-clone `demo-up`,
+`ci-browser`, `ci-reliability`, `ci-security`, `ci-t06`, `ci-oci-arm64` and `spk-03-rls` succeeded). `ci-supply-chain`
+fails on one HIGH CVE in the temporalio 1.37.0 wheel, for which no upstream fix exists (rechecked 4 December 2026).
+Later commits change documentation, submission text and the frontend. The final candidate SHA is in the latest comment
+on PR #46. This is a Shadow-tier (L1) demo. It makes no live model call, creates no activation and is not
+production-ready: the independent security review (G2) and the release verification (G3) are not done.
+Judges: [docs/submission/JUDGE_TESTING.md](docs/submission/JUDGE_TESTING.md). Owner actions:
+[docs/submission/OWNER_ACTIONS.md](docs/submission/OWNER_ACTIONS.md).
+
 What works, what is gated and what is still open is listed in
 [docs/submission/KNOWN_LIMITATIONS.md](docs/submission/KNOWN_LIMITATIONS.md). Image vulnerability findings and their
 upstream status: [docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md](docs/operations/IMAGE_VULNERABILITY_REMEDIATION.md).

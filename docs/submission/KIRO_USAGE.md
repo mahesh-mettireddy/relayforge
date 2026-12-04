@@ -47,6 +47,16 @@ The design documents went through Elephant-Goldfish reviews (protocol vendored u
 Apache-2.0): fresh-context reviewer sessions that saw only the target documents, the handoff and their persona,
 never the authoring conversation. Rounds, findings and resolutions are recorded in `docs/reviews/`.
 
+### What the reviews found
+
+Round A (design documents) and Round B (running code) each used three fresh-context reviewers. Round B reviewed the
+runtime, the security and privacy controls, and the evaluation and deployment. A re-verification of commit `ea24205`
+confirmed 23 of 26 findings fixed and reported 3 only partly fixed plus 7 new ones (N-01 to N-07). Examples fixed
+afterwards: a browser test that could hide behind a one-line gate, a retried failure counted as a pass, and a threshold
+declaration that could be backdated. Records: `docs/reviews/round-B/` and `docs/reviews/round-A-verification/`.
+The latest fixes are **pending independent re-verification**, and the independent security review for gate G2
+(TASK-04, TASK-42, TASK-56) has not been performed.
+
 ## Agents working in parallel
 
 Implementation ran as several Kiro agents on separate branches and worktrees, each with exclusive ownership of a

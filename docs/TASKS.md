@@ -65,7 +65,7 @@ TASK-06 (bootstrap `main`) needs G0 and G2 evidence (TASK-01..05, TASK-56) and n
 | TASK-10 | SPK-05 real SQL, file, REST (ticket service) and MCP read-only tool | L1 | none | `spk-05-connectors` | VERIFIED as a spike: 23 passed, 0 failed, 0 skipped on 7f93ab3, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46812620315). Includes the 8 SQL tests that had never run before CI. Not covered: REST private-address policy and DNS revalidation, MCP authentication and callback disabling, circuit breakers. No spike code is a production adapter |
 | TASK-11 | SPK-06 SSE reconnect with `Last-Event-ID` through the pool | L1 | TASK-02 | `spk-06-sse` | VERIFIED as a spike: 11 passed, 0 failed, 0 skipped on 098b446 against the PostgreSQL service container, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46812641972). Not verified: streaming through Caddy with buffering off and a real browser `EventSource` reconnect. Pool budget finding: one pooled connection per poller tick plus one dedicated non-pool LISTEN connection per API process |
 | TASK-12 | SPK-07 provider availability and actual token accounting | L1 | TASK-08 | `ci-eval` | BLOCKED until the key exists. Calibration harness `scripts/eval/token_calibration` writes `docs/evidence/token-calibration.md`; without a key it exits 2 with status BLOCKED and records no figure |
-| TASK-13 | SPK-08 stack footprint on a hosted runner | L1 | TASK-16 | `ci-integration` measurements | NOT_STARTED |
+| TASK-13 | SPK-08 stack footprint on a hosted runner | L1 | TASK-16 | `ci-integration` measurements | IN_PROGRESS. footprint measured in `ci-integration` (efbd1ef artifacts); 75b5f9e artifacts not yet read into RESOURCE_MEASUREMENTS.md |
 | TASK-14 | Backend scaffold: `uv`, layout, import-linter contracts, ruff, mypy | L1 | none | `ci-fast` backend | VERIFIED for scaffold: ruff, mypy strict, 7 import-linter contracts, 8 architecture and unit tests, [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46804988969). The contracts analyse little code so far |
 | TASK-15 | Gateway scaffold (Node, token verification, schema, no tools) | L1 | none | `ci-fast` gateway | VERIFIED for scaffold: typecheck, build, 13 tests (auth, strict schema, typed MODEL_UNAVAILABLE, 501 with key but no provider code), [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46804988969). Pi provider call is TASK-08 |
 | TASK-16 | Compose skeleton: networks, egress proxy, secrets, profiles, health | L1 | TASK-14, TASK-15 | `ci-integration` | IN_PROGRESS. `ci-integration` `compose-config` job green on b1a6a9b (all profiles render, network and secret invariants, image build), [run](https://github.com/mahesh-mettireddy/relayforge/actions/runs/46813723277). The `integration` job was skipped, so runtime health of the stack is NOT verified. Exit test not met |
@@ -105,7 +105,7 @@ TASK-06 (bootstrap `main`) needs G0 and G2 evidence (TASK-01..05, TASK-56) and n
 | TASK-36 | Write adapter for the ticket service (idempotent) | L2 | TASK-22, TASK-34 | `ci-integration` | NOT_STARTED |
 | TASK-37 | Activation, invalidation, revocation | L2 | TASK-28, TASK-32 | `ci-integration` (T17) | NOT_STARTED |
 | TASK-38 | Approval Inbox and Mission Control UI | L2 | TASK-29, TASK-32 | `ci-browser` (T27) | NOT_STARTED |
-| TASK-39 | Chaos suite: worker kill, relay crash, concurrent approval, stale approval | L2 | TASK-34 | `ci-reliability` | NOT_STARTED |
+| TASK-39 | Chaos suite: worker kill, relay crash, concurrent approval, stale approval | L2 | TASK-34 | `ci-reliability` | IN_PROGRESS. chaos suite (worker and relay SIGKILL, interrupted dispatch) green in `ci-reliability` run 47407572869 on 75b5f9e; concurrent and stale approval cases not shown on the L2 path; no status_overrides row |
 | TASK-40 | Audit before and after dispatch, audit failure blocks write | L2 | TASK-34 | `ci-security` (T22) | NOT_STARTED |
 | TASK-41 | Write-capability registration gate in CI (ADR-22 list) | L2 | TASK-39, TASK-40 | `ci-release` | NOT_STARTED |
 | TASK-42 | Independent review of security-sensitive modules | L2 | TASK-31..40 | REVIEWS.md | BLOCKED (no independent reviewer available) |
@@ -116,10 +116,10 @@ TASK-06 (bootstrap `main`) needs G0 and G2 evidence (TASK-01..05, TASK-56) and n
 |---|---|---|---|---|---|
 | TASK-43 | Remaining menu slices (Workflow Studio, Governance, Evaluation Lab, Operations, Settings, Agent Profiles, Documentation). Context Inspector is TASK-57 in L1 | L3 | TASK-29, TASK-37 | `ci-browser` | NOT_STARTED |
 | TASK-44 | MCP read-only capability in the demo profile | L3 | TASK-10, TASK-22 | `ci-integration` | NOT_STARTED |
-| TASK-45 | Observability: OpenTelemetry, degraded-telemetry signal (T22) | L3 | TASK-20 | `ci-security` | NOT_STARTED |
+| TASK-45 | Observability: OpenTelemetry, degraded-telemetry signal (T22) | L3 | TASK-20 | `ci-security` | IN_PROGRESS. telemetry code and tests exist and `ci-security` is green on 75b5f9e (run 47407572808); no status_overrides row |
 | TASK-46 | Retention, export, deletion jobs | L3 | TASK-18 | `ci-integration` (T25) | NOT_STARTED |
 | TASK-47 | Backup and restore drill | L3 | TASK-46 | `ci-reliability` (T25) | NOT_STARTED |
-| TASK-48 | Load and resource measurements | L3 | TASK-39 | `ci-reliability` (T24) | NOT_STARTED |
+| TASK-48 | Load and resource measurements | L3 | TASK-39 | `ci-reliability` (T24) | IN_PROGRESS. T24 admission, run-throughput and stream tests green in `ci-reliability` run 47407572869 on 75b5f9e; one host, no inference; no status_overrides row |
 | TASK-49 | Clean-clone build, SBOM, licence and secret scans (T28) | L3 | TASK-41 | `ci-security` | NOT_STARTED |
 | TASK-50 | Runbooks and deployment guide | L3 | TASK-47 | `ci-fast` docs | NOT_STARTED |
 | TASK-51 | Final release verification (gate G3) | L3 | TASK-06, TASK-27, TASK-28, TASK-29, TASK-37, TASK-38, TASK-39, TASK-40, TASK-41, TASK-42, TASK-43, TASK-44, TASK-45, TASK-46, TASK-47, TASK-48, TASK-49, TASK-50, TASK-53, TASK-55, TASK-56, TASK-57 | `ci-release` | NOT_STARTED |

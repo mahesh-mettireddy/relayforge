@@ -1,6 +1,6 @@
 # Licence proposal: Apache-2.0
 
-Status: proposal. The repository has no `LICENSE` file and this change does not add one. Choosing the licence is an owner decision (C-20 in [INTEGRATION_FINDINGS.md](INTEGRATION_FINDINGS.md)).
+Status: superseded for the licence choice. The owner approved Apache-2.0 (OWNER_ACTIONS item 2) and `LICENSE` exists on the candidate branch, not on the default branch `chore/ci-strategy`. The dependency compatibility analysis below still applies. Original text: the repository had no `LICENSE` file and choosing the licence was an owner decision (C-20 in [INTEGRATION_FINDINGS.md](INTEGRATION_FINDINGS.md)).
 
 ## Proposal
 
