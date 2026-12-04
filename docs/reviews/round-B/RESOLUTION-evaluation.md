@@ -21,7 +21,7 @@ action that only the owner can take), DEFERRED (not done, with the reason), NOT 
 | F-09 submission docs stale or overstate | Major | DOCUMENTED | README, PROJECT_DESCRIPTION, VIDEO_SCRIPT, DEMO_WALKTHROUGH and KNOWN_LIMITATIONS now state the INCONCLUSIVE demo verdict, no activation, no model call, the real denominators and the baseline error rate. The stale provisioning statements in the walkthrough steps 2, 3, 7 and 8 were corrected. | `tests/ci/test_submission_claims.py`, `check_docs` |
 | F-10 holdout answers mounted into api and worker | Major | FIXED | `examples/compose.demo.yml` mounts only the two threshold files into the API and nothing of `evals/` into the worker. The provisioning container keeps the full directory. Not run against Docker here. | `tests/ci/test_demo_glue.py::test_api_and_worker_never_mount_the_dataset_directory_or_the_holdout` |
 | F-11 dataset docstring and loader | Nit | DEFERRED | `dataset.py` is a grader file. Editing its docstring changes the grader hash and invalidates the v2 declaration. Fix with the next declaration. | none |
-| F-12 decimal metric is a subset view | Nit | DOCUMENTED | Left as is. The declaration record lists it as a subset of business correctness. | none |
+| F-12 decimal metric is a subset view | Nit | DEFERRED | Left as is. The metric counts cases whose unmatched list and total difference pass, and the reports show it beside business correctness. | none |
 | F-13 oracle not in CI | Nit | DEFERRED | Not in scope of this branch. | none |
 | F-14 quickstart state and ordering | Nit | DEFERRED | `up.sh` changes need a Docker run to verify, which this sandbox cannot do. | none |
 | N-01 wording of "baseline never runs" | Nit | DEFERRED | | none |
