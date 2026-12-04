@@ -10,11 +10,14 @@ from measure_footprint import (  # noqa: E402
     aggregate,
     check_ready,
     evaluate,
+    parse_connections,
     parse_percent,
     parse_size,
     parse_stats,
     parse_stats_line,
     refusal,
+    shadow_run_latency,
+    table,
 )
 
 
@@ -137,3 +140,33 @@ class ReadyGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DemoMeasurementTests(unittest.TestCase):
+    def test_connection_counts_by_role_parse_and_ignore_noise(self):
+        self.assertEqual(parse_connections("rf_api|4\nrf_worker|2\n\n"), {"rf_api": 4, "rf_worker": 2})
+        self.assertEqual(parse_connections(""), {})
+
+    def test_shadow_run_latency_is_read_only_from_a_file_with_a_figure(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            ok, empty = pathlib.Path(d, "ok.json"), pathlib.Path(d, "empty.json")
+            ok.write_text(json.dumps({"status": "COMPLETED", "latency_seconds": 12.5}), encoding="utf-8")
+            empty.write_text(json.dumps({"status": "FAILED", "latency_seconds": None}), encoding="utf-8")
+            self.assertEqual(shadow_run_latency(str(ok))["latency_seconds"], 12.5)
+            self.assertIsNone(shadow_run_latency(str(empty)))
+            self.assertIsNone(shadow_run_latency(str(pathlib.Path(d, "missing.json"))))
+
+    def test_table_names_what_was_not_measured(self):
+        host = {"nproc": 2, "mem_total_bytes": 2**30, "docker_server_version": "x", "compose_version": "y",
+                "runner_image": None}
+        base = {"label": LABEL, "candidate_sha": "abc", "host": host, "build_seconds": 0.0, "startup_seconds": 1.0,
+                "window_seconds": 10, "interval_seconds": 5, "load": "none", "min_host_available_bytes": 2**20,
+                "min_checkout_free_bytes": 2**20, "running_mem_limit_bytes": 2**20, "containers": {}, "problems": []}
+        out = table(dict(base, database_connections=None, shadow_run=None))
+        self.assertIn("Database connections by role (pg_stat_activity, after sampling): not measured", out)
+        self.assertIn("admission to terminal state (server timestamps): not measured", out)
+        out = table(dict(base, database_connections={"rf_api": 3}, shadow_run={"latency_seconds": 4.2, "status": "COMPLETED"}))
+        self.assertIn("rf_api 3", out)
+        self.assertIn("4.2 s (COMPLETED)", out)

@@ -205,7 +205,7 @@ if [ -n "$shadow" ]; then
   shadow_rc=0
   shadow_lines="$(E2E_USER="$(user_field operator 2)" E2E_PASSWORD="$(user_field operator 4)" \
     python3 "$ROOT/scripts/demo/wait_shadow_run.py" --provisioning "$DEMO_DIR/provisioning.json" \
-      --base-url "$DEMO_PUBLIC_URL" --timeout 300)" || shadow_rc=$?
+      --base-url "$DEMO_PUBLIC_URL" --timeout 300 --result "$DEMO_DIR/shadow-run.json")" || shadow_rc=$?
   [ "$shadow_rc" -eq 0 ] || status=3
 fi
 

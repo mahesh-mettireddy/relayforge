@@ -188,6 +188,42 @@ def candidate_sha():
     return r.stdout.strip() or None
 
 
+def parse_connections(output):
+    """`usename|count` lines from pg_stat_activity into {role: connections}. Blank lines are ignored."""
+    counts = {}
+    for line in output.splitlines():
+        if "|" in line:
+            role, _, n = line.partition("|")
+            counts[role.strip()] = int(n)
+    return counts
+
+
+def database_connections():
+    """PostgreSQL connections per role of the application database, from the postgres container itself. The
+    admin password is read inside the container and never leaves it. Returns None when it cannot be measured."""
+    script = (
+        'PGPASSWORD="$(cat /run/secrets/pg_admin)" psql -X -h 127.0.0.1 -U rf_admin -d relayforge -Atq -c '
+        '"SELECT usename, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY 1 ORDER BY 1"'
+    )
+    r = run(["docker", "compose", "exec", "-T", "postgres", "sh", "-c", script], check=False)
+    if r.returncode != 0:
+        return None
+    try:
+        return parse_connections(r.stdout)
+    except ValueError:
+        return None
+
+
+def shadow_run_latency(path):
+    """The demo shadow run's admission-to-terminal latency recorded by scripts/demo/wait_shadow_run.py, or None."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("latency_seconds") is not None else None
+
+
 def compose_services():
     return run(["docker", "compose", "config", "--services"]).stdout.split()
 
@@ -242,6 +278,15 @@ def table(result):
         f"Running service memory limits: {fmt_mib(result['running_mem_limit_bytes'])} MiB.",
         "",
     ]
+    conns = result.get("database_connections")
+    run_latency = result.get("shadow_run")
+    head += [
+        "Database connections by role (pg_stat_activity, after sampling): "
+        + (", ".join(f"{r} {n}" for r, n in sorted(conns.items())) if conns else "not measured"),
+        "Demo shadow run, admission to terminal state (server timestamps): "
+        + (f"{run_latency['latency_seconds']} s ({run_latency.get('status')})" if run_latency else "not measured"),
+        "",
+    ]
     tail = ["", "Result: " + ("FAIL" if result["problems"] else "PASS")] + [f"- {p}" for p in result["problems"]]
     return "\n".join(head + rows + tail) + "\n"
 
@@ -256,6 +301,8 @@ def main():
     ap.add_argument("--out", default="footprint.json")
     ap.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     ap.add_argument("--existing", action="store_true", help="sample an already running Compose stack without rebuilding")
+    ap.add_argument("--shadow-run", default=".demo/shadow-run.json",
+                    help="JSON written by scripts/demo/wait_shadow_run.py --result, read when present")
     ap.add_argument("--load", choices=("idle", "browser-shadow"), default="idle")
     args = ap.parse_args()
     if args.load != "idle" and not args.existing:
@@ -308,6 +355,7 @@ def main():
             break
         time.sleep(args.interval)
 
+    db_connections = database_connections()  # after the window: connections held once the work is done
     info = inspect(ids)
     problems += check_ready(info, required)  # a restart or unhealthy state during the window voids the samples
     if problems:
@@ -346,6 +394,8 @@ def main():
         sum_mem_peak_bytes=sum(c.get("mem_peak_bytes", 0) for c in containers.values()),
         sum_mem_limit_bytes=sum(c.get("mem_limit_bytes") or 0 for c in containers.values()),
         running_mem_limit_bytes=sum(c.get("mem_limit_bytes") or 0 for c in containers.values() if c["status"] == "running"),
+        database_connections=db_connections,
+        shadow_run=shadow_run_latency(args.shadow_run),
         min_host_available_bytes=min_available_memory,
         min_checkout_free_bytes=min_free_disk,
         problems=[],
