@@ -229,6 +229,14 @@ class PgRunLifecycle:
             if cur.rowcount != 1:
                 raise RevisionConflict("eval run is not QUEUED")
 
+    def count_write_effects(self, ctx: TenantContext) -> int:
+        """Every write-adapter call leaves an `action_attempts` row before it is sent (dispatch claim)."""
+        with self._connect() as conn, tenant_transaction(conn, ctx.tenant_id):
+            row = conn.execute(
+                "SELECT count(*) FROM action_attempts WHERE tenant_id = %s", (ctx.tenant_id,)
+            ).fetchone()
+        return int(row[0]) if row else 0
+
     def finish(self, ctx: TenantContext, run_id: UUID, state: str, write_count: int) -> None:
         if state not in ("COMPLETED", "FAILED", "INCONCLUSIVE"):
             raise StateConflict("not a final eval run state")

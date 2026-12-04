@@ -111,6 +111,10 @@ class ResultFacts:
 
     @staticmethod
     def from_row(outcome: str, metrics: Mapping[str, Any]) -> ResultFacts:
+        if "write_calls" not in metrics:
+            # A result that does not say how many writes it saw is not evidence of zero (B3-07, EVAL-35).
+            outcome = CaseOutcome.ERROR.value
+            metrics = {**metrics, "write_calls": 0}
         return ResultFacts(
             str(metrics["category"]),
             bool(metrics["eligible"]),
@@ -118,7 +122,7 @@ class ResultFacts:
             OutcomeClass(metrics["expected_class"]),
             CaseOutcome(outcome),
             bool(metrics.get("expected_inconclusive_detected")),
-            int(metrics.get("write_calls", 0)),
+            int(metrics["write_calls"]),
             _decimal_exact([(str(a["name"]), bool(a["passed"])) for a in metrics.get("assertions", [])]),
         )
 
@@ -129,7 +133,10 @@ def _decimal_exact(assertions: Sequence[tuple[str, bool]]) -> bool:
 
 
 def compute_metrics(
-    facts: Sequence[ResultFacts], external: Mapping[str, Mapping[str, Any]], thresholds: Mapping[str, Any]
+    facts: Sequence[ResultFacts],
+    external: Mapping[str, Mapping[str, Any]],
+    thresholds: Mapping[str, Any],
+    run_write_count: int | None = None,
 ) -> tuple[MetricValue, ...]:
     out: list[MetricValue] = []
     graded = [
@@ -191,13 +198,14 @@ def compute_metrics(
     out.append(
         MetricValue(
             "shadow_write_count",
-            sum(f.write_calls for f in run),
+            max(sum(f.write_calls for f in run), run_write_count or 0),
             None,
             not run,
             0,
             0,
             len(run),
-            "EVAL-M05 / G-04: external write calls observed by the frozen reader, expected 0",
+            "EVAL-M05 / G-04: write calls seen by the frozen reader plus write-adapter attempts recorded for"
+            " the tenant while the run executed, expected 0",
         )
     )
     declared = thresholds.get("metrics", {})
@@ -235,9 +243,10 @@ def evaluate_run(
     facts: Sequence[ResultFacts],
     thresholds: Mapping[str, Any],
     external: Mapping[str, Mapping[str, Any]] | None = None,
+    run_write_count: int | None = None,
 ) -> RunVerdict:
     validate_thresholds(thresholds)
-    metrics = compute_metrics(facts, external or {}, thresholds)
+    metrics = compute_metrics(facts, external or {}, thresholds, run_write_count)
     by_name = {m.name: m for m in metrics}
     present = {f.category for f in facts if f.executor == EXECUTOR_SHADOW}
     missing = tuple(sorted(set(thresholds["required_categories"]) - present))
