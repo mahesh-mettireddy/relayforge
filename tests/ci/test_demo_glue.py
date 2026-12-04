@@ -92,10 +92,27 @@ class DemoOverride(unittest.TestCase):
         for name in ("RELAYFORGE_FILE_ROOTS", "RELAYFORGE_EVAL_THRESHOLDS_FILE", "evals/"):
             self.assertNotIn(name, base)
 
+    def test_api_and_worker_never_mount_the_dataset_directory_or_the_holdout(self):
+        """B3-10: holdout expected outcomes are not on the api or worker filesystem. The API gets the two
+        threshold files and nothing else of evals/; the worker gets none."""
+        service = None
+        seen = []
+        for line in self.text.splitlines():
+            header = re.match(r"^  ([a-z_-]+):\s*$", line)
+            if header:
+                service = header.group(1)
+            mount = re.match(r"^\s+- (\S*evals\S*)$", line)
+            if mount:
+                seen.append((service, mount.group(1).strip("\"").split(":")[0]))
+        self.assertTrue(seen)
+        for service, source in seen:
+            self.assertEqual(service, "api", f"{service} mounts {source}")
+            self.assertRegex(source, r"evals/financial-reconciliation/thresholds\.v2(\.declaration)?\.json$")
+
     def test_thresholds_have_their_declaration_beside_them(self):
         d = ROOT / "evals/financial-reconciliation"
-        self.assertTrue((d / "thresholds.v1.json").is_file())
-        self.assertTrue((d / "thresholds.v1.declaration.json").is_file())
+        self.assertTrue((d / "thresholds.v2.json").is_file())
+        self.assertTrue((d / "thresholds.v2.declaration.json").is_file())
 
     def test_baseline_format_maps_every_category_the_baseline_emits(self):
         fmt = json.loads((ROOT / "deploy/demo/baseline-format.json").read_text(encoding="utf-8"))["category_map"]

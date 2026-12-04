@@ -9,9 +9,10 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, Inexact, InvalidOperation, localcontext
 from typing import Any
 
 from relayforge.application.shadow.model import (
@@ -21,6 +22,27 @@ from relayforge.application.shadow.model import (
     BaselineFormat,
     Disagreement,
 )
+
+# `match.py` accepts amounts of up to 38 integer and 38 fractional digits. The default context rounds to 28
+# significant digits, so every sum or normalisation of such amounts runs in a local context that holds them
+# exactly and refuses a rounded result (EVAL-08, B3-03).
+EXACT_PRECISION = 100
+
+
+@contextmanager
+def exact_decimal_context() -> Iterator[None]:
+    with localcontext() as ctx:
+        ctx.prec = EXACT_PRECISION
+        ctx.traps[Inexact] = True
+        yield
+
+
+def exact_sum(values: Sequence[Decimal]) -> Decimal:
+    with exact_decimal_context():
+        total = Decimal(0)
+        for value in values:
+            total += value
+        return total
 
 
 class ShadowInputError(Exception):
@@ -55,8 +77,9 @@ def _norm(field: str, value: object, amount_field: str, currency_field: str) -> 
     text = str(value).strip()
     if field == amount_field:
         try:
-            return format(Decimal(text).normalize(), "f")
-        except InvalidOperation as exc:
+            with exact_decimal_context():
+                return format(Decimal(text).normalize(), "f")
+        except (InvalidOperation, Inexact) as exc:
             raise ShadowInputError("INPUT_INVALID", "amount is not a decimal") from exc
     if field == currency_field:
         return text.upper()

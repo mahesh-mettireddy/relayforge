@@ -1,11 +1,12 @@
 """Scoped publisher, evaluator and activator plans (OWNER_ACTIONS item 11). No database."""
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from relayforge.application.provisioning.errors import ProvisioningRefused
-from relayforge.application.provisioning.model import Identity, MemberPlan, MemberResult
+from relayforge.application.provisioning.model import SCOPED_PROFILES, Identity, MemberPlan, MemberResult
 from relayforge.application.provisioning.roles import (
     MAX_SCOPED_TTL_MINUTES,
     ROLE_GRANTS,
@@ -107,3 +108,48 @@ def test_ordinary_roles_gain_no_resource_or_expiry() -> None:
     plan = repo.plans[0]
     assert plan.resource_id is None and plan.expires_at is None and plan.resource_table is None
     assert plan.separated_from >= {"reviewer", "publisher", "evaluator", "activator"}
+
+
+def service_for(repo: Capture, profile: str) -> ProvisioningService:
+    return ProvisioningService(repo, profile=profile, environ={"RELAYFORGE_PROVISIONING_PROFILE": profile,
+                                                              "RELAYFORGE_ENV": profile},
+                               allowed_issuers=[ISSUER], clock=lambda: NOW)
+
+
+def test_the_dev_profile_cannot_mint_a_scoped_role_for_any_workspace() -> None:
+    """B2-06: scoped publisher, evaluator and activator exist only under the profiles the record names."""
+    repo = Capture()
+    for role in sorted(SCOPED_ROLE_GRANTS):
+        with pytest.raises(ProvisioningRefused) as refused:
+            service_for(repo, "dev").ensure_scoped_member(
+                workspace_slug="any-workspace", identity=ident(role), role_key=role,
+                resource_id=uuid.uuid4(), ttl_minutes=30)
+        assert refused.value.code == "SCOPED_PROFILE_REFUSED"
+    assert repo.plans == []
+
+
+def test_the_dev_profile_writes_nothing_when_a_demo_workspace_asks_for_a_scoped_identity() -> None:
+    repo = Capture()
+    with pytest.raises(ProvisioningRefused) as refused:
+        service_for(repo, "dev").ensure_demo_workspace(
+            workspace_slug="dev-workspace", operator=ident("o"), reviewer=ident("r"), publisher=ident("p"))
+    assert refused.value.code == "SCOPED_PROFILE_REFUSED" and repo.plans == []
+
+
+@pytest.mark.parametrize("profile", SCOPED_PROFILES)
+def test_the_profiles_the_record_names_can_mint_a_scoped_role(profile: str) -> None:
+    repo = Capture()
+    service_for(repo, profile).ensure_scoped_member(
+        workspace_slug="named-workspace", identity=ident(), role_key="publisher",
+        resource_id=uuid.uuid4(), ttl_minutes=30)
+    assert [p.role_key for p in repo.plans] == ["publisher"]
+
+
+def test_the_governance_records_name_every_profile_that_can_mint_scoped_roles() -> None:
+    root = Path(__file__).resolve().parents[3]
+    owner = (root / "docs" / "operations" / "OWNER_ACTIONS.md").read_text(encoding="utf-8")
+    demo = (root / "docs" / "governance" / "demo-provisioning-decisions.md").read_text(encoding="utf-8")
+    for profile in SCOPED_PROFILES:
+        assert f"`{profile}`" in owner, profile
+        assert f"`{profile}`" in demo, profile
+    assert "`dev`" in owner and "mints no scoped role" in owner

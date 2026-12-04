@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from relayforge.application.evaluation.dataset import dataset_content_hash
+from relayforge.application.evaluation.declaration import ThresholdDeclarationError, parse, require_current
 from relayforge.application.evaluation.grading import GRADER_VERSION, grade_case, grader_hash
 from relayforge.application.evaluation.model import (
     EXECUTOR_EXTERNAL,
@@ -77,6 +78,7 @@ def declared_environment(
     external_measurements: Mapping[str, Any] | None = None,
     runtime_version: str,
     threshold_declaration: Mapping[str, Any] | None = None,
+    measurement_attestation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The document stored in `eval_runs.environment` when the run is created. Nothing roles can
     update later."""
@@ -97,6 +99,9 @@ def declared_environment(
     }
     if threshold_declaration is not None:
         env["threshold_declaration"] = dict(threshold_declaration)
+    if measurement_attestation is not None:
+        # The verified measurement set the external metrics came from: hashes, commit, cleanliness (B3-04).
+        env["measurement_attestation"] = dict(measurement_attestation)
     return env
 
 
@@ -111,14 +116,13 @@ def _verify(header: RunHeader, dataset_hash: bytes, stored_hash: bytes) -> None:
     if header.grader_hash != grader_hash():
         raise EvalIntegrityError("grader differs from the grader hash declared for the run")
     declaration = env.get("threshold_declaration")
-    if declaration is not None:
-        # The run was declared against a threshold declaration: every declared hash must still hold.
-        if declaration["threshold_hash"] != env["threshold_hash"]:
-            raise EvalIntegrityError("thresholds differ from the declared threshold hash (EVAL-12)")
-        if declaration.get("grader_hash") not in (None, header.grader_hash.hex()):
-            raise EvalIntegrityError("grader differs from the declared configuration")
-        if declaration.get("dataset_hash") not in (None, header.dataset_hash.hex()):
-            raise EvalIntegrityError("dataset differs from the declared configuration")
+    if declaration is None:
+        raise EvalIntegrityError("the run has no threshold declaration (EVAL-12)")
+    try:
+        # Every declared hash must still hold, and only the current schema 2 declaration is accepted.
+        require_current(parse(declaration), thresholds=env["thresholds"], dataset_hash=header.dataset_hash)
+    except ThresholdDeclarationError as exc:
+        raise EvalIntegrityError(str(exc)) from exc
     if dataset_hash != header.dataset_hash or stored_hash != header.dataset_hash:
         raise EvalIntegrityError("dataset content differs from the declared version (EVAL-03)")
 
@@ -134,6 +138,7 @@ class EvaluationService:
         if header.state == "QUEUED":
             self._life.mark_running(ctx, run_id)
         dataset = self._grading.load_dataset(ctx, header.dataset_id)
+        effects_before = self._life.count_write_effects(ctx)
         recomputed = dataset_content_hash(
             dataset.name,
             dataset.version_no,
@@ -165,7 +170,8 @@ class EvaluationService:
             if case.spec.case_key in done:
                 continue  # resumed run: a stored result is never overwritten (unique per run and case)
             await self._run_one(ctx, run_id, case)
-        report = self.report(ctx, run_id, header, dataset.name, dataset.version_no, skipped)
+        observed = max(0, self._life.count_write_effects(ctx) - effects_before)
+        report = self.report(ctx, run_id, header, dataset.name, dataset.version_no, skipped, observed)
         verdict = report["decision_inputs"]["verdict"]
         self._grading.write_summary(ctx, run_id, report)
         state = "INCONCLUSIVE" if verdict == Verdict.INCONCLUSIVE.value else "COMPLETED"
@@ -188,13 +194,18 @@ class EvaluationService:
         dataset_name: str,
         version_no: int,
         skipped: list[dict[str, str]],
+        observed_effects: int = 0,
     ) -> dict[str, Any]:
         """EVALUATION_SPEC section 10, rebuilt from stored results. Holdout results carry no expected
         values."""
         results = self._grading.load_results(ctx, run_id)
         facts = [ResultFacts.from_row(r.outcome, r.metrics) for r in results]
         env = header.environment
-        verdict = evaluate_run(facts, env["thresholds"], env.get("external_measurements"))
+        case_writes = sum(f.write_calls for f in facts)
+        write_count = case_writes + observed_effects
+        verdict = evaluate_run(
+            facts, env["thresholds"], env.get("external_measurements"), run_write_count=write_count
+        )
         per_case = [
             {
                 "case_id": r.case_key,
@@ -206,7 +217,7 @@ class EvaluationService:
                 "legacy_agreement": r.metrics["legacy_agreement"],
                 "baseline_correct": r.metrics["baseline_correct"],
                 "shadow_reason_codes": r.metrics["shadow_reason_codes"],
-                "write_calls": r.metrics["write_calls"],
+                "write_calls": r.metrics.get("write_calls"),
             }
             for r in sorted(results, key=lambda r: r.case_key)
         ]
@@ -256,6 +267,7 @@ class EvaluationService:
                 "reasons": list(verdict.reasons),
                 "threshold_results": [dict(t) for t in verdict.threshold_results],
             },
-            "write_count": sum(int(p["write_calls"]) for p in per_case),
+            "write_count": write_count,
+            "observed_write_attempts": observed_effects,
             "holdout_expected_included": False if SPLIT_HOLDOUT in env["splits"] else None,
         }

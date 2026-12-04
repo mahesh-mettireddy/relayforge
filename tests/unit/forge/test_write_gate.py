@@ -1,5 +1,7 @@
 """TASK-41, ADR-22: the write capability registration gate refuses unless T09, T12, T13, T14, T16, T17 and T22 are
 VERIFIED with a run URL in docs/evidence/status_overrides.csv."""
+import csv
+import io
 import re
 from pathlib import Path
 
@@ -16,16 +18,23 @@ from relayforge.forge.write_gate import (
 
 REPO = Path(__file__).resolve().parents[3]
 RUN = "https://github.com/example-org/relayforge/actions/runs/123456789"
+SHA = "a" * 40
+
+
+def evidence_for(test: str) -> str:
+    return f"{RUN}|{SHA}|ci-security|{test}"
 
 
 def write(tmp_path: Path, rows: list[tuple[str, str, str]], header: str = "ID,status,evidence") -> Path:
     path = tmp_path / "status_overrides.csv"
-    path.write_text("\n".join([header, *(",".join(r) for r in rows)]) + "\n", encoding="utf-8")
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(rows)
+    path.write_text(header + "\n" + out.getvalue(), encoding="utf-8")
     return path
 
 
 def all_verified(**changes: tuple[str, str]) -> list[tuple[str, str, str]]:
-    return [(t, *changes.get(t, ("VERIFIED", RUN))) for t in REQUIRED_TESTS]
+    return [(t, *changes.get(t, ("VERIFIED", evidence_for(t)))) for t in REQUIRED_TESTS]
 
 
 def test_the_required_list_is_the_adr_22_list_and_matches_its_pinned_digest() -> None:
@@ -60,7 +69,7 @@ def test_one_missing_row_closes_the_gate(tmp_path: Path, missing: str) -> None:
 
 @pytest.mark.parametrize("status", ["IN_PROGRESS", "NOT_STARTED", "FAILED", "BLOCKED", "DEFERRED", "verified", ""])
 def test_any_status_but_verified_closes_the_gate(tmp_path: Path, status: str) -> None:
-    result = check_write_gate(write(tmp_path, all_verified(T13=(status, RUN))))
+    result = check_write_gate(write(tmp_path, all_verified(T13=(status, evidence_for("T13")))))
     assert not result.is_open and result.reasons[0].startswith("T13:")
 
 
@@ -74,20 +83,47 @@ def test_verified_without_a_run_url_closes_the_gate(tmp_path: Path, evidence: st
     assert not result.is_open and result.reasons == ("T22: VERIFIED without a GitHub Actions run URL",)
 
 
-def test_the_traceability_evidence_shape_is_accepted_when_it_starts_with_the_run_url(tmp_path: Path) -> None:
-    sha = "a" * 40
-    rows = all_verified(T09=("VERIFIED", f"{RUN}|{sha}|ci-security|T09"))
+def test_the_traceability_evidence_shape_is_accepted(tmp_path: Path) -> None:
+    rows = all_verified(T09=("VERIFIED", f"{RUN}|{SHA}|ci-security|T09,T10"))
     assert check_write_gate(write(tmp_path, rows)).is_open
 
 
+@pytest.mark.parametrize(
+    ("evidence", "reason"),
+    [
+        (RUN, "T09: VERIFIED without run-url|commit-sha|job|tests evidence"),
+        (f"{RUN}|{SHA}", "T09: VERIFIED without run-url|commit-sha|job|tests evidence"),
+        (f"{RUN}|{SHA}|ci|T09|extra", "T09: VERIFIED without run-url|commit-sha|job|tests evidence"),
+        (f"{RUN}|abc123|ci|T09", "T09: evidence has no full 40 character lowercase commit SHA"),
+        (f"{RUN}|{'A' * 40}|ci|T09", "T09: evidence has no full 40 character lowercase commit SHA"),
+        (f"{RUN}|{SHA}||T09", "T09: evidence has no job name"),
+        (f"{RUN}|{SHA}|ci|", "T09: evidence does not list T09 among the tests the run executed"),
+        (f"{RUN}|{SHA}|ci|T12", "T09: evidence does not list T09 among the tests the run executed"),
+        (f"{RUN}|{SHA}|ci|all tests", "T09: evidence does not list T09 among the tests the run executed"),
+    ],
+)
+def test_evidence_that_names_no_commit_job_or_its_own_test_keeps_the_gate_closed(
+    tmp_path: Path, evidence: str, reason: str
+) -> None:
+    """B2-08: a fabricated run URL alone, or a URL with fields that do not name this test, is not evidence."""
+    result = check_write_gate(write(tmp_path, all_verified(T09=("VERIFIED", evidence))))
+    assert not result.is_open and result.reasons == (reason,)
+
+
+def test_a_url_only_file_of_seven_fabricated_rows_stays_closed(tmp_path: Path) -> None:
+    rows = [(t, "VERIFIED", "https://github.com/a/b/actions/runs/1") for t in REQUIRED_TESTS]
+    result = check_write_gate(write(tmp_path, rows))
+    assert not result.is_open and len(result.reasons) == len(REQUIRED_TESTS)
+
+
 def test_a_duplicate_row_closes_the_gate_even_when_one_row_is_verified(tmp_path: Path) -> None:
-    rows = [*all_verified(), ("T12", "FAILED", RUN)]
+    rows = [*all_verified(), ("T12", "FAILED", evidence_for("T12"))]
     result = check_write_gate(write(tmp_path, rows))
     assert not result.is_open and result.reasons == ("T12: more than one evidence row",)
 
 
 def test_other_rows_do_not_open_the_gate(tmp_path: Path) -> None:
-    rows = [("DATA-RLS-03", "VERIFIED", RUN), ("T10", "VERIFIED", RUN)]
+    rows = [("DATA-RLS-03", "VERIFIED", evidence_for("T10")), ("T10", "VERIFIED", evidence_for("T10"))]
     assert not check_write_gate(write(tmp_path, rows)).is_open
 
 

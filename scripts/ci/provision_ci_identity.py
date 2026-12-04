@@ -132,7 +132,7 @@ def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> li
         # The owner's frozen dataset and declared thresholds, read-only, for the persisted evaluation run.
         "-v", f"{EVALS}:/srv/demo/evals:ro",
         "-e", "RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals",
-        "-e", "RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json",
+        "-e", "RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v2.json",
         "--entrypoint", "/bin/sh",
         "migrate",
         "-ec", WRAPPER, "provisioning", *args,

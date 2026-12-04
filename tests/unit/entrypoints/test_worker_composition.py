@@ -155,7 +155,7 @@ def test_enabling_the_write_capability_with_a_closed_gate_stops_the_worker(tmp_p
 
 def test_an_open_gate_still_needs_a_bound_policy_and_write_adapter(tmp_path: Path) -> None:
     evidence = tmp_path / "status_overrides.csv"
-    evidence.write_text("\n".join(["ID,status,evidence", *(f"{t},VERIFIED,{RUN}" for t in REQUIRED_TESTS)]) + "\n")
+    evidence.write_text("\n".join(["ID,status,evidence", *(f"{t},VERIFIED,{RUN}|{'c' * 40}|ci-security|{t}" for t in REQUIRED_TESTS)]) + "\n")
     env = {composition.WRITE_ENABLE_ENV: "1", composition.WRITE_EVIDENCE_ENV: str(evidence)}
     with pytest.raises(ConfigError, match="binds no production policy evaluator"):
         composition.resolve_write_gate(env)

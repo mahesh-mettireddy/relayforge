@@ -18,7 +18,6 @@ The API never runs adapters, Presidio, Temporal or model calls and holds no conn
 """
 
 import asyncio
-import json
 import logging
 import os
 import platform
@@ -61,7 +60,6 @@ from relayforge.api.run_reads import build_run_reads_router
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
 from relayforge.application.evaluation.declaration import ThresholdDeclarationError
-from relayforge.application.evaluation.verdict import validate_thresholds
 from relayforge.application.release_profile import ReleaseProfile
 from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
@@ -83,6 +81,7 @@ from relayforge.infrastructure.db.run_read_store import RunReadStore
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.run_stream import NotifyListener, StreamReader
 from relayforge.infrastructure.evaluation import load_declared_thresholds
+from relayforge.infrastructure.evaluation.measurements import load_measurement_set
 from relayforge.infrastructure.identity.config import IdentityConfigError, IdentitySettings
 from relayforge.infrastructure.identity.jwks import HttpJwksSource, JwksSource, JwksTokenVerifier
 from relayforge.infrastructure.identity.sessions import SessionService
@@ -157,32 +156,46 @@ class ApiSettings:
 def eval_settings_from_env(env: Mapping[str, str]) -> EvalSettings:
     path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_FILE") or "").strip()
     declaration_path = (env.get("RELAYFORGE_EVAL_THRESHOLDS_DECLARATION_FILE") or "").strip()
+    app_version = (env.get("RELAYFORGE_APP_VERSION") or "unknown")[:100]
     thresholds = None
     declaration: dict[str, Any] | None = None
     if path:
-        # A declaration next to the file (`<name>.declaration.json`) is verified even when it is not named.
+        # A declaration next to the file (`<name>.declaration.json`) is used when none is named. A file
+        # with no declaration is refused: the API does not start (B3-01).
         sibling = Path(path).with_suffix(".declaration.json")
         if not declaration_path and sibling.is_file():
             declaration_path = str(sibling)
+        if not declaration_path:
+            raise ApiConfigError(
+                "RELAYFORGE_EVAL_THRESHOLDS_FILE needs a matching threshold declaration "
+                "(RELAYFORGE_EVAL_THRESHOLDS_DECLARATION_FILE or <name>.declaration.json)"
+            )
         try:
-            if declaration_path:
-                thresholds, verified = load_declared_thresholds(Path(path), Path(declaration_path))
-                declaration = verified.to_json()
-            else:
-                with open(path, encoding="utf-8") as handle:
-                    thresholds = json.load(handle)
-                validate_thresholds(thresholds)
+            thresholds, verified = load_declared_thresholds(Path(path), Path(declaration_path))
+            declaration = verified.to_json()
         except ThresholdDeclarationError as exc:
             raise ApiConfigError(f"the evaluation thresholds do not match their declaration: {exc}") from exc
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ApiConfigError(
                 "RELAYFORGE_EVAL_THRESHOLDS_FILE is not a readable, valid thresholds file"
             ) from exc
+    external: dict[str, Any] | None = None
+    attestation: dict[str, Any] | None = None
+    measurements_dir = (env.get("RELAYFORGE_EVAL_MEASUREMENTS_DIR") or "").strip()
+    if measurements_dir:
+        try:
+            external, attestation = load_measurement_set(Path(measurements_dir), app_version=app_version)
+        except (OSError, ValueError) as exc:
+            raise ApiConfigError(
+                f"RELAYFORGE_EVAL_MEASUREMENTS_DIR is not a verified measurement set: {exc}"
+            ) from exc
     return EvalSettings(
         thresholds,
         f"python-{platform.python_version()}",
-        (env.get("RELAYFORGE_APP_VERSION") or "unknown")[:100],
+        app_version,
         declaration,
+        external,
+        attestation,
     )
 
 

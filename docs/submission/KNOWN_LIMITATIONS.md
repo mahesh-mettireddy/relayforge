@@ -10,12 +10,24 @@ behind a skip: the CI jobs named below fail while the item is open.
 | Native ARM64 startup passed for `d958272`. | A clean GitHub ARM64 runner built the demo, bootstrapped its workspace, completed the deterministic Shadow run, checked a real login, built the backup image and reset the stack. OCI host verification is pending. | [Native ARM64 CI](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47331579610) |
 | The mandatory browser gate remains open. | Required governed journeys need genuine persisted approval, activation and live-run records. The L1 profile keeps these operations gated, and the distinct hosted L1 browser suite cannot satisfy the full gate. | [Full browser CI](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47287823205) |
 
+## Evaluation and activation
+
+| Item | Effect |
+|---|---|
+| The demo's evaluation run is `INCONCLUSIVE`, not `PASS`. | Seven gates are measured by other suites (privacy canaries, tenant isolation, dispatch, audit, approval binding). The demo stack mounts no measurement set (`RELAYFORGE_EVAL_MEASUREMENTS_DIR` is unset), so those gates are unmeasured and unmeasured never passes. By construction (code reading, not a recorded demo run), the provisioned run reports business correctness, exact decimals, inconclusive detection and zero shadow writes, and an overall `INCONCLUSIVE`. |
+| No activation exists in the demo, and none can be published for the committed dataset. | Activation needs a passing holdout run and a recorded independent review of the dataset (EVAL-04). The committed dataset records no reviewer. In the test harness the holdout run under `thresholds.v2.json` is `PASS` with real measurements and the activation is still refused with `NO_INDEPENDENT_REVIEWER`. Recording the review is an owner action. |
+| The evaluation numbers come from a small synthetic dataset. | Dev: 13 of 13 business cases, 11 of 11 exact decimal, 4 of 4 expected inconclusive. Holdout: 10 of 10, 8 of 8, 5 of 5. The seven external gates are counts of failing tests in suites chosen in advance (for example 0 of 689 for cross-tenant, 20 of 20 canaries detected). A zero means those tests passed, not that no leak exists. See `docs/governance/eval-thresholds-declaration.md`. |
+| The legacy baseline script is wrong on some cases. | It matched the independent expected outcome in 7 of 11 dev and 6 of 8 holdout reconciliation cases. Agreement with it is never used as correctness. |
+| Threshold declaration v1 is superseded. | Its grader hash did not cover the verdict code. `thresholds.v2.json` and its schema 2 declaration cover nine grader files. The provisioning-scoped publisher, evaluator and activator exist only under the `ci` and `demo` profiles, and the `demo` extension awaits an owner decision (`docs/governance/demo-provisioning-decisions.md`). |
+
 ## Gated features
 
 | Item | Effect |
 |---|---|
 | Governed writes (L2) are behind the write-capability registration gate (ADR-22, `scripts/ci/check_write_gate.py`). | No deployment profile enables a write capability until T09, T12, T13, T14, T16, T17 and T22 are verified in CI. The executor, approvals, reconciliation and recovery are tested against the example ticket service in the reliability suites, not in the demo deployment. |
 | Live model inference needs a provider key that is not in the repository. | Without a key, planning steps fail with a model-unavailable code and no plan is invented. Model latency, provider throttling and live evaluation (`ci-eval`) are not measured. |
+| The demo makes no live model call. | The shadow run and the evaluation are deterministic. No AI response is shown or scored in the demo, and the evaluation does not measure model answer quality. |
+| The write gate checks a committed file, not GitHub. | `check_write_gate.py` requires `run-url\|commit-sha\|job\|tests` evidence that names each required test. It cannot show that a run exists or passed, so it stays closed here and an open gate would still need a CI attestation (B2-08). |
 
 ## Deployment
 

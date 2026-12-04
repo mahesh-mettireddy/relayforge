@@ -9,7 +9,13 @@ from uuid import UUID
 
 from relayforge.application.provisioning import guard
 from relayforge.application.provisioning.errors import ProvisioningRefused
-from relayforge.application.provisioning.model import SLUG, Identity, MemberPlan, MemberResult
+from relayforge.application.provisioning.model import (
+    SCOPED_PROFILES,
+    SLUG,
+    Identity,
+    MemberPlan,
+    MemberResult,
+)
 from relayforge.application.provisioning.ports import DemoSteps, ProvisioningRepository
 from relayforge.application.provisioning.roles import (
     MAX_SCOPED_TTL_MINUTES,
@@ -74,6 +80,13 @@ class ProvisioningService:
         )
         return self._repository.ensure_member(plan)
 
+    def _require_scoped_profile(self) -> None:
+        if self._profile not in SCOPED_PROFILES:
+            raise ProvisioningRefused(
+                "SCOPED_PROFILE_REFUSED",
+                f"scoped identities exist only under {list(SCOPED_PROFILES)}",
+            )
+
     def ensure_scoped_member(
         self,
         *,
@@ -84,6 +97,7 @@ class ProvisioningService:
         ttl_minutes: int,
     ) -> MemberResult:
         """A short-lived principal whose grants each name one resource (publisher, evaluator, activator)."""
+        self._require_scoped_profile()
         guard.require_issuer(identity.issuer, self._allowed)
         if not SLUG.match(workspace_slug):
             raise ProvisioningRefused("WORKSPACE_INVALID", "workspace slug must match ^[a-z0-9-]{3,63}$")
@@ -130,6 +144,8 @@ class ProvisioningService:
         reported as NOT_AVAILABLE
         with the reason, or DEFERRED when it waits for a resource that another workflow creates. Nothing is
         written with raw SQL on behalf of a step that has an application command."""
+        if any(i is not None for i in (publisher, evaluator, activator)):
+            self._require_scoped_profile()  # before any workspace or member is written
         given = [i for i in (operator, reviewer, engineer, publisher, evaluator, activator) if i is not None]
         if len({(i.issuer, i.subject) for i in given}) != len(given):
             raise ProvisioningRefused(

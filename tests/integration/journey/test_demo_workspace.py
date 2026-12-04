@@ -63,7 +63,7 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
                                   allowed_issuers=[ISSUER])
     evals = ROOT / "evals" / "financial-reconciliation"
     evaluation = EvalConfig(evals, eval_settings_from_env({
-        "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v1.json"), "RELAYFORGE_APP_VERSION": "journey"}))
+        "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v2.json"), "RELAYFORGE_APP_VERSION": "journey"}))
     def connect_api() -> psycopg.Connection[Any]:  # the application stores run as rf_api (B2-07)
         return psycopg.connect(env.dsn["rf_api"])
 

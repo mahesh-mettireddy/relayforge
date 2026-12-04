@@ -32,7 +32,7 @@ _spec.loader.exec_module(_mod)
 env = _mod.env  # the database fixture, re-exported
 
 from api_helpers import ORIGIN, make_world  # noqa: E402
-from evaldb import declared_thresholds  # noqa: E402
+from evaldb import bundle, declaration_for, declared_thresholds  # noqa: E402
 from identity_keys import AUDIENCE, ISSUER, KeySet, StaticSource  # noqa: E402
 
 from relayforge.api.stream import StreamSettings  # noqa: E402
@@ -69,7 +69,12 @@ def api(env, keys) -> Iterator[SimpleNamespace]:  # type: ignore[no-untyped-def]
     settings = ApiSettings(
         dsn=env.dsn["rf_api"], pool_min=1, pool_max=8, pool_timeout=5.0, stream=STREAM, host="127.0.0.1", port=port
     )
-    evaluation = EvalSettings(declared_thresholds(), "python-test", "api-test")  # the owner's declared test thresholds
+    # The owner's declared thresholds with a current (schema 2) declaration. A dataset registered over HTTP has a
+    # content hash of its own, so a test that runs it declares that hash in `declaration` after registering it,
+    # exactly as the owner declares a dataset hash before a run. Nothing is waived.
+    thresholds = declared_thresholds()
+    declaration = declaration_for(thresholds, bundle())
+    evaluation = EvalSettings(thresholds, "python-test", "api-test", declaration)
     app = create_app(settings, identity, jwks_source=StaticSource(keys), eval_settings=evaluation)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -78,7 +83,7 @@ def api(env, keys) -> Iterator[SimpleNamespace]:  # type: ignore[no-untyped-def]
     while not server.started and time.time() < deadline:
         time.sleep(0.05)
     assert server.started, "the API server did not start"
-    yield SimpleNamespace(base=f"http://127.0.0.1:{port}", identity=identity, app=app)
+    yield SimpleNamespace(base=f"http://127.0.0.1:{port}", identity=identity, app=app, declaration=declaration)
     server.should_exit = True
     thread.join(timeout=20)
 

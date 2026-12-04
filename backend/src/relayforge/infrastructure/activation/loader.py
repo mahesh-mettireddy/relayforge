@@ -44,7 +44,8 @@ def load_run_evidence(
     """Returns the run, the evidence facts of the manifest and the current dataset content hash."""
     run = conn.execute(
         "SELECT r.contract_revision_id, r.state, r.kind, r.write_count, r.environment, r.dataset_hash, "
-        "r.grader_hash, r.config_hash, r.requested_by, r.dataset_id, d.name, d.version_no, d.content_hash "
+        "r.grader_hash, r.config_hash, r.requested_by, r.dataset_id, d.name, d.version_no, d.content_hash, "
+        "d.provenance, d.created_by "
         "FROM eval_runs r JOIN eval_datasets d ON d.tenant_id = r.tenant_id AND d.id = r.dataset_id "
         "WHERE r.tenant_id = %s AND r.id = %s",
         (tenant_id, eval_run_id),
@@ -57,6 +58,13 @@ def load_run_evidence(
         "ORDER BY case_id",
         (tenant_id, eval_run_id),
     ).fetchall()
+    earliest = conn.execute(
+        # The case rows of the holdout split are hidden from this role, so the split is read from the result.
+        "SELECT min(x.created_at) FROM eval_results x "
+        "JOIN eval_runs er ON er.tenant_id = x.tenant_id AND er.id = x.eval_run_id "
+        "WHERE x.tenant_id = %s AND er.dataset_id = %s AND x.metrics->>'split' = 'HOLDOUT'",
+        (tenant_id, run[9]),
+    ).fetchone()
     results = [(r[1], r[3]) for r in rows]
     report_hash = hashlib.sha256(canonical_json([[str(r[0]), r[1], r[2], r[3]] for r in rows])).hexdigest()
     env = run[4]
@@ -72,6 +80,9 @@ def load_run_evidence(
         bytes(run[7]),
         run[8],
         results,
+        dataset_provenance=run[13],
+        dataset_created_by=run[14],
+        earliest_holdout_at=earliest[0] if earliest else None,
     )
     facts = EvidenceFacts(
         eval_run_id=eval_run_id,

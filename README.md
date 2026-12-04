@@ -15,14 +15,15 @@ verified against the target afterwards.
 | Connect | Register a connector to an existing system with read-only credentials, validate it, publish its capabilities. | Forge Registry `/connectors` |
 | Describe | Define the workflow contract: inputs, outputs, budgets, model profile, policy and privacy policy. | Workflow Studio `/workflows` |
 | Shadow | Run the workflow without any write. Compare its result with the existing process. | Run Explorer `/runs`, Mission Control `/runs/:id/mission` |
-| Evaluate | Score shadow runs against labelled cases and declared thresholds. | Evaluation Lab `/evaluations` |
-| Activate | Bind an activation to the exact contract revision and the qualifying evaluation. A change to any dependency makes it stale. | Governance Center `/governance` |
+| Evaluate | Score the deterministic shadow path offline against labelled synthetic cases and declared thresholds. A required gate that no suite measured is unknown and never passes. | Evaluation Lab `/evaluations` |
+| Activate | Bind an activation to the exact contract revision and a passing holdout evaluation on a dataset with a recorded independent review. A change to any dependency makes it stale. The demo ships no activation: its evaluation is INCONCLUSIVE and its dataset has no recorded review. | Governance Center `/governance` |
 | Approve and execute | A second person approves the exact action hash; the executor re-checks authority at claim time, sends once and verifies the effect. | Approval Inbox `/approvals` |
 | Inspect | Durable event timeline, context provenance and token counts, audit trail. | Context Inspector `/runs/:id/context`, Operations `/operations` |
 
 Durable execution runs on Temporal; PostgreSQL holds all business state with row-level tenant isolation;
 a Presidio-based privacy filter screens what reaches the model; the model is called only through an internal
-gateway with an egress allow-list.
+gateway with an egress allow-list. The demo itself makes no model call (see
+[KNOWN_LIMITATIONS](docs/submission/KNOWN_LIMITATIONS.md)).
 
 ## Architecture
 

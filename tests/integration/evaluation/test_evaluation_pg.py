@@ -14,6 +14,7 @@ from evaldb import (
     SPLIT_DEV,
     SPLIT_HOLDOUT,
     connector,
+    create_declared_run,
     ctx_of,
     declared_thresholds,
     register,
@@ -23,9 +24,9 @@ from evaldb import (
 from evalharness import bundle, runner
 from psycopg import errors
 
-from relayforge.application.evaluation import EvalIntegrityError, EvaluationService
+from relayforge.application.evaluation import EvalIntegrityError, EvaluationService, ThresholdDeclarationError
 from relayforge.domain.errors import StateConflict
-from relayforge.infrastructure.evaluation import PgEvalAdmin, PgGradingStore, PgRunLifecycle
+from relayforge.infrastructure.evaluation import PgGradingStore, PgRunLifecycle
 
 pytestmark = pytest.mark.requires_db
 
@@ -87,11 +88,20 @@ def test_only_the_grader_can_write_results_and_nobody_can_edit_a_declared_run(en
                 c.execute(f"UPDATE eval_runs SET {col} = {col} WHERE id = %s", (run_id,))
 
 
-def test_dev_run_with_the_shipped_thresholds_is_blocked_and_reports_denominators(env, fresh):  # type: ignore[no-untyped-def]
-    """The shipped threshold file leaves the business-correctness threshold undefined (OI-08)."""
+def test_a_threshold_file_that_waives_gates_cannot_start_a_run(env, fresh):  # type: ignore[no-untyped-def]
+    """The superseded first file leaves gates undefined (OI-01, OI-08) and omits others: B3-01."""
     ds = register(env, fresh)
-    run_id, report = run_eval(env, fresh, ds, thresholds=shipped_thresholds(), splits=(SPLIT_DEV,))
-    assert report["decision_inputs"]["verdict"] == "BLOCKED_THRESHOLD_UNDEFINED"
+    with pytest.raises(ThresholdDeclarationError, match="non-waivable"):
+        run_eval(env, fresh, ds, thresholds=shipped_thresholds(), splits=(SPLIT_DEV,))
+    permissive = {"metrics": {}, "required_categories": []}
+    with pytest.raises(ThresholdDeclarationError, match="non-waivable"):
+        run_eval(env, fresh, ds, thresholds=permissive, splits=(SPLIT_DEV,))
+
+
+def test_dev_run_without_external_measurements_is_inconclusive_and_reports_denominators(env, fresh):  # type: ignore[no-untyped-def]
+    ds = register(env, fresh)
+    run_id, report = run_eval(env, fresh, ds, thresholds=declared_thresholds(), splits=(SPLIT_DEV,), external={})
+    assert report["decision_inputs"]["verdict"] == "INCONCLUSIVE"
     by = {m["name"]: m for m in report["metrics"]}
     assert by["business_correctness"]["unknown_flag"] is False
     assert (by["business_correctness"]["numerator"], by["business_correctness"]["denominator"]) == (13, 13)
@@ -103,8 +113,28 @@ def test_dev_run_with_the_shipped_thresholds_is_blocked_and_reports_denominators
     assert report["counts"]["pass"] == 13 and report["counts"]["inconclusive"] == 4
     with psycopg.connect(env.dsn["rf_admin"]) as c:
         state, writes = c.execute("SELECT state, write_count FROM eval_runs WHERE id = %s", (run_id,)).fetchone()
-        assert (state, writes) == ("COMPLETED", 0)
+        assert (state, writes) == ("INCONCLUSIVE", 0)
     print("MEASURED dev:", json.dumps({"counts": report["counts"], "baseline": report["baseline_comparison"]}))
+
+
+def test_observed_write_attempts_during_a_run_fail_the_shadow_write_gate(env, fresh):  # type: ignore[no-untyped-def]
+    """B3-07: the count is read from the database around the run, not assumed from the harness."""
+
+    class Observing(PgRunLifecycle):
+        reads = 0
+
+        def count_write_effects(self, ctx):  # type: ignore[no-untyped-def]
+            Observing.reads += 1
+            return 0 if Observing.reads == 1 else 3  # three write-adapter attempts appeared while the run executed
+
+    ds = register(env, fresh)
+    run_id = create_declared_run(env, fresh, ds, thresholds=declared_thresholds(), splits=(SPLIT_DEV,))
+    service = EvaluationService(Observing(connector(env, "rf_worker")), PgGradingStore(connector(env, "rf_grader")),
+                                runner())
+    report = asyncio.run(service.execute(ctx_of(fresh, fresh.maker), run_id))
+    assert report["decision_inputs"]["verdict"] == "FAIL"
+    assert "THRESHOLD_FAILED:shadow_write_count" in report["decision_inputs"]["reasons"]
+    assert report["write_count"] == 3 and report["observed_write_attempts"] == 3
 
 
 def test_holdout_run_graded_by_the_grader_role_passes_declared_thresholds(env, fresh):  # type: ignore[no-untyped-def]
@@ -121,10 +151,7 @@ def test_holdout_run_graded_by_the_grader_role_passes_declared_thresholds(env, f
 
 def test_a_run_over_a_tampered_dataset_binding_fails_and_produces_no_verdict(env, fresh):  # type: ignore[no-untyped-def]
     ds = register(env, fresh)
-    admin = PgEvalAdmin(connector(env, "rf_api"))
-    run_id = admin.create_run(
-        ctx_of(fresh, fresh.maker), dataset_id=ds, contract_revision_id=fresh.contract_rev, requested_by=fresh.maker,
-        thresholds=declared_thresholds(), splits=(SPLIT_DEV,), candidate_config={}, runtime_version="t")
+    run_id = create_declared_run(env, fresh, ds, thresholds=declared_thresholds(), splits=(SPLIT_DEV,))
     with psycopg.connect(env.dsn["rf_admin"]) as c:  # the owner of the tables forges the declared dataset hash
         c.execute("UPDATE eval_runs SET dataset_hash = %s WHERE id = %s", (b"\x01" * 32, run_id))
         c.commit()
@@ -139,10 +166,7 @@ def test_a_run_over_a_tampered_dataset_binding_fails_and_produces_no_verdict(env
 
 def test_changed_thresholds_after_declaration_are_detected(env, fresh):  # type: ignore[no-untyped-def]
     ds = register(env, fresh)
-    admin = PgEvalAdmin(connector(env, "rf_api"))
-    run_id = admin.create_run(
-        ctx_of(fresh, fresh.maker), dataset_id=ds, contract_revision_id=fresh.contract_rev, requested_by=fresh.maker,
-        thresholds=declared_thresholds(), splits=(SPLIT_DEV,), candidate_config={}, runtime_version="t")
+    run_id = create_declared_run(env, fresh, ds, thresholds=declared_thresholds(), splits=(SPLIT_DEV,))
     with psycopg.connect(env.dsn["rf_admin"]) as c:  # an owner lowers the bar after the run was declared
         c.execute("UPDATE eval_runs SET environment = jsonb_set(environment, '{thresholds,metrics,business_correctness,value}', '\"0\"') "
                   "WHERE id = %s", (run_id,))

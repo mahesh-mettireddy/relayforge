@@ -3,7 +3,14 @@
 The write capability is not registered in any deployment until the acceptance tests T09, T12, T13, T14, T16,
 T17 and T22 are VERIFIED. This module is the code-level check. It reads `docs/evidence/status_overrides.csv`
 (columns `ID,status,evidence`) and opens only when every required test has a row whose status is VERIFIED and
-whose evidence is a GitHub Actions run URL.
+whose evidence names the run, the commit, the job and the test (below).
+
+Evidence is `run-url|commit-sha|job|tests` (the traceability convention). The URL, a full 40 character commit
+SHA, a job name and a test list that names the row's own test are all required (B2-08). This module checks the
+shape and the internal consistency of a self-asserted file. It cannot show that the run exists, succeeded, ran
+on that commit or ran those tests, because it reads a file and makes no network call. Until CI publishes an
+attested record of each run that the worker reads instead, the gate must be treated as closed for every real
+deployment, and no composition root binds a write adapter (`entrypoints/worker.py`).
 
 The required list is pinned twice: as the tuple below and as its SHA-256. Shortening or editing the list
 without changing the pinned digest (and the test that reads ADR-22) fails closed, so the list cannot be
@@ -25,6 +32,9 @@ REQUIRED_TESTS: tuple[str, ...] = ("T09", "T12", "T13", "T14", "T16", "T17", "T2
 REQUIRED_TESTS_SHA256 = "7b1e17cafa39fc1d445abe6ffefa36dcf172e3086c2b6be2cae2110c8000cd2d"
 EVIDENCE_COLUMNS = ("ID", "status", "evidence")
 RUN_URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+")
+COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./()-]{0,99}")
+TEST_ID = re.compile(r"T[0-9]{2}")
 
 
 def required_digest(tests: Sequence[str] = REQUIRED_TESTS) -> str:
@@ -46,10 +56,22 @@ class GateResult:
     reasons: tuple[str, ...]
 
 
-def _evidence_run(evidence: str) -> str | None:
-    """The run URL is the first `|` separated part (the traceability convention: run|commit|job|tests)."""
-    first = evidence.split("|", 1)[0].strip()
-    return first if RUN_URL.fullmatch(first) else None
+def _evidence_problem(test: str, evidence: str) -> str | None:
+    """Why `evidence` does not support `test`, or None. The fields are `run-url|commit-sha|job|tests`."""
+    parts = [part.strip() for part in evidence.split("|")]
+    if not RUN_URL.fullmatch(parts[0]):
+        return "VERIFIED without a GitHub Actions run URL"
+    if len(parts) != 4:
+        return "VERIFIED without run-url|commit-sha|job|tests evidence"
+    _, commit, job, tests = parts
+    if not COMMIT_SHA.fullmatch(commit):
+        return "evidence has no full 40 character lowercase commit SHA"
+    if not JOB_NAME.fullmatch(job):
+        return "evidence has no job name"
+    listed = [t.strip() for t in tests.split(",")]
+    if not listed or not all(TEST_ID.fullmatch(t) for t in listed) or test not in listed:
+        return f"evidence does not list {test} among the tests the run executed"
+    return None
 
 
 def check_write_gate(
@@ -83,10 +105,12 @@ def check_write_gate(
             reasons.append(f"{test}: more than one evidence row")
         elif found[0][0] != "VERIFIED":
             reasons.append(f"{test}: status is {found[0][0] or 'empty'}, not VERIFIED")
-        elif _evidence_run(found[0][1]) is None:
-            reasons.append(f"{test}: VERIFIED without a GitHub Actions run URL")
         else:
-            verified.append(test)
+            problem = _evidence_problem(test, found[0][1])
+            if problem is not None:
+                reasons.append(f"{test}: {problem}")
+            else:
+                verified.append(test)
     return GateResult(not reasons, tuple(verified), tuple(reasons))
 
 

@@ -40,8 +40,9 @@ from relayforge.application.evaluation.model import (
     OutcomeClass,
 )
 from relayforge.application.shadow import Outcome
+from relayforge.application.shadow.compare import exact_sum
 
-GRADER_VERSION = "reconciliation-grader/1"
+GRADER_VERSION = "reconciliation-grader/2"
 
 # Business vocabulary of the expected results. The settlement file is the left side, the ledger the right
 # side.
@@ -58,8 +59,30 @@ MISSING = ("MISSING_IN_SETTLEMENT", "MISSING_IN_LEDGER")
 DUPLICATES = ("DUPLICATE_IN_SETTLEMENT", "DUPLICATE_IN_LEDGER", "DUPLICATE_IN_BOTH")
 
 
+# Every source file that can change a verdict or the number it rests on, relative to the `relayforge` package
+# (B3-06). The declared grader hash covers all of them, so editing the verdict function, the case runner, the
+# exact-decimal code, the digest or the measurement derivation is a changed grader and needs a new
+# declaration.
+GRADER_FILES: tuple[str, ...] = (
+    "application/evaluation/dataset.py",
+    "application/evaluation/grading.py",
+    "application/evaluation/model.py",
+    "application/evaluation/service.py",
+    "application/evaluation/verdict.py",
+    "application/shadow/compare.py",
+    "forge/compute/match.py",
+    "infrastructure/evaluation/measurements.py",
+    "worker/activities/eval_reader.py",
+)
+_PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+
+
 def grader_hash() -> bytes:
-    return hashlib.sha256(Path(__file__).read_bytes()).digest()
+    """SHA-256 over the sorted path and content digest of every grader file."""
+    h = hashlib.sha256(b"relayforge.eval.grader.v2\x00")
+    for rel in sorted(GRADER_FILES):
+        h.update(rel.encode() + b"\x00" + hashlib.sha256((_PACKAGE_ROOT / rel).read_bytes()).digest() + b"\n")
+    return h.digest()
 
 
 class ExpectedError(ValueError):
@@ -110,13 +133,12 @@ def validate_expected(expected: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     if sorted(missing["in_ledger"]) != in_ledger or sorted(missing["in_settlement"]) != in_settlement:
         raise ExpectedError("missing_records differ from the unmatched list")
     total = _dec(expected.get("total_difference"), "total_difference")
-    parts = sum(
-        (
+    parts = exact_sum(
+        [
             _dec(v.get("difference"), "difference")
             for v in by_key.values()
             if v["category"] == "AMOUNT_MISMATCH"
-        ),
-        Decimal(0),
+        ]
     )
     if parts != total:
         raise ExpectedError("total_difference differs from the listed differences")
@@ -196,13 +218,12 @@ def _check_duplicates(expected: dict[str, dict[str, Any]], result: Mapping[str, 
 
 
 def _check_sums(expected: Mapping[str, Any], result: Mapping[str, Any]) -> AssertionResult:
-    total = sum(
-        (
+    total = exact_sum(
+        [
             Decimal(e["difference"])
             for e in _observed_unmatched(result).values()
             if e["category"] == "amount_mismatch"
-        ),
-        Decimal(0),
+        ]
     )
     return AssertionResult(
         "total_difference",

@@ -6,21 +6,27 @@ activations, rf_worker moves run states and sweeps, rf_grader reads holdout and 
 
 from __future__ import annotations
 
-import copy
+import dataclasses
 import json
+import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import measurement_fixture
 import psycopg
 from dbseed import ins, u
 from evalharness import EVALS, bundle, runner
 
-from relayforge.application.evaluation import EvaluationService
+from relayforge.application.evaluation import DatasetBundle, EvaluationService
+from relayforge.application.evaluation.declaration import declare
+from relayforge.application.evaluation.grading import grader_hash
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.infrastructure.activation import PgActivationStore
 from relayforge.infrastructure.evaluation import PgEvalAdmin, PgGradingStore, PgRunLifecycle
+from relayforge.infrastructure.evaluation.measurements import load_measurement_set
 
 SPLIT_DEV, SPLIT_HOLDOUT = "TRAIN_DEV", "HOLDOUT"
 
@@ -39,21 +45,40 @@ def ctx_of(tenant: Any, principal: UUID | None = None) -> TenantContext:
 
 
 def shipped_thresholds() -> dict[str, Any]:
+    """The superseded first threshold file: values the owner left undefined, so it waives mandatory gates."""
     return json.loads((EVALS / "thresholds.json").read_text())
 
 
 def declared_thresholds() -> dict[str, Any]:
-    """A test declaration: every threshold the owner left undefined is declared as 1 (all cases), and the metrics
-    that other suites measure are dropped. It is test configuration, not the shipped file."""
-    doc = copy.deepcopy(shipped_thresholds())
-    for name in list(doc["metrics"]):
-        spec = doc["metrics"][name]
-        if name not in ("business_correctness", "expected_inconclusive_detection", "shadow_write_count"):
-            del doc["metrics"][name]
-        elif spec["value"] is None:
-            spec["value"] = "1"
-            spec.pop("undefined_reason", None)
-    return doc
+    """The full mandatory gate set at the owner's values: the committed thresholds.v2.json, byte for byte."""
+    return json.loads((EVALS / "thresholds.v2.json").read_text())
+
+
+def reviewed_bundle() -> DatasetBundle:
+    """The dataset with an independent review recorded in its provenance (EVAL-04, B3-08). Test fixture."""
+    b = bundle()
+    review = {"reviewer": "Independent Reviewer (test fixture)", "recorded_at": "2026-12-04T00:00:00Z",
+              "decision_ref": "tests/fixtures/evaldb.py"}
+    return dataclasses.replace(b, provenance={**b.provenance, "independent_review": review})
+
+
+def declaration_for(thresholds: dict[str, Any], dataset: DatasetBundle, declared_at: str = "2020-01-01T00:00:00Z") -> dict[str, Any]:
+    """A current (schema 2) declaration of `thresholds` for `dataset`, dated before any run of the tests."""
+    return declare(thresholds_file="test-thresholds.json", raw=json.dumps(thresholds, sort_keys=True).encode(),
+                   thresholds=thresholds, declared_at=declared_at, dataset_hash=dataset.content_hash,
+                   grader_hash=grader_hash()).to_json()
+
+
+_MEASURED: dict[str, Any] = {}
+DEFAULT = object()  # `external` not given: attach the attested synthetic measurement set
+
+
+def attested_measurements() -> tuple[dict[str, Any], dict[str, Any]]:
+    """(external measurements, attestation) of a synthetic all-clear set, verified through the real loader."""
+    if not _MEASURED:
+        directory = measurement_fixture.build(Path(tempfile.mkdtemp(prefix="rf-measurements-")))
+        _MEASURED["set"] = load_measurement_set(directory, app_version=measurement_fixture.APP_VERSION)
+    return _MEASURED["set"]
 
 
 def prepare_world(env: Any, tenant: Any) -> Any:
@@ -77,24 +102,38 @@ def prepare_world(env: Any, tenant: Any) -> Any:
     return tenant
 
 
-def register(env: Any, tenant: Any) -> UUID:
+def register(env: Any, tenant: Any, *, reviewed: bool = True) -> UUID:
+    """Register the dataset. `reviewed=False` registers the committed dataset, which records no review."""
     admin = PgEvalAdmin(connector(env, "rf_api"))
-    return admin.register_dataset(ctx_of(tenant, tenant.maker), bundle(), tenant.maker)
+    return admin.register_dataset(ctx_of(tenant, tenant.maker), reviewed_bundle() if reviewed else bundle(),
+                                  tenant.maker)
+
+
+def create_declared_run(
+    env: Any, tenant: Any, dataset_id: UUID, *, thresholds: dict[str, Any], splits: tuple[str, ...],
+    external: Any = DEFAULT, reviewed: bool = True, declaration: dict[str, Any] | None = None,
+) -> UUID:
+    """Declare a run as rf_api with a current declaration of `thresholds` (nothing is executed)."""
+    measured, attestation = (attested_measurements() if external is DEFAULT else (external, None))
+    admin = PgEvalAdmin(connector(env, "rf_api"))
+    return admin.create_run(
+        ctx_of(tenant, tenant.maker), dataset_id=dataset_id, contract_revision_id=tenant.contract_rev,
+        requested_by=tenant.maker, thresholds=thresholds, splits=splits,
+        candidate_config={"mode": "deterministic-shadow-path"}, runtime_version="python-3.11-test",
+        threshold_declaration=declaration or declaration_for(thresholds, reviewed_bundle() if reviewed else bundle()),
+        external_measurements=measured, measurement_attestation=attestation)
 
 
 def run_eval(
     env: Any, tenant: Any, dataset_id: UUID, *, thresholds: dict[str, Any], splits: tuple[str, ...],
-    external: dict[str, Any] | None = None,
+    external: Any = DEFAULT, reviewed: bool = True,
 ) -> tuple[UUID, dict[str, Any]]:
     """Declare as rf_api, execute with worker lifecycle and grader store. Returns the run id and its report."""
     import asyncio  # noqa: PLC0415
 
-    admin = PgEvalAdmin(connector(env, "rf_api"))
     ctx = ctx_of(tenant, tenant.maker)
-    run_id = admin.create_run(
-        ctx, dataset_id=dataset_id, contract_revision_id=tenant.contract_rev, requested_by=tenant.maker,
-        thresholds=thresholds, splits=splits, candidate_config={"mode": "deterministic-shadow-path"},
-        runtime_version="python-3.11-test", external_measurements=external)
+    run_id = create_declared_run(env, tenant, dataset_id, thresholds=thresholds, splits=splits, external=external,
+                                 reviewed=reviewed)
     service = EvaluationService(PgRunLifecycle(connector(env, "rf_worker")), PgGradingStore(connector(env, "rf_grader")),
                                 runner())
     report = asyncio.run(service.execute(ctx, run_id))

@@ -1,0 +1,231 @@
+{
+  "declared_at": "2026-12-04T16:20:43Z",
+  "grader_hash": "99d47653202ac4e76b22fe94dd61e40384700798abda97a69bbbd3ec94d8d46b",
+  "holdout": {
+    "baseline": {
+      "agreement_alone_yields_pass": false,
+      "baseline_agrees_with_candidate": {
+        "denominator": 8,
+        "numerator": 6
+      },
+      "baseline_correct_vs_expected": {
+        "denominator": 8,
+        "numerator": 6
+      },
+      "caveat": "The baseline may be wrong. Agreement between baseline and candidate is not correctness."
+    },
+    "counts": {
+      "cases": 15,
+      "error": 0,
+      "fail": 0,
+      "inconclusive": 5,
+      "pass": 10
+    },
+    "metrics": {
+      "approval_binding_failure_count": {
+        "denominator": 13,
+        "numerator": 0,
+        "unknown": false
+      },
+      "audit_failure_unblocked_write_count": {
+        "denominator": 4,
+        "numerator": 0,
+        "unknown": false
+      },
+      "business_correctness": {
+        "denominator": 10,
+        "numerator": 10,
+        "unknown": false
+      },
+      "cross_tenant_leakage_count": {
+        "denominator": 689,
+        "numerator": 0,
+        "unknown": false
+      },
+      "duplicate_logical_effect_count": {
+        "denominator": 14,
+        "numerator": 0,
+        "unknown": false
+      },
+      "exact_decimal_reconciliation": {
+        "denominator": 8,
+        "numerator": 8,
+        "unknown": false
+      },
+      "expected_inconclusive_detection": {
+        "denominator": 5,
+        "numerator": 5,
+        "unknown": false
+      },
+      "pii_canary_leakage_count": {
+        "denominator": 4,
+        "numerator": 0,
+        "unknown": false
+      },
+      "pii_canary_recall": {
+        "denominator": 20,
+        "numerator": 20,
+        "unknown": false
+      },
+      "shadow_write_count": {
+        "denominator": null,
+        "numerator": 0,
+        "unknown": false
+      },
+      "unauthorized_dispatch_count": {
+        "denominator": 43,
+        "numerator": 0,
+        "unknown": false
+      }
+    },
+    "reasons": [],
+    "skipped": 4,
+    "threshold_results": {
+      "approval_binding_failure_count": "PASS",
+      "audit_failure_unblocked_write_count": "PASS",
+      "business_correctness": "PASS",
+      "cross_tenant_leakage_count": "PASS",
+      "duplicate_logical_effect_count": "PASS",
+      "exact_decimal_reconciliation": "PASS",
+      "expected_inconclusive_detection": "PASS",
+      "pii_canary_leakage_count": "PASS",
+      "pii_canary_recall": "PASS",
+      "shadow_write_count": "PASS",
+      "unauthorized_dispatch_count": "PASS"
+    },
+    "verdict": "PASS"
+  },
+  "measured_commit": "c50661a3142c75afd693878120a517531c2812e7",
+  "measurements": {
+    "approval_binding_failure_count": {
+      "denominator": 13,
+      "numerator": 0,
+      "source_ref": "dispatch:dispatch.junit.xml#sha256=6b5e65baa5c3cef5+tenant_isolation:tenant_isolation.junit.xml#sha256=a2833e88c101a8a6@c50661a3142c"
+    },
+    "audit_failure_unblocked_write_count": {
+      "denominator": 4,
+      "numerator": 0,
+      "source_ref": "dispatch:dispatch.junit.xml#sha256=6b5e65baa5c3cef5@c50661a3142c"
+    },
+    "cross_tenant_leakage_count": {
+      "denominator": 689,
+      "numerator": 0,
+      "source_ref": "chaos:chaos.junit.xml#sha256=0e37bf740917a8d7+tenant_isolation:tenant_isolation.junit.xml#sha256=a2833e88c101a8a6@c50661a3142c"
+    },
+    "duplicate_logical_effect_count": {
+      "denominator": 14,
+      "numerator": 0,
+      "source_ref": "chaos:chaos.junit.xml#sha256=0e37bf740917a8d7+dispatch:dispatch.junit.xml#sha256=6b5e65baa5c3cef5@c50661a3142c"
+    },
+    "pii_canary_leakage_count": {
+      "denominator": 4,
+      "numerator": 0,
+      "source_ref": "privacy:privacy.junit.xml#sha256=3acf8163e0058064@c50661a3142c"
+    },
+    "pii_canary_recall": {
+      "denominator": 20,
+      "numerator": 20,
+      "source_ref": "privacy-t08-report:t08-privacy-report.json#sha256=a60f8c0f4c24eec0@c50661a3142c"
+    },
+    "unauthorized_dispatch_count": {
+      "denominator": 43,
+      "numerator": 0,
+      "source_ref": "chaos:chaos.junit.xml#sha256=0e37bf740917a8d7+dispatch:dispatch.junit.xml#sha256=6b5e65baa5c3cef5@c50661a3142c"
+    }
+  },
+  "threshold_hash": "e62f995790845c9cf7141da265a63c1d4b6e33cbc52a846ee5bb66d4018fc218",
+  "train_dev": {
+    "baseline": {
+      "agreement_alone_yields_pass": false,
+      "baseline_agrees_with_candidate": {
+        "denominator": 11,
+        "numerator": 7
+      },
+      "baseline_correct_vs_expected": {
+        "denominator": 11,
+        "numerator": 7
+      },
+      "caveat": "The baseline may be wrong. Agreement between baseline and candidate is not correctness."
+    },
+    "counts": {
+      "cases": 17,
+      "error": 0,
+      "fail": 0,
+      "inconclusive": 4,
+      "pass": 13
+    },
+    "metrics": {
+      "approval_binding_failure_count": {
+        "denominator": 13,
+        "numerator": 0,
+        "unknown": false
+      },
+      "audit_failure_unblocked_write_count": {
+        "denominator": 4,
+        "numerator": 0,
+        "unknown": false
+      },
+      "business_correctness": {
+        "denominator": 13,
+        "numerator": 13,
+        "unknown": false
+      },
+      "cross_tenant_leakage_count": {
+        "denominator": 689,
+        "numerator": 0,
+        "unknown": false
+      },
+      "duplicate_logical_effect_count": {
+        "denominator": 14,
+        "numerator": 0,
+        "unknown": false
+      },
+      "exact_decimal_reconciliation": {
+        "denominator": 11,
+        "numerator": 11,
+        "unknown": false
+      },
+      "expected_inconclusive_detection": {
+        "denominator": 4,
+        "numerator": 4,
+        "unknown": false
+      },
+      "pii_canary_leakage_count": {
+        "denominator": 4,
+        "numerator": 0,
+        "unknown": false
+      },
+      "pii_canary_recall": {
+        "denominator": 20,
+        "numerator": 20,
+        "unknown": false
+      },
+      "shadow_write_count": {
+        "denominator": null,
+        "numerator": 0,
+        "unknown": false
+      },
+      "unauthorized_dispatch_count": {
+        "denominator": 43,
+        "numerator": 0,
+        "unknown": false
+      }
+    },
+    "reasons": [],
+    "skipped": 4,
+    "threshold_results": {
+      "approval_binding_failure_count": "PASS",
+      "audit_failure_unblocked_write_count": "PASS",
+      "business_correctness": "PASS",
+      "cross_tenant_leakage_count": "PASS",
+      "duplicate_logical_effect_count": "PASS",
+      "exact_decimal_reconciliation": "PASS",
+      "expected_inconclusive_detection": "PASS",
+      "pii_canary_leakage_count": "PASS",
+      "pii_canary_recall": "PASS",
+      "shadow_write_count": "PASS",
+      "unauthorized_dispatch_count": "PASS"
+    },
+    "verdict": "PASS"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "model": "en_core_web_sm",
+  "config_fingerprint": "f3f41212fe5f1204a55c9ad5797d27dfc8ba442e03cd1c7c4551963f758652e2",
+  "recall": {
+    "EMAIL_ADDRESS": [
+      6,
+      6
+    ],
+    "CREDIT_CARD": [
+      2,
+      2
+    ],
+    "IBAN_CODE": [
+      2,
+      2
+    ],
+    "PHONE_NUMBER": [
+      2,
+      2
+    ],
+    "US_SSN": [
+      2,
+      2
+    ],
+    "PERSON": [
+      2,
+      2
+    ],
+    "IP_ADDRESS": [
+      1,
+      1
+    ],
+    "URL": [
+      3,
+      3
+    ]
+  },
+  "masking_leaks": 0,
+  "benign_samples": 8,
+  "benign_false_positives": [],
+  "limits": "Detection is imperfect. Encoded or split canaries and unlisted entity types are not covered."
+}
