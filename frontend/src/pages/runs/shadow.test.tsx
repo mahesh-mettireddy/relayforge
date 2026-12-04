@@ -3,14 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { json, makeRun, page, renderRuntime, RUN_ID } from "../../testing/runtimeFixtures";
 import RunsPage from "./index";
-import { parseComparison, sumDecimals, totalDifference } from "./shadowModel";
+import { parseComparison, parseShadowAdvisory, sumDecimals, totalDifference } from "./shadowModel";
 
 const REPORT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CANDIDATE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const ADVISORY_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const CONTENT_HASH = "a".repeat(64);
 const artifact = (id: string, name: string) => ({ id, original_name: name, content_type: "application/json", byte_size: 10 });
 const report = {
   report: {
     outcome: "DISAGREEMENT",
+    content_sha256: CONTENT_HASH,
     reason_codes: [],
     compared_keys: 197,
     agreed_keys: 190,
@@ -20,6 +23,10 @@ const report = {
     candidate_counts: { amount_mismatch: 3, currency_mismatch: 1, matched: 190 },
     disagreements: [{ key: "SYN-T-000007", reason: "CATEGORY_DIFFERS", baseline: "matched", candidate: "currency_mismatch" }],
   },
+};
+const advisory = {
+  kind: "shadow_explanation", advisory: true, changes_outcome: false, deterministic_outcome: "DISAGREEMENT",
+  report_content_sha256: CONTENT_HASH, explanation: "Review the currency discrepancy before considering a follow-up.",
 };
 const candidate = {
   result: {
@@ -52,6 +59,12 @@ describe("shadow comparison model", () => {
     expect(parseComparison(JSON.stringify({ report: { outcome: "MAYBE" } }))).toBeUndefined();
     expect(parseComparison(JSON.stringify(report))?.disagreements).toHaveLength(1);
   });
+
+  it("refuses advisories from a different comparison or which claim to change the result", () => {
+    const view = parseComparison(JSON.stringify(report))!;
+    expect(parseShadowAdvisory(JSON.stringify({ ...advisory, report_content_sha256: "b".repeat(64) }), view)).toBeUndefined();
+    expect(parseShadowAdvisory(JSON.stringify({ ...advisory, changes_outcome: true }), view)).toBeUndefined();
+  });
 });
 
 describe("Run Explorer shadow comparison", () => {
@@ -62,6 +75,7 @@ describe("Run Explorer shadow comparison", () => {
     [`GET /v1/runs/${RUN_ID}/artifacts`]: () => json(page(items)),
     [`GET /v1/artifacts/${REPORT_ID}`]: () => new Response(JSON.stringify(report), { status: 200, headers: { "content-type": "application/json" } }),
     [`GET /v1/artifacts/${CANDIDATE_ID}`]: () => new Response(JSON.stringify(candidate), { status: 200, headers: { "content-type": "application/json" } }),
+    [`GET /v1/artifacts/${ADVISORY_ID}`]: () => json(advisory),
   });
 
   it("shows outcome, counts, the exact total difference and the honest AI explanation label", async () => {
@@ -77,8 +91,23 @@ describe("Run Explorer shadow comparison", () => {
     expect(await within(panel).findByText("168400.00")).toBeInTheDocument();
     expect(within(panel).getByText("SYN-T-000007")).toBeInTheDocument();
     expect(within(panel).getByText("CATEGORY_DIFFERS")).toBeInTheDocument();
-    expect(within(panel).getByText(/MODEL_UNAVAILABLE/)).toBeInTheDocument();
+    expect(screen.getByText(/MODEL_UNAVAILABLE/)).toBeInTheDocument();
     expect(within(panel).getByRole("table", { name: "Counts by category" })).toBeInTheDocument();
+  });
+
+  it("shows the stored, report-bound advisory separately from the comparison", async () => {
+    renderRuntime(<RunsPage />, {
+      path: `/runs/${RUN_ID}`, route: "/runs/:id",
+      backend: { routes: routes([
+        artifact(REPORT_ID, "comparison.report.json"),
+        { ...artifact(ADVISORY_ID, `shadow-explanation-${CONTENT_HASH.slice(0, 16)}.json`),
+          kind: "REPORT", state: "ACTIVE", source_run_id: RUN_ID },
+      ]) },
+    });
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Shadow comparison" }));
+    const region = await screen.findByRole("region", { name: "AI advisory" });
+    expect(await within(region).findByText(advisory.explanation)).toBeInTheDocument();
+    expect(within(screen.getByTestId("shadow-comparison")).getByText("DISAGREEMENT")).toBeInTheDocument();
   });
 
   it("says plainly when the run persisted no report", async () => {
