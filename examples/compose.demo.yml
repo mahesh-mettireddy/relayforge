@@ -112,7 +112,7 @@ services:
       RELAYFORGE_ACTIVATION_SWEEP_TENANTS: "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}"
     volumes:
       # Read-only. The image build contexts exclude examples/ and evals/, so the production images carry none of this.
-      - ../../examples/financial-reconciliation/data:/srv/demo/exports:ro
+      - "${RELAYFORGE_DEMO_EXPORTS:-../../examples/financial-reconciliation/data}:/srv/demo/exports:ro"
       - ../../examples/financial-reconciliation/baseline:/srv/demo/baseline:ro
       - ../../deploy/demo/baseline-format.json:/srv/demo/baseline-format.json:ro
       - ../../evals/financial-reconciliation:/srv/demo/evals:ro

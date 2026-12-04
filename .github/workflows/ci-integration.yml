@@ -652,7 +652,7 @@ jobs:
           if [ -s .demo/demo-users.txt ]; then
             while read -r _ _ _ password; do echo "::add-mask::$password"; done < .demo/demo-users.txt
           fi
-          grep -E '^(COMPOSE_FILE|COMPOSE_PROFILES|SECRETS_DIR|CADDY_BIND|DEX_ISSUER|RF_OIDC_REDIRECT_URI|RF_ALLOWED_ORIGINS|EXAMPLE_RESTART|RELAYFORGE_ACTIVATION_SWEEP_TENANTS)=' \
+          grep -E '^(COMPOSE_FILE|COMPOSE_PROFILES|SECRETS_DIR|RELAYFORGE_DEMO_EXPORTS|CADDY_BIND|DEX_ISSUER|RF_OIDC_REDIRECT_URI|RF_ALLOWED_ORIGINS|EXAMPLE_RESTART|RELAYFORGE_ACTIVATION_SWEEP_TENANTS)=' \
             .demo/runtime.env >> "$GITHUB_ENV"
           cp .demo/provisioning.json demo-provisioning.json 2>/dev/null || true
       - name: Smoke test, health and a real login of the demo operator
@@ -709,6 +709,7 @@ jobs:
         run: |
           bash scripts/demo/reset.sh --yes
           test ! -e .demo
+          test ! -e examples/financial-reconciliation/data/baseline_result.json
           project_label=label=com.docker.compose.project=relayforge
           test -z "$(docker ps -aq --filter "$project_label")"
           test -z "$(docker volume ls -q --filter "$project_label")"

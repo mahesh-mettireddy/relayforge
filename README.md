@@ -49,7 +49,7 @@ Code: `backend/` (API, relay, worker, migrations), `reasoning-worker/` (model ga
 Requirements: Linux on x86_64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
 
 ```
-git clone https://github.com/mahesh-mettireddy/relayforge.git
+git clone --branch integration/relayforge-candidate https://github.com/mahesh-mettireddy/relayforge.git
 cd relayforge
 scripts/demo/up.sh
 ```

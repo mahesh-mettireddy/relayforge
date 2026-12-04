@@ -88,6 +88,13 @@ YAML
   mv "$SECRETS_DIR/dex_config.yaml.tmp" "$SECRETS_DIR/dex_config.yaml"
 fi
 
+# The independent baseline and its inputs live under the install directory so reset owns their lifecycle.
+source_exports="$ROOT/examples/financial-reconciliation/data"
+install -d -m 0755 "$RELAYFORGE_DEMO_EXPORTS"
+for export_file in ledger_2026-12-01.csv settlement_2026-12-01.csv settlement_2026-12-01.psv reference_rates.csv; do
+  install -m 0644 "$source_exports/$export_file" "$RELAYFORGE_DEMO_EXPORTS/$export_file"
+done
+
 # ---- 4. build and start; the migrate one-shot runs before the API starts ---------------------------------------
 note "building and starting the stack (first run builds every image; this takes several minutes)"
 python3 "$ROOT/scripts/ci/compose_up.py" --wait-timeout "$DEMO_WAIT_TIMEOUT" --require \
@@ -165,7 +172,7 @@ fi
 if [ -n "$shadow" ]; then
   # The customer's existing baseline process (an independent program, not RelayForge) writes the baseline output
   # that the shadow run compares against, exactly as the CI seed does (scripts/ci/provision_ci_identity.py).
-  data="$ROOT/examples/financial-reconciliation/data"
+  data="$RELAYFORGE_DEMO_EXPORTS"
   python3 "$ROOT/examples/financial-reconciliation/baseline/baseline.py" \
     --settlement "$data/settlement_2026-12-01.csv" --ledger "$data/ledger_2026-12-01.csv" \
     --output "$data/baseline_result.json" >/dev/null
