@@ -157,10 +157,10 @@ real PostgreSQL (scram password authentication), real Temporal (`start_local`) a
 | `pii_canary_recall` | 20 | 20 | gte 1 | privacy (T08 report) |
 | `pii_canary_leakage_count` | 0 | 4 tests | eq 0 | privacy |
 | `cross_tenant_leakage_count` | 0 | 689 tests | eq 0 | tenant isolation, chaos |
-| `unauthorized_dispatch_count` | 0 | 43 tests | eq 0 | dispatch, tenant isolation |
+| `unauthorized_dispatch_count` | 0 | 43 tests | eq 0 | dispatch, chaos |
 | `duplicate_logical_effect_count` | 0 | 14 tests | eq 0 | dispatch, chaos |
 | `audit_failure_unblocked_write_count` | 0 | 4 tests | eq 0 | dispatch |
-| `approval_binding_failure_count` | 0 | 13 tests | eq 0 | tenant isolation (approvals) |
+| `approval_binding_failure_count` | 0 | 13 tests | eq 0 | dispatch, tenant isolation |
 
 Evaluation engine runs through `tests/integration/evaluation/test_real_measured_run.py` with `rf_grader`, the real
 example baseline script and the verified measurement set bound into the run environment. The dev split ran
