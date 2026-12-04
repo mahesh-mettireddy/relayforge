@@ -4,7 +4,7 @@
 
 Reads the run id from the provisioning JSON, logs in as the demo operator (E2E_USER and E2E_PASSWORD from the
 environment, never printed, never an argument) and polls GET /v1/runs/{id} until the status is terminal or the
-timeout passes. Prints `run_id=<id>`, `status=<status>` and `url=<base>/runs/<id>`.
+timeout passes. Prints `run_id=<id>`, `status=<status>`, `status_reason=<reason>` when the run has one, and `url=<base>/runs/<id>`.
 Exit codes: 0 COMPLETED, 3 the run id is missing, the run did not finish in time or it ended in another terminal state,
 2 usage or login failure.
 """
@@ -73,17 +73,21 @@ def main(argv: list) -> int:
         return 2
     deadline = time.monotonic() + args.timeout
     status = "UNKNOWN"
+    reason = ""
     while time.monotonic() < deadline:
         try:
             with opener.open(f"{base}/v1/runs/{run_id}", timeout=15) as response:
                 body = json.load(response)
             status = str(body.get("status", "UNKNOWN")) if isinstance(body, dict) else "UNKNOWN"
+            reason = str(body.get("status_reason") or "") if isinstance(body, dict) else ""
         except (urllib.error.URLError, OSError, ValueError):
             status = "UNREACHABLE"
         if status in TERMINAL:
             break
         time.sleep(args.interval)
     print(f"status={status}")
+    if reason:
+        print(f"status_reason={reason}")
     return 0 if status == "COMPLETED" else 3
 
 

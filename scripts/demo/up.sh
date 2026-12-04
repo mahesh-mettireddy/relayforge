@@ -137,18 +137,39 @@ for role in "${DEMO_ROLES[@]}"; do
 done
 shadow=""
 if grep -q -- "--start-shadow-run" <<<"$help_text"; then
-  args+=(--start-shadow-run)
   shadow=1
 fi
+
+# The worker's activation sweep needs the tenant id (rf_worker cannot list tenants), and the id exists only after
+# the workspace does. So on a fresh install the workspace is provisioned first WITHOUT admitting the shadow run, the
+# worker is recreated with the id, and only then is the shadow run admitted. Recreating the worker after admission
+# restarts it while the run is in flight. When the id is already known (a second run of up.sh) nothing is recreated.
+summarize() {
+  printf '%s\n' "$1" >"$DEMO_DIR/provisioning.json"
+  python3 "$ROOT/scripts/demo/demo_checks.py" provisioning "$DEMO_DIR/provisioning.json" \
+    ${missing_roles[@]+"${missing_roles[@]}"}
+}
+if [ -n "$shadow" ] && [ -z "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}" ]; then
+  note "provisioning workspace $DEMO_WORKSPACE (without the shadow run until the worker knows the workspace)"
+  result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
+  summary="$(summarize "$result")"
+  tenant="$(sed -n 's/^workspace_id=//p' <<<"$summary" | head -n 1)"
+  if [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]]; then
+    printf '%s\n' "$tenant" >"$TENANT_FILE"
+    export RELAYFORGE_ACTIVATION_SWEEP_TENANTS="$tenant"
+    write_runtime_env
+    note "recreating the worker with the demo workspace for the activation sweep"
+    docker compose up -d --no-deps --wait --wait-timeout "$DEMO_WAIT_TIMEOUT" worker
+  fi
+fi
+if [ -n "$shadow" ]; then args+=(--start-shadow-run); fi
 note "provisioning workspace $DEMO_WORKSPACE"
 result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
-printf '%s\n' "$result" >"$DEMO_DIR/provisioning.json"
 status=0
-summary="$(python3 "$ROOT/scripts/demo/demo_checks.py" provisioning "$DEMO_DIR/provisioning.json" ${missing_roles[@]+"${missing_roles[@]}"})"
+summary="$(summarize "$result")"
 grep -q '^NOT_AVAILABLE ' <<<"$summary" && status=3
 
-# The worker's activation sweep needs the tenant id (rf_worker cannot list tenants). Recreate only the worker when
-# the id is new, so a second run of up.sh restarts nothing.
+# Without shadow-run support the worker is still given the tenant id, once.
 tenant="$(sed -n 's/^workspace_id=//p' <<<"$summary" | head -n 1)"
 if [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]] && [ "$tenant" != "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}" ]; then
   printf '%s\n' "$tenant" >"$TENANT_FILE"

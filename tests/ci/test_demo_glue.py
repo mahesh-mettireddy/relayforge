@@ -134,6 +134,11 @@ class UpScript(unittest.TestCase):
     def test_the_worker_is_recreated_with_the_tenant_only_when_it_changed(self):
         self.assertIn('[ "$tenant" != "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}" ]', self.text)
 
+    def test_the_worker_is_recreated_before_the_shadow_run_is_admitted(self):
+        recreate = self.text.index("recreating the worker with the demo workspace")
+        flag = self.text.index("args+=(--start-shadow-run)")
+        self.assertLess(recreate, flag)
+
 
 if __name__ == "__main__":
     unittest.main()
