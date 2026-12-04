@@ -26,6 +26,14 @@ worker = [
     "spacy==3.8.7",
     "typer==0.16.0",
 ]
+# ADR-08 / TASK-45: OpenTelemetry SDK, OTLP over HTTP and FastAPI instrumentation. Optional: without it, or without
+# OTEL_EXPORTER_OTLP_ENDPOINT, telemetry is a no-op (relayforge.infrastructure.telemetry).
+telemetry = [
+    "opentelemetry-api==1.45.3",
+    "opentelemetry-sdk==1.45.3",
+    "opentelemetry-exporter-otlp-proto-http==1.45.3",
+    "opentelemetry-instrumentation-fastapi==0.66b3",
+]
 
 [dependency-groups]
 dev = [
@@ -78,7 +86,10 @@ mypy_path = "src"
 packages = ["relayforge"]
 
 [[tool.mypy.overrides]]
-module = ["presidio_analyzer", "presidio_analyzer.*", "spacy", "spacy.*"]
+module = [
+  "presidio_analyzer", "presidio_analyzer.*", "spacy", "spacy.*",
+  "opentelemetry.sdk.*", "opentelemetry.exporter.*", "opentelemetry.instrumentation.*",
+]
 ignore_missing_imports = true
 
 [tool.importlinter]

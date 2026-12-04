@@ -85,4 +85,7 @@ Operation IDs: `api_034 api_035 api_036 api_037` (policy, privacy policy), `api_
   (observability overhead not yet measured) and the instrumentation package names "to be confirmed". Only
   `opentelemetry-api` is present, transitively through FastAPI. Adding tracing hooks would need a new dependency
   decision, so no code was added. Owner: SPK-08, then TASK-45.
+  Update (W3): versions are now pinned in the optional `telemetry` extra and `relayforge.infrastructure.telemetry`
+  provides the no-op default, the attribute allowlist and the degraded-telemetry signal. Entrypoint wiring
+  (`setup_telemetry()`, `instrument_fastapi(app, telemetry)`, health or operations exposure of `status()`) is not done yet.
 * **Shadow and context suites** need the reasoning-worker build; see the verification notes of the final report.
