@@ -40,7 +40,13 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
   expect(report, "the run must persist its settlement comparison").toBeDefined();
   const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
   expect(download.status()).toBe(200);
-  const evidence = await download.json() as { outcome: string; compared_keys: number; agreed_keys: number };
+  const stored = await download.json() as {
+    kind: string;
+    run_id: string;
+    report: { outcome: string; compared_keys: number; agreed_keys: number };
+  };
+  expect(stored).toMatchObject({ kind: "shadow_comparison_report", run_id: id });
+  const evidence = stored.report;
   expect(evidence).toMatchObject({
     kind: "shadow_comparison", snapshot: { same_snapshot: true },
     write_capabilities_registered: 0, agreement_is_not_correctness: true,
