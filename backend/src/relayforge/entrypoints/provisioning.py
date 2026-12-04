@@ -26,7 +26,7 @@ from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
 from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
 from relayforge.application.provisioning.service import DEFAULT_VALIDATION_WAIT_SECONDS, ProvisioningService
-from relayforge.infrastructure.provisioning import PgDemoSteps, PgProvisioningRepository
+from relayforge.infrastructure.provisioning import EvalConfig, PgDemoSteps, PgProvisioningRepository
 
 
 def _add_identity(parser: argparse.ArgumentParser, prefix: str, label: str, *, required: bool = True) -> None:
@@ -122,6 +122,17 @@ def _allowlist(environ: Mapping[str, str]) -> frozenset[str]:
     return guard.parse_allowlist(*sources)
 
 
+def _eval_config(environ: Mapping[str, str]) -> EvalConfig | None:
+    """The evaluation dataset directory and the owner's declared thresholds, when the deployment mounts them
+    (RELAYFORGE_EVAL_DATASET_DIR, RELAYFORGE_EVAL_THRESHOLDS_FILE). Neither is guessed."""
+    directory = (environ.get("RELAYFORGE_EVAL_DATASET_DIR") or "").strip()
+    if not directory or not (environ.get("RELAYFORGE_EVAL_THRESHOLDS_FILE") or "").strip():
+        return None
+    from relayforge.entrypoints.api import eval_settings_from_env  # noqa: PLC0415 (heavy import, only when set)
+
+    return EvalConfig(Path(directory), eval_settings_from_env(environ))
+
+
 def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
     args = build_parser().parse_args(argv)
     guard.require_profile(args.profile, environ)  # before any connection or file access
@@ -177,7 +188,10 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             publisher=optional("publisher"),
             evaluator=optional("evaluator"),
             activator=optional("activator"),
-            steps=PgDemoSteps(lambda: psycopg.connect(dsn)) if engineer is not None else None,
+            steps=(
+                PgDemoSteps(lambda: psycopg.connect(dsn), evaluation=_eval_config(environ))
+                if engineer is not None else None
+            ),
             start_shadow_run=args.start_shadow_run,
             validation_wait_seconds=args.validation_wait_seconds,
         ),

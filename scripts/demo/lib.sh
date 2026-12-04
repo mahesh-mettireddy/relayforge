@@ -11,7 +11,7 @@ TENANT_FILE="$DEMO_DIR/tenant_id"          # the demo workspace id, for the acti
 RUNTIME_ENV="$DEMO_DIR/runtime.env"         # non-secret Compose settings, for operators and CI
 SETTINGS_FILE="$ROOT/deploy/demo/.env"
 # shellcheck disable=SC2034  # used by the scripts that source this file
-DEMO_ROLES=(operator reviewer publisher evaluator activator)
+DEMO_ROLES=(operator reviewer engineer publisher evaluator activator)
 
 die() { echo "demo: $*" >&2; exit 1; }
 note() { echo "demo: $*"; }

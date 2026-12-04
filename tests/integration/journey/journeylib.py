@@ -29,11 +29,13 @@ from relayforge.worker.activities.deterministic import (
     DeterministicStepExecutor,
     deterministic_activity_functions,
 )
+from relayforge.worker.activities.eval_run import eval_activity_functions
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
 from relayforge.worker.activities.shadow_adapters import FileRoots
 from relayforge.worker.activities.validation import ValidationActivities, validation_activity_functions
 from relayforge.worker.activities.validation_local import PlatformTargetFactory
 from relayforge.worker.activities.validation_targets import SqlTargetFactory
+from relayforge.worker.workflows.eval_run import EvalRunWorkflow
 from relayforge.worker.workflows.run import RunWorkflow
 from relayforge.worker.workflows.validation import WORKFLOWS as VALIDATION_WORKFLOWS
 
@@ -80,6 +82,7 @@ def admin_rows(env: SimpleNamespace, query: str, params: Any = None) -> list[tup
 async def worker(
     client: Client, env: SimpleNamespace, secret_dir: Path, file_root: Path, privacy: Any, queue: str,
     planner: CountingPlanner, executor: DeterministicStepExecutor | None = None, explain: Any = None,
+    evaluation: Any = None,
 ) -> AsyncIterator[Worker]:  # fmt: skip
     secrets = FileSecretResolver(secret_dir)
     roots = FileRoots({ROOT_NAME: file_root})
@@ -89,8 +92,10 @@ async def worker(
         dsn, PlatformTargetFactory(SqlTargetFactory(secrets, privacy), secrets, privacy, roots)
     )
     w = Worker(
-        client, task_queue=queue, workflows=[RunWorkflow, *VALIDATION_WORKFLOWS],
+        client, task_queue=queue,
+        workflows=[RunWorkflow, *VALIDATION_WORKFLOWS, *([EvalRunWorkflow] if evaluation else [])],
         activities=[
+            *(eval_activity_functions(evaluation) if evaluation else []),
             *run_activity_functions(RunActivities(dsn, None, deterministic=runner)),
             *deterministic_activity_functions(DeterministicActivities(dsn, explain)),
             *validation_activity_functions(validation),

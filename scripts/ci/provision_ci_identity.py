@@ -83,6 +83,7 @@ def build_command(
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples" / "financial-reconciliation"
+EVALS = ROOT / "evals" / "financial-reconciliation"
 SEED_ROLES = ("reviewer", "publisher", "evaluator", "activator")
 TERMINAL = frozenset({"COMPLETED", "FAILED", "DENIED", "CANCELLED", "EXPIRED", "NEEDS_RECONCILIATION"})
 
@@ -114,6 +115,10 @@ def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> li
         "-e", "RELAYFORGE_PROVISIONING_PROFILE=ci",
         "-e", f"RELAYFORGE_PROVISIONING_ISSUERS={issuer}",
         "-e", "RELAYFORGE_ENV=ci",
+        # The owner's frozen dataset and declared thresholds, read-only, for the persisted evaluation run.
+        "-v", f"{EVALS}:/srv/demo/evals:ro",
+        "-e", "RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals",
+        "-e", "RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json",
         "--entrypoint", "/bin/sh",
         "migrate",
         "-ec", WRAPPER, "provisioning", *args,
@@ -185,9 +190,16 @@ def seed_demo_workspace(env: Mapping[str, str], timeout: int) -> int:
     if run.get("status") != "COMPLETED":
         return 3
     contract = report["steps"]["contract_draft"]["contract_id"]  # type: ignore[index]
+    evaluation = report["steps"].get("evaluation_run", {})  # type: ignore[union-attr]
+    activation = report["steps"].get("activation", {})  # type: ignore[union-attr]
+    print(f"evaluation run: {evaluation.get('state')} verdict={evaluation.get('verdict')}")
+    print(f"activation: {activation.get('status')} {activation.get('reason', '')}")
     if github_env:
+        lines = f"E2E_SHADOW_RUN_ID={run_id}\nE2E_DEMO_CONTRACT_ID={contract}\n"
+        if evaluation.get("eval_run_id"):
+            lines += f"E2E_EVAL_RUN_ID={uuid.UUID(str(evaluation['eval_run_id']))}\n"
         with open(github_env, "a", encoding="utf-8") as destination:
-            destination.write(f"E2E_SHADOW_RUN_ID={run_id}\nE2E_DEMO_CONTRACT_ID={contract}\n")
+            destination.write(lines)
     return 0
 
 

@@ -67,6 +67,9 @@ def main(argv: List[str]) -> int:
         print("workspace_id=%s" % result.get("workspace_id"))
         for line in not_available(result, args[1:]):
             print("NOT_AVAILABLE " + line)
+        for name, step in sorted((result.get("steps") or {}).items()):
+            if isinstance(step, dict) and step.get("status") == "NOT_ACTIVATED":
+                print("NOTE %s: %s" % (name, step.get("reason", "no reason given")))
         return 0
     print(__doc__)
     return 2

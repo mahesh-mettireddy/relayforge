@@ -15,6 +15,9 @@ finish. It never marks a revision validated.
 import time
 import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -24,16 +27,21 @@ from relayforge.application.connectors.capabilities import CapabilityRefused, Ca
 from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.ports import DemoPrepared
+from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
+from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.artifact_store import ArtifactStore
 from relayforge.infrastructure.db.capability_store import PgCapabilityStore
 from relayforge.infrastructure.db.connector_store import ConnectorStore
 from relayforge.infrastructure.db.contract_store import ContractStore
+from relayforge.infrastructure.db.eval_api_store import EvalApiStore, EvalSettings
 from relayforge.infrastructure.db.mutations import Caller, StoreError
 from relayforge.infrastructure.db.policy_store import PolicyStore, PrivacyStore
 from relayforge.infrastructure.db.pool import ConnectionProvider
 from relayforge.infrastructure.db.profile_store import ModelProfileStore, PromptVersionStore
 from relayforge.infrastructure.db.run_store import RunStore
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
+from relayforge.infrastructure.evaluation import PgEvalAdmin
+from relayforge.infrastructure.evaluation.files import load_dataset_dir
 
 DEMO_CONNECTOR = flow.LEDGER_CONNECTOR
 SETTLED = ("VALIDATED", "SHADOW_READY")
@@ -44,8 +52,18 @@ DEMO_LIMITS = {
     "max_artifact_bytes_each": 1_048_576, "max_artifact_bytes_total": 67_108_864,
 }  # fmt: skip
 POLL_SECONDS = 2.0
+EVAL_ENDED = ("COMPLETED", "FAILED", "INCONCLUSIVE")
+ACTIVATION_DAYS = 7
 
 Conn = "psycopg.Connection[TupleRow]"
+
+
+@dataclass(frozen=True)
+class EvalConfig:
+    """The deployment's evaluation inputs: the owner-frozen dataset directory and the declared thresholds."""
+
+    dataset_dir: Path
+    settings: EvalSettings
 
 
 def _refused(prefix: str, error: StoreError | CapabilityRefused) -> ProvisioningRefused:
@@ -62,8 +80,10 @@ class PgDemoSteps:
         connector_bodies: Mapping[str, dict[str, Any]] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        evaluation: EvalConfig | None = None,
     ) -> None:
         self._connect = connect
+        self._evaluation = evaluation
         self._bodies = dict(connector_bodies) if connector_bodies else flow.connector_bodies()
         self._sleep, self._clock = sleep, clock
         self._connectors = ConnectorStore(connect)
@@ -160,13 +180,100 @@ class PgDemoSteps:
             raise _refused("PUBLISH_", refused) from refused
         return draft_id
 
-    def eval_dataset(self, tenant_id: UUID) -> UUID | None:
-        rows = self._query(
+    def ensure_eval_dataset(self, tenant_id: UUID, engineer_id: UUID) -> UUID | None:
+        config = self._evaluation
+        if config is None or config.settings.thresholds is None:
+            return None
+        try:
+            bundle = load_dataset_dir(config.dataset_dir)
+        except Exception as exc:  # DatasetError or unreadable files: the reason is the message, never data
+            raise ProvisioningRefused("DEMO_EVAL_DATASET_INVALID", f"the dataset is unreadable: {exc}"[:300]) from exc
+        found = self._query(
             tenant_id,
-            "SELECT id FROM eval_datasets WHERE tenant_id = %s ORDER BY created_at DESC, id LIMIT 1",
-            (tenant_id,),
+            "SELECT id, content_hash FROM eval_datasets WHERE tenant_id = %s AND name = %s AND version_no = %s",
+            (tenant_id, bundle.name, bundle.version_no),
         )
-        return rows[0][0] if rows else None
+        if found:
+            if bytes(found[0][1]) != bytes(bundle.content_hash):
+                raise ProvisioningRefused(
+                    "DEMO_EVAL_DATASET_CHANGED", "the stored dataset version differs from the mounted one"
+                )
+            return found[0][0]  # type: ignore[no-any-return]
+        ctx = TenantContext(TenantId(tenant_id), PrincipalId(engineer_id), "provisioning-demo")
+        return PgEvalAdmin(self._connect).register_dataset(ctx, bundle, engineer_id)
+
+    def start_eval_run(
+        self, tenant_id: UUID, evaluator_id: UUID, dataset_id: UUID, revision_id: UUID
+    ) -> Mapping[str, object]:
+        assert self._evaluation is not None  # noqa: S101 (ensure_eval_dataset returned an id)
+        existing = self._query(
+            tenant_id,
+            "SELECT id, state FROM eval_runs WHERE tenant_id = %s AND dataset_id = %s AND contract_revision_id = %s"
+            " AND kind = 'OFFLINE' ORDER BY created_at, id LIMIT 1",
+            (tenant_id, dataset_id, revision_id),
+        )
+        if existing:
+            return {"status": "EXISTS", "eval_run_id": str(existing[0][0]), "state": existing[0][1]}
+        caller = Caller(tenant_id, evaluator_id, "provisioning-demo")
+        store = EvalApiStore(self._connect, self._evaluation.settings)
+        try:
+            out = store.create_run(
+                caller, f"demo-eval-run-{revision_id}",
+                {"kind": "OFFLINE", "dataset_id": dataset_id, "contract_revision_id": revision_id},
+            )
+        except StoreError as refused:
+            raise _refused("EVAL_", refused) from refused
+        return {"status": "REQUESTED", "eval_run_id": out.body["eval_run_id"], "state": "QUEUED"}
+
+    def await_eval_run(self, tenant_id: UUID, eval_run_id: UUID, *, wait_seconds: float) -> Mapping[str, object]:
+        deadline = self._clock() + max(0.0, wait_seconds)
+        while True:
+            row = self._query(
+                tenant_id, "SELECT state, summary FROM eval_runs WHERE tenant_id = %s AND id = %s",
+                (tenant_id, eval_run_id),
+            )[0]
+            if row[0] in EVAL_ENDED or self._clock() >= deadline:
+                break
+            self._sleep(POLL_SECONDS)
+        decision = (row[1] or {}).get("decision_inputs", {}) if isinstance(row[1], dict) else {}
+        return {
+            "state": row[0],
+            "verdict": decision.get("verdict"),
+            "reasons": list(decision.get("reasons", []))[:10],
+        }
+
+    def activate(
+        self, tenant_id: UUID, activator_id: UUID, revision_id: UUID, eval_run_id: UUID
+    ) -> Mapping[str, object]:
+        existing = self._query(
+            tenant_id,
+            "SELECT id, status FROM activations WHERE tenant_id = %s AND contract_revision_id = %s"
+            " AND eval_run_id = %s ORDER BY created_at DESC, id LIMIT 1",
+            (tenant_id, revision_id, eval_run_id),
+        )
+        if existing:
+            return {"status": "EXISTS", "activation_id": str(existing[0][0]), "activation_status": existing[0][1]}
+        capabilities = [
+            r[0] for r in self._query(
+                tenant_id,
+                "SELECT capability_id FROM contract_revision_capabilities WHERE tenant_id = %s"
+                " AND contract_revision_id = %s ORDER BY capability_id",
+                (tenant_id, revision_id),
+            )
+        ]
+        body = {
+            "contract_revision_id": str(revision_id), "eval_run_id": str(eval_run_id),
+            "capability_ids": [str(c) for c in capabilities], "scope": {"modes": ["live"]},
+            "expires_at": (datetime.now(UTC) + timedelta(days=ACTIVATION_DAYS)).isoformat(),
+        }
+        try:
+            out = ActivationApiStore(self._connect).publish(
+                Caller(tenant_id, activator_id, "provisioning-demo"), f"demo-activation-{revision_id}-{eval_run_id}",
+                body,
+            )
+        except StoreError as refused:
+            raise _refused("ACTIVATION_", refused) from refused
+        return {"status": "ACTIVATED", "activation_id": out.body["id"], "activation_status": out.body["status"]}
 
     def start_run(self, tenant_id: UUID, operator_id: UUID, revision_id: UUID) -> Mapping[str, object]:
         caller = Caller(tenant_id, operator_id, "provisioning-demo")

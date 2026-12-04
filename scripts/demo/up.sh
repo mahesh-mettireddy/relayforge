@@ -41,16 +41,17 @@ bash "$ROOT/examples/scripts/make_example_secrets.sh" "$SECRETS_DIR" >/dev/null
 chmod 0644 "$SECRETS_DIR"/*
 
 # ---- 2. one Dex user per demo role, distinct identities (SEC-27) ------------------------------------------------
-if [ ! -s "$USERS_FILE" ]; then
-  tmp="$(mktemp "$DEMO_DIR/users.XXXXXX")"
-  for role in "${DEMO_ROLES[@]}"; do
+# A users file from an older install may lack a role (the engineer was added later): append only the missing
+# roles, keep the existing users and passwords, and rebuild the Dex configuration.
+touch "$USERS_FILE"
+chmod 0600 "$USERS_FILE"
+for role in "${DEMO_ROLES[@]}"; do
+  if [ -z "$(user_field "$role" 1)" ]; then
     printf '%s %s %s %s\n' "$role" "demo-$role@$DEMO_EMAIL_DOMAIN" "$(cat /proc/sys/kernel/random/uuid)" \
-      "$(head -c 18 /dev/urandom | base64 | tr '+/' '-_')"
-  done >"$tmp"
-  chmod 0600 "$tmp"
-  mv "$tmp" "$USERS_FILE"
-  rm -f "$SECRETS_DIR/dex_config.yaml"  # new users need a new Dex config
-fi
+      "$(head -c 18 /dev/urandom | base64 | tr '+/' '-_')" >>"$USERS_FILE"
+    rm -f "$SECRETS_DIR/dex_config.yaml"  # new users need a new Dex config
+  fi
+done
 chmod 0600 "$USERS_FILE"
 
 # ---- 3. Dex configuration: password database with bcrypt hashes, the issuer and callback of this install --------
@@ -115,8 +116,11 @@ curl -fsS "$probe/dex/.well-known/openid-configuration" | python3 "$ROOT/scripts
 
 # ---- 7. provisioning through the supported entry point -----------------------------------------------------------
 run_provisioning() {
+  # The owner's frozen evaluation dataset and declared thresholds are mounted read-only for the evaluation run.
   docker compose run --rm --no-deps -T \
     -e RELAYFORGE_PROVISIONING_PROFILE=demo -e "RELAYFORGE_PROVISIONING_ISSUERS=$DEX_ISSUER" -e RELAYFORGE_ENV=demo \
+    -v "$ROOT/evals/financial-reconciliation:/srv/demo/evals:ro" \
+    -e RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals -e RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json \
     --entrypoint /bin/sh migrate -ec \
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
      exec python -m relayforge.entrypoints.provisioning "$@"' provisioning "$@"
@@ -173,6 +177,9 @@ echo "Users (passwords in $USERS_FILE, mode 0600):"
 while read -r role email _ _; do
   printf '  %-10s %s\n' "$role" "$email"
 done <"$USERS_FILE"
+if grep -q '^NOTE ' <<<"$summary"; then
+  grep '^NOTE ' <<<"$summary" | sed 's/^NOTE /Note: /'
+fi
 if [ -n "$shadow_lines" ]; then
   echo "Shadow run:"
   while IFS= read -r line; do printf '  %s\n' "$line"; done <<<"$shadow_lines"

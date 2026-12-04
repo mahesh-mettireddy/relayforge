@@ -24,7 +24,10 @@ from journeylib import CountingPlanner, admin_rows, connector_bodies, relay_once
 from relayforge.application.provisioning.model import Identity
 from relayforge.application.provisioning.service import ProvisioningService
 from relayforge.entrypoints import provisioning as cli
-from relayforge.infrastructure.provisioning import PgDemoSteps, PgProvisioningRepository
+from relayforge.entrypoints.api import eval_settings_from_env
+from relayforge.entrypoints.worker import build_eval_activities
+from relayforge.infrastructure.provisioning import EvalConfig, PgDemoSteps, PgProvisioningRepository
+from relayforge.worker.activities.eval_baseline import BASELINE_FORMAT_ENV, BASELINE_SCRIPT_ENV
 
 pytestmark = pytest.mark.requires_db
 ROOT = Path(__file__).resolve().parents[3]
@@ -46,7 +49,7 @@ def _who(role: str) -> Identity:
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # type: ignore[no-untyped-def]
-    env, keys, api, client, example_db, secret_dir, file_root, privacy
+    env, keys, api, client, example_db, secret_dir, file_root, privacy, tmp_path
 ) -> None:
     people = {role: _who(role) for role in ("operator", "reviewer", "engineer", "publisher", "activator")}
     evaluator = _who("evaluator")
@@ -58,7 +61,15 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
 
     service = ProvisioningService(PgProvisioningRepository(connect), profile="demo", environ=environ,
                                   allowed_issuers=[ISSUER])
-    steps = PgDemoSteps(connect, connector_bodies=connector_bodies(example_db))
+    evals = ROOT / "evals" / "financial-reconciliation"
+    evaluation = EvalConfig(evals, eval_settings_from_env({
+        "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v1.json"), "RELAYFORGE_APP_VERSION": "journey"}))
+    steps = PgDemoSteps(connect, connector_bodies=connector_bodies(example_db), evaluation=evaluation)
+    baseline_format = tmp_path / "baseline-format.json"
+    baseline_format.write_text((ROOT / "deploy" / "demo" / "baseline-format.json").read_text())
+    eval_activities = build_eval_activities(env.dsn["rf_worker"], env.dsn["rf_grader"], {
+        BASELINE_SCRIPT_ENV: str(ROOT / "examples" / "financial-reconciliation" / "baseline" / "baseline.py"),
+        BASELINE_FORMAT_ENV: str(baseline_format)})
     queue = "rf-demo-" + uuid.uuid4().hex[:8]
 
     def call() -> dict[str, object]:
@@ -73,7 +84,8 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
         return bool(rows) and rows[0][0] in ("COMPLETED", "FAILED")
 
     tenant = uuid.UUID(int=0)
-    async with worker(client, env, secret_dir, file_root, privacy, queue, CountingPlanner()):
+    async with worker(client, env, secret_dir, file_root, privacy, queue, CountingPlanner(),
+                       evaluation=eval_activities):
         task = asyncio.create_task(asyncio.to_thread(call))
         end = asyncio.get_running_loop().time() + 240
         while not task.done():
@@ -93,9 +105,22 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
     assert report["capabilities"]["status"] == "REGISTERED" and len(report["capabilities"]["capability_ids"]) == 3
     assert report["contract_publish"]["status"] == "PUBLISHED"
     assert report["reconciliation_records"]["status"] == "ADMITTED"
-    assert report["evaluator"]["status"] == "DEFERRED"  # no evaluation dataset exists yet
+    # the evaluation record is real: the worker's engine graded the owner's frozen dataset with the declared thresholds
+    evaluation_run = report["evaluation_run"]
+    assert evaluation_run["state"] == "INCONCLUSIVE", evaluation_run
+    stored = admin_rows(env, "SELECT state, kind, write_count, summary IS NOT NULL FROM eval_runs WHERE id = %s",
+                        (uuid.UUID(evaluation_run["eval_run_id"]),))
+    assert stored == [("INCONCLUSIVE", "OFFLINE", 0, True)]
+    # Every measured metric passes. The verdict is INCONCLUSIVE only because seven security metrics have no
+    # external measurement artifact yet (docs/governance/eval-thresholds-declaration.md). Nothing is invented,
+    # so no activation exists and the report says why.
+    assert evaluation_run["verdict"] == "INCONCLUSIVE"
+    assert evaluation_run["reasons"] and all(r.startswith("METRIC_UNMEASURED:") for r in evaluation_run["reasons"])
+    assert report["activation"]["status"] == "NOT_ACTIVATED" and "VERDICT_INCONCLUSIVE" in report["activation"]["reason"]
+    assert admin_rows(env, "SELECT count(*) FROM activations WHERE tenant_id = %s", (tenant,)) == [(0,)]
     not_available = {k: v for k, v in report.items() if isinstance(v, dict) and v.get("status") == "NOT_AVAILABLE"}
     assert not_available == {}
+    tenant = uuid.UUID(str(out["workspace_id"]))
     run_id = uuid.UUID(str(out["shadow_run_id"]))
 
     # separation of duties: each step was written by the principal that holds the permission
@@ -140,14 +165,19 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
         connectors=admin_rows(env, "SELECT count(*) FROM connector_instances WHERE tenant_id = %s", (tenant,)),
         contracts=admin_rows(env, "SELECT count(*) FROM contract_revisions WHERE tenant_id = %s", (tenant,)),
         runs=admin_rows(env, "SELECT count(*) FROM runs WHERE tenant_id = %s", (tenant,)),
+        datasets=admin_rows(env, "SELECT count(*) FROM eval_datasets WHERE tenant_id = %s", (tenant,)),
+        eval_runs=admin_rows(env, "SELECT count(*) FROM eval_runs WHERE tenant_id = %s", (tenant,)),
     )
     again = await asyncio.to_thread(call)
     assert again["shadow_run_id"] == out["shadow_run_id"]
     assert again["steps"]["contract_publish"]["status"] == "PUBLISHED"  # type: ignore[index]
-    assert (rerun.connectors, rerun.contracts, rerun.runs) == (
+    assert again["steps"]["evaluation_run"]["eval_run_id"] == evaluation_run["eval_run_id"]  # type: ignore[index]
+    assert (rerun.connectors, rerun.contracts, rerun.runs, rerun.datasets, rerun.eval_runs) == (
         admin_rows(env, "SELECT count(*) FROM connector_instances WHERE tenant_id = %s", (tenant,)),
         admin_rows(env, "SELECT count(*) FROM contract_revisions WHERE tenant_id = %s", (tenant,)),
         admin_rows(env, "SELECT count(*) FROM runs WHERE tenant_id = %s", (tenant,)),
+        admin_rows(env, "SELECT count(*) FROM eval_datasets WHERE tenant_id = %s", (tenant,)),
+        admin_rows(env, "SELECT count(*) FROM eval_runs WHERE tenant_id = %s", (tenant,)),
     )
 
 

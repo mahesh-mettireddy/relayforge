@@ -41,8 +41,29 @@ class DemoSteps(Protocol):
         """As the resource-scoped publisher: publish the draft. Returns the published revision id."""
         ...
 
-    def eval_dataset(self, tenant_id: UUID) -> UUID | None:
-        """The newest evaluation dataset of the workspace, if the evaluation workflow created one."""
+    def ensure_eval_dataset(self, tenant_id: UUID, engineer_id: UUID) -> UUID | None:
+        """Register the owner-frozen evaluation dataset once and return its id. None when the deployment
+        mounts no dataset (nothing is invented in that case)."""
+        ...
+
+    def start_eval_run(
+        self, tenant_id: UUID, evaluator_id: UUID, dataset_id: UUID, revision_id: UUID
+    ) -> Mapping[str, object]:
+        """As the dataset-scoped evaluator: request one OFFLINE evaluation run through the evaluation API
+        store with the owner's declared thresholds. The worker executes it. Returns `eval_run_id`."""
+        ...
+
+    def await_eval_run(
+        self, tenant_id: UUID, eval_run_id: UUID, *, wait_seconds: float
+    ) -> Mapping[str, object]:
+        """Wait (bounded) for the run to end. Returns `state` and the stored `verdict`, as persisted."""
+        ...
+
+    def activate(
+        self, tenant_id: UUID, activator_id: UUID, revision_id: UUID, eval_run_id: UUID
+    ) -> Mapping[str, object]:
+        """As the contract-scoped activator: publish a live activation backed by the evaluation run. The store
+        refuses it unless the run qualifies. Returns the activation id or raises ProvisioningRefused."""
         ...
 
     def start_run(self, tenant_id: UUID, operator_id: UUID, revision_id: UUID) -> Mapping[str, object]:

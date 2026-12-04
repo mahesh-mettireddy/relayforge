@@ -199,8 +199,10 @@ class WorkflowOrderTest(unittest.TestCase):
         self.check(job, "npx playwright test")
         validate = job.index("--validate-example-connector")
         self.assertLess(job.index("--register-sql-revision"), validate)
-        self.assertLess(job.index("compose.ci-sql.yml"), validate)
-        self.assertLess(validate, job.index("npx playwright test"))
+        self.assertLess(job.index("examples/compose.demo.yml"), validate)
+        seed = job.index("--seed-demo-workspace")
+        self.assertLess(validate, seed)
+        self.assertLess(seed, job.index("npx playwright test"))
 
     def test_integration(self):
         self.check(self.job("ci-integration.yml", "\n  integration:\n", "\n  examples:"), "pytest ../tests/integration/stack")

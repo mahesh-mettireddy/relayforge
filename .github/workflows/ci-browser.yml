@@ -129,13 +129,21 @@ jobs:
         env:
           CI_SQL_REVISION: ${{ steps.ci-connector.outputs.connector_revision_id }}
         run: python3 scripts/ci/provision_ci_identity.py --register-sql-revision "$CI_SQL_REVISION"
-      - name: Attach the disposable SQL reader to the worker
-        run: docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.ci-sql.yml up -d --no-deps --no-build --wait --wait-timeout 90 worker
+      - name: Attach the disposable SQL reader, the synthetic file root and the evaluation inputs
+        # The demo override gives the worker the example reader secret, the read-only file root and the baseline
+        # process, and gives the API the owner's declared thresholds. Read-only mounts of synthetic data only.
+        run: docker compose -f deploy/compose/compose.yml -f examples/compose.demo.yml up -d --no-deps --no-build --wait --wait-timeout 120 worker api
       - name: Validate the registered SQL revision through Temporal
         env:
           CI_SQL_CONNECTOR: ${{ steps.ci-connector.outputs.connector_id }}
           CI_SQL_REVISION: ${{ steps.ci-connector.outputs.connector_revision_id }}
         run: python3 scripts/ci/check_ci_identity.py --validate-example-connector "$CI_SQL_CONNECTOR" "$CI_SQL_REVISION"
+      - name: Seed the demo workspace (real shadow run and persisted evaluation run, no fixtures)
+        # ensure-demo-workspace through the supported entry point: connectors, capabilities, versions, contract,
+        # scoped publisher, one deterministic shadow run and one evaluation run. Exports the real ids to GITHUB_ENV.
+        # Exits 3 when a step is NOT_AVAILABLE or the shadow run does not complete. An INCONCLUSIVE verdict is
+        # reported, not hidden: it leaves no activation, so the activations spec keeps failing.
+        run: python3 scripts/ci/provision_ci_identity.py --seed-demo-workspace --timeout 420
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc

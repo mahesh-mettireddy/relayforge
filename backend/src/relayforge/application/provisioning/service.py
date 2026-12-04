@@ -23,6 +23,8 @@ from relayforge.application.provisioning.roles import (
 )
 
 NOT_AVAILABLE = "NOT_AVAILABLE"
+NOT_ACTIVATED = "NOT_ACTIVATED"
+ACTIVATION_EVIDENCE_REFUSED = "DEMO_ACTIVATION_EVIDENCE_INCOMPLETE"
 SCOPED_ROLES_KEYS = frozenset(SCOPED_ROLE_GRANTS)
 DEFAULT_SCOPED_TTL_MINUTES = 60
 DEFAULT_VALIDATION_WAIT_SECONDS = 240.0
@@ -185,26 +187,6 @@ class ProvisioningService:
                 scoped.tenant_id, scoped.principal_id, prepared.contract_id, prepared.draft_id
             )
             report["contract_publish"] = {"status": "PUBLISHED", "revision_id": str(revision)}
-        if prepared.contract_id is not None and activator is not None:
-            bound = self.ensure_scoped_member(
-                workspace_slug=workspace_slug, identity=activator, role_key="activator",
-                resource_id=prepared.contract_id, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
-            )
-            out["activator"] = bound.to_json()
-        if evaluator is not None:
-            dataset = steps.eval_dataset(member.tenant_id) if prepared.contract_id is not None else None
-            if dataset is None:
-                report["evaluator"] = {
-                    "status": "DEFERRED",
-                    "reason": "an evaluator is bound to one evaluation dataset, and the evaluation workflow"
-                    " has not created one yet. Run this command again afterwards",
-                }
-            else:
-                bound_eval = self.ensure_scoped_member(
-                    workspace_slug=workspace_slug, identity=evaluator, role_key="evaluator",
-                    resource_id=dataset, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
-                )
-                out["evaluator"] = bound_eval.to_json()
         if not start_shadow_run:
             report["reconciliation_records"] = {
                 "status": "NOT_REQUESTED", "reason": "pass --start-shadow-run to admit the shadow run",
@@ -217,7 +199,86 @@ class ProvisioningService:
             run = steps.start_run(member.tenant_id, maker.principal_id, revision)
             report["reconciliation_records"] = dict(run)
             out["shadow_run_id"] = run["shadow_run_id"]
+        if evaluator is not None or activator is not None:
+            self._evaluate(
+                report, out, steps=steps, workspace_slug=workspace_slug, tenant_id=member.tenant_id,
+                engineer_id=member.principal_id, contract_id=prepared.contract_id, revision=revision,
+                evaluator=evaluator, activator=activator, wait_seconds=validation_wait_seconds,
+            )
         return out
+
+    def _evaluate(
+        self,
+        report: dict[str, object],
+        out: dict[str, object],
+        *,
+        steps: DemoSteps,
+        workspace_slug: str,
+        tenant_id: UUID,
+        engineer_id: UUID,
+        contract_id: UUID | None,
+        revision: UUID | None,
+        evaluator: Identity | None,
+        activator: Identity | None,
+        wait_seconds: float,
+    ) -> None:
+        """Evaluation record and activation, only through the evaluation and activation commands.
+
+        The dataset is the owner's frozen one, the run uses the owner's declared thresholds and the worker's
+        engine, and the activator publishes only when the stored verdict allows it. A verdict that is not
+        qualifying is reported as it is, and the activation then stays NOT_AVAILABLE with that reason."""
+        if contract_id is None or revision is None:
+            reason = "evaluation and activation need a published contract revision (see contract_publish)"
+            for name, who in (("evaluation_run", evaluator), ("activation", activator)):
+                if who is not None:
+                    report[name] = unavailable(reason)
+            return
+        bound_activator = None
+        if activator is not None:
+            bound_activator = self.ensure_scoped_member(
+                workspace_slug=workspace_slug, identity=activator, role_key="activator",
+                resource_id=contract_id, ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
+            )
+            out["activator"] = bound_activator.to_json()
+        dataset = steps.ensure_eval_dataset(tenant_id, engineer_id)
+        if dataset is None:
+            report["evaluation_run"] = {
+                "status": "NOT_CONFIGURED",
+                "reason": "no evaluation dataset or declared thresholds are mounted in this deployment",
+            }
+            if activator is not None:
+                report["activation"] = unavailable(
+                    "an activation needs a qualifying evaluation run, and none is configured"
+                )
+            return
+        eval_run: UUID | None = None
+        if evaluator is not None:
+            bound = self.ensure_scoped_member(
+                workspace_slug=workspace_slug, identity=evaluator, role_key="evaluator", resource_id=dataset,
+                ttl_minutes=DEFAULT_SCOPED_TTL_MINUTES,
+            )
+            out["evaluator"] = bound.to_json()
+            started = steps.start_eval_run(tenant_id, bound.principal_id, dataset, revision)
+            eval_run = UUID(str(started["eval_run_id"]))
+            ended = steps.await_eval_run(tenant_id, eval_run, wait_seconds=wait_seconds)
+            report["evaluation_run"] = {**started, **ended, "dataset_id": str(dataset)}
+            out["eval_run_id"] = str(eval_run)
+        if bound_activator is None:
+            return
+        if eval_run is None:
+            report["activation"] = unavailable("an activation needs an evaluator (--evaluator-dex-user-id)")
+            return
+        try:
+            activation = steps.activate(tenant_id, bound_activator.principal_id, revision, eval_run)
+        except ProvisioningRefused as refused:
+            if refused.code == ACTIVATION_EVIDENCE_REFUSED:
+                # A policy outcome, not a missing step: the stored verdict does not qualify, so no activation
+                # exists. It is reported with the verdict and never forced.
+                report["activation"] = {"status": NOT_ACTIVATED, "reason": refused.message}
+                return
+            report["activation"] = unavailable(f"{refused.code}: {refused.message}")
+            return
+        report["activation"] = dict(activation)
 
     @staticmethod
     def _unscoped_note(
