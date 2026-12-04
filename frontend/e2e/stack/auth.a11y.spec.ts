@@ -31,7 +31,10 @@ for (const theme of ["light", "dark"] as const) {
           await expect(page.getByTestId("mission-header")).toBeVisible();
         } else {
           await expect(page.getByRole("heading", { level: 1, name: "Context Inspector" })).toBeVisible();
-          await expect(page.getByTestId("inspector").or(page.getByText(/No context has been built/))).toBeVisible();
+          await expect(
+            page.getByRole("region", { name: "Budget composition" })
+              .or(page.getByText(/No context has been built/)),
+          ).toBeVisible();
         }
         const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
         expect(r.violations.map((v) => `${sub} ${v.id}: ${v.nodes.length}`)).toEqual([]);
