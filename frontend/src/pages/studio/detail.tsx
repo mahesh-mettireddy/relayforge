@@ -6,6 +6,7 @@ import { useApiMutation } from "../../api/hooks";
 import { objectField } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
+import { GatedL2 } from "../../components/GatedL2";
 import { KeyValue } from "../../components/KeyValue";
 import { EmptyState, ForbiddenState } from "../../components/PageState";
 import { Tabs } from "../../components/Tabs";
@@ -171,6 +172,7 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
             <button type="button" className={buttonCls} disabled={reasons[m] !== null} onClick={() => { setError(undefined); setFormError(undefined); setInputsError(undefined); setRefusal(undefined); setMode(m); }}>
               Start {m.replace("_", " ")} run
             </button>
+            {m === "live" && me?.release_profile === "l1-shadow" ? <GatedL2 feature="Governed execution (live run)" /> : null}
             {reasons[m] ? <DisabledReason>Not eligible: {reasons[m]}</DisabledReason> : <DisabledReason>Eligible according to the data above. The server decides when you start.{gates[m].notes.length ? ` ${gates[m].notes.join(" ")}` : ""}</DisabledReason>}
           </li>
         ))}

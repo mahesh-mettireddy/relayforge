@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { type ApiQueryResult, useApiQuery } from "../../api/hooks";
+import { GatedL2, useL2Gated } from "../../components/GatedL2";
 import { Skeleton } from "../../components/Skeleton";
 import { runPath, toRecord } from "../runs/runModel";
 
@@ -35,12 +36,13 @@ function missing<D>(q: ApiQueryResult<D>, none: string): string | undefined {
   return none;
 }
 
-function Step({ n, title, to, linkText, q, children }: { n: number; title: string; to: string | undefined; linkText: string; q?: ApiQueryResult<unknown>; children: ReactNode }) {
+function Step({ n, title, why, to, linkText, q, children }: { n: number; title: string; why: string; to: string | undefined; linkText: string; q?: ApiQueryResult<unknown>; children: ReactNode }) {
   const loading = q?.isPending ?? false;
   return (
     <li className="rounded-md border border-line p-3" data-journey-step={n}>
       <div className="text-sm text-muted">Step {n}</div>
       <h3 className="text-base font-semibold">{title}</h3>
+      <p className="mt-1 text-sm text-muted" data-journey-why>{why}</p>
       <div className="mt-1 text-sm">{loading ? <Skeleton className="h-4 w-40" /> : children}</div>
       {to ? <Link className="mt-2 inline-flex min-h-8 items-center underline" to={to}>{linkText}</Link> : null}
     </li>
@@ -48,6 +50,7 @@ function Step({ n, title, to, linkText, q, children }: { n: number; title: strin
 }
 
 export default function GuidedJourney() {
+  const l2Gated = useL2Gated();
   const connectors = useApiQuery({ key: ["GET", "/v1/connectors", { overview: true }], fetcher: (c, signal) => c.GET("/v1/connectors", { params: { query: { limit: 50 } }, signal }), refetchInterval: POLL_MS });
   const contracts = useApiQuery({ key: ["GET", "/v1/contracts", { journey: true }], fetcher: (c, signal) => c.GET("/v1/contracts", { params: { query: { limit: 50 } }, signal }), refetchInterval: POLL_MS });
   const runs = useApiQuery({ key: ["GET", "/v1/runs", { journey: true }], fetcher: (c, signal) => c.GET("/v1/runs", { params: { query: { limit: 50 } }, signal }), refetchInterval: POLL_MS });
@@ -67,37 +70,38 @@ export default function GuidedJourney() {
   const auditNote = runId === undefined ? "Available once a Shadow run exists." : missing(audit, "") || (audit.data && audit.data.items.length > 0 ? "Decisions are recorded for this run." : "No audit event is recorded for this run yet.");
 
   return (
-    <section aria-label="Explore Financial Reconciliation" className="mb-6 rounded-md border-2 border-line bg-surface p-4" data-testid="guided-journey">
+    <section aria-label="Explore Financial Reconciliation" className="mb-6 rounded-md border-2 border-focus bg-surface p-4" data-testid="guided-journey">
       <h2 className="text-lg font-semibold">Explore Financial Reconciliation</h2>
       <p className="mt-1 text-sm text-muted">
         A read-only Shadow journey over synthetic data: from the connector to the audit trail. Each step shows what this workspace holds now.
         Shadow runs compare, they never write to a system of record.
       </p>
       <ol className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Journey steps">
-        <Step n={1} title="Forge Registry connector" to={connector ? `/connectors/${encodeURIComponent(connector.id)}` : "/connectors"} linkText={connector ? "Open the connector" : "Open Forge Registry"} q={connectors}>
+        <Step n={1} title="Forge Registry connector" why="Your existing system, connected read-only." to={connector ? `/connectors/${encodeURIComponent(connector.id)}` : "/connectors"} linkText={connector ? "Open the connector" : "Open Forge Registry"} q={connectors}>
           {connector ? <>{connector.label}, lifecycle <span className="mono">{connector.state ?? "UNKNOWN"}</span></> : missing(connectors, "No connector is registered yet.")}
         </Step>
-        <Step n={2} title="Workflow Studio contract" to={contract ? `/workflows/${encodeURIComponent(contract.id)}` : "/workflows"} linkText={contract ? "Open the contract" : "Open Workflow Studio"} q={contracts}>
+        <Step n={2} title="Workflow Studio contract" why="The agreed rules the reconciliation must follow." to={contract ? `/workflows/${encodeURIComponent(contract.id)}` : "/workflows"} linkText={contract ? "Open the contract" : "Open Workflow Studio"} q={contracts}>
           {contract ? contract.label : missing(contracts, "No contract exists yet.")}
         </Step>
-        <Step n={3} title="Run Explorer: latest Shadow run" to={runId ? runPath(runId) : "/runs"} linkText={runId ? "Open the run" : "Open Run Explorer"} q={runs}>
+        <Step n={3} title="Run Explorer: latest Shadow run" why="Compare the legacy result with the RelayForge candidate, and see any discrepancy." to={runId ? runPath(runId) : "/runs"} linkText={runId ? "Open the run" : "Open Run Explorer"} q={runs}>
           {runId ? <>Run <span className="mono">{runId}</span>, status <span className="mono">{text(run?.status) ?? "UNKNOWN"}</span></> : missing(runs, "No Shadow run exists yet.")}
         </Step>
-        <Step n={4} title="Mission Control" to={runId ? `${runPath(runId)}/mission` : undefined} linkText="Open Mission Control" q={runs}>
+        <Step n={4} title="Mission Control" why="Watch what the run did, step by step." to={runId ? `${runPath(runId)}/mission` : undefined} linkText="Open Mission Control" q={runs}>
           {runId ? "Execution graph and durable timeline of the same run." : "Needs a Shadow run (step 3)."}
         </Step>
-        <Step n={5} title="Context Inspector" to={runId ? `${runPath(runId)}/context` : undefined} linkText="Open Context Inspector" q={runs}>
+        <Step n={5} title="Context Inspector" why="See exactly which data and sources the run used." to={runId ? `${runPath(runId)}/context` : undefined} linkText="Open Context Inspector" q={runs}>
           {runId ? "What the run was given, with token figures marked estimated or unknown." : "Needs a Shadow run (step 3)."}
         </Step>
-        <Step n={6} title="Evaluation Lab" to="/evaluations" linkText="Open Evaluation Lab" q={evals}>
+        <Step n={6} title="Evaluation Lab" why="Evidence that the candidate is accurate before anyone relies on it." to="/evaluations" linkText="Open Evaluation Lab" q={evals}>
           {evaluation ? <>Latest evaluation {evaluation.label}, state <span className="mono">{evaluation.state ?? "UNKNOWN"}</span></> : missing(evals, "No evaluation run is recorded yet.")}
         </Step>
-        <Step n={7} title="Governance audit" to="/governance" linkText="Open Governance" q={runId ? audit : undefined}>
+        <Step n={7} title="Governance audit" why="The policy outcomes and decisions, recorded for review." to="/governance" linkText="Open Governance" q={runId ? audit : undefined}>
           {auditNote}
         </Step>
         <li className="rounded-md border border-dashed border-line p-3 text-sm text-muted" data-journey-step="next">
           <h3 className="text-base font-semibold text-fg">Not part of this release</h3>
           Activation, approval and governed execution belong to the L2 release and stay closed until the write gate is open.
+          {l2Gated ? <GatedL2 /> : null}
         </li>
       </ol>
       <p className="mt-3 text-sm text-muted">Start a fresh demo with <code className="mono">scripts/demo/reset.sh --yes</code> then <code className="mono">scripts/demo/up.sh</code> on the host. The application has no global reset.</p>

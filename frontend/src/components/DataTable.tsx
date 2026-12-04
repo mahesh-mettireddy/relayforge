@@ -12,6 +12,7 @@ export function DataTable<T>({
   caption,
   getRowId,
   onRowActivate,
+  rowClassName,
   emptyTitle = "Nothing to show",
   emptyReason,
 }: {
@@ -20,6 +21,8 @@ export function DataTable<T>({
   caption: string;
   getRowId?: (row: T) => string;
   onRowActivate?: (row: T) => void;
+  /** Extra classes for a row, for example to highlight a discrepancy. Never the only cue: pair it with text. */
+  rowClassName?: (row: T) => string | undefined;
   emptyTitle?: string;
   emptyReason?: string;
 }) {
@@ -71,7 +74,7 @@ export function DataTable<T>({
           {table.getRowModel().rows.map((row) => (
             <tr
               key={row.id}
-              className={`border-t border-line ${onRowActivate ? "cursor-pointer hover:bg-raised" : ""}`}
+              className={`border-t border-line ${onRowActivate ? "cursor-pointer hover:bg-raised" : ""} ${rowClassName?.(row.original) ?? ""}`}
               {...(onRowActivate ? { onClick: () => onRowActivate(row.original) } : {})}
             >
               {row.getVisibleCells().map((c) => (

@@ -28,6 +28,8 @@ export const STATUSES = {
   paused: { label: "Paused", tone: "neutral", Icon: Pause },
   cancelled: { label: "Cancelled", tone: "neutral", Icon: Ban },
   expired: { label: "Expired", tone: "neutral", Icon: Ban },
+  currency_mismatch: { label: "Currency mismatch", tone: "danger", Icon: TriangleAlert },
+  gated: { label: "Gated", tone: "neutral", Icon: Ban },
   stale: { label: "Stale", tone: "waiting", Icon: History },
 } as const satisfies Record<string, { label: string; tone: Tone; Icon: LucideIcon }>;
 

@@ -26,6 +26,15 @@ const full = {
 };
 
 describe("Overview", () => {
+  it("leads with the tagline and the guided journey, with a one-line explanation per step", async () => {
+    renderRuntime(<OverviewPage />, { path: "/", backend: { routes: full } });
+    const hero = screen.getByTestId("hero");
+    expect(within(hero).getByText("Keep your systems. Add intelligence. Retain control.")).toBeInTheDocument();
+    const journey = screen.getByTestId("guided-journey");
+    expect(hero.compareDocumentPosition(journey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(journey.querySelectorAll("[data-journey-why]").length).toBe(7);
+  });
+
   it("shows loading, then measured values with window and sample size, and unknown as Unknown", async () => {
     renderRuntime(<OverviewPage />, { path: "/", backend: { routes: full } });
     expect(screen.getAllByText(/Loading/).length).toBeGreaterThan(0);

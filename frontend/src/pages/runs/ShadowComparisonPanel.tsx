@@ -2,14 +2,26 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useApiQuery } from "../../api/hooks";
 import { DataTable } from "../../components/DataTable";
 import { KeyValue } from "../../components/KeyValue";
+import { StatusBadge } from "../../components/StatusBadge";
 import { artifactDownloadHref, QueryBoundary, toSafeArtifact, type SafeArtifact } from "./runModel";
 import { advisoryName, CANDIDATE_NAME, type ComparisonView, type DisagreementRow, parseComparison, parseShadowAdvisory, REPORT_NAME, totalDifference } from "./shadowModel";
 
+export const LEGACY_LABEL = "Legacy baseline (existing process)";
+export const CANDIDATE_LABEL = "RelayForge candidate";
+const CURRENCY = "currency_mismatch";
+const isCurrency = (r: DisagreementRow) => r.baseline === CURRENCY || r.candidate === CURRENCY || r.kind === CURRENCY;
+
 const disagreementColumns: ColumnDef<DisagreementRow, unknown>[] = [
   { id: "key", header: "Record", accessorFn: (r) => r.key },
+  {
+    id: "category",
+    header: "Category",
+    accessorFn: (r) => (isCurrency(r) ? CURRENCY : r.candidate),
+    cell: ({ row }) => (isCurrency(row.original) ? <StatusBadge status="currency_mismatch" /> : <span className="mono">{row.original.candidate}</span>),
+  },
   { id: "kind", header: "Difference", accessorFn: (r) => r.kind },
-  { id: "baseline", header: "Baseline", accessorFn: (r) => r.baseline },
-  { id: "candidate", header: "Candidate", accessorFn: (r) => r.candidate },
+  { id: "baseline", header: LEGACY_LABEL, accessorFn: (r) => r.baseline },
+  { id: "candidate", header: CANDIDATE_LABEL, accessorFn: (r) => r.candidate },
   { id: "detail", header: "Detail", accessorFn: (r) => r.detail ?? "" },
 ];
 
@@ -19,8 +31,8 @@ type CountRow = ReturnType<typeof countRows>[number];
 
 const countColumns: ColumnDef<CountRow, unknown>[] = [
   { id: "category", header: "Category", accessorFn: (r) => r.category },
-  { id: "baseline", header: "Baseline", accessorFn: (r) => (r.baseline === undefined ? "UNKNOWN" : r.baseline) },
-  { id: "candidate", header: "Candidate", accessorFn: (r) => (r.candidate === undefined ? "UNKNOWN" : r.candidate) },
+  { id: "baseline", header: LEGACY_LABEL, accessorFn: (r) => (r.baseline === undefined ? "UNKNOWN" : r.baseline) },
+  { id: "candidate", header: CANDIDATE_LABEL, accessorFn: (r) => (r.candidate === undefined ? "UNKNOWN" : r.candidate) },
 ];
 
 function useStoredText(artifactId: string | undefined, runId: string, name: string) {
@@ -52,8 +64,8 @@ function Advisory({ runId, view, artifact }: { runId: string; view: ComparisonVi
   );
 }
 
-function Report({ runId, report, candidate, produced, provenanceOnly }: {
-  runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined;
+function Report({ runId, report, candidate, produced, provenanceOnly, shadowMode }: {
+  shadowMode: boolean; runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined;
   produced: SafeArtifact[]; provenanceOnly: boolean;
 }) {
   const reportText = useStoredText(report.id, runId, REPORT_NAME);
@@ -83,7 +95,7 @@ function Report({ runId, report, candidate, produced, provenanceOnly }: {
         const total = candidate ? (candidateText.data === undefined ? undefined : totalDifference(String(candidateText.data))) : undefined;
         const name = advisoryName(view);
         return <>
-          <ReportView view={view} total={total} totalPending={candidate !== undefined && candidateText.isLoading} />
+          <ReportView shadowMode={shadowMode} view={view} total={total} totalPending={candidate !== undefined && candidateText.isLoading} />
           <Advisory runId={runId} view={view} artifact={name ? produced.find((a) => a.name === name) : undefined} />
         </>;
       }}
@@ -91,10 +103,28 @@ function Report({ runId, report, candidate, produced, provenanceOnly }: {
   );
 }
 
-function ReportView({ view, total, totalPending }: { view: ComparisonView; total: string | undefined; totalPending: boolean }) {
+function ReportView({ view, total, totalPending, shadowMode }: { view: ComparisonView; total: string | undefined; totalPending: boolean; shadowMode: boolean }) {
   const rows = countRows(view.baselineCounts, view.candidateCounts);
+  const currencyRows = view.disagreements.filter(isCurrency).length;
+  // Shown only when the stored report itself says zero write capabilities and the run API says SHADOW.
+  const unchanged = shadowMode && view.writeCapabilities === 0;
   return (
     <div className="grid gap-4" data-testid="shadow-comparison">
+      <p className="text-sm text-muted">
+        Two results over the same input. <strong>{LEGACY_LABEL}</strong> is what your current process produced. <strong>{CANDIDATE_LABEL}</strong> is what RelayForge computed beside it. Only the differences below need review.
+      </p>
+      {unchanged ? (
+        <p data-testid="ledger-unchanged" className="inline-flex items-center gap-2 text-sm">
+          <StatusBadge status="verified" />
+          <span>Original ledger unchanged: shadow mode, 0 writes</span>
+        </p>
+      ) : null}
+      {currencyRows > 0 ? (
+        <p role="status" data-testid="currency-alert" className="flex items-center gap-2 rounded-md border border-danger p-2 text-sm">
+          <StatusBadge status="currency_mismatch" />
+          <span>{currencyRows} {currencyRows === 1 ? "record has" : "records have"} a currency mismatch between the two sides.</span>
+        </p>
+      ) : null}
       <KeyValue
         items={[
           { label: "Outcome", value: <strong>{view.outcome}</strong> },
@@ -111,7 +141,7 @@ function ReportView({ view, total, totalPending }: { view: ComparisonView; total
         ]}
       />
       <DataTable columns={countColumns} data={rows} caption="Counts by category" getRowId={(r) => r.category} emptyTitle="No counts" emptyReason="The report holds no category counts." />
-      <DataTable columns={disagreementColumns} data={view.disagreements} caption="Records where the candidate and the baseline differ" getRowId={(r) => `${r.key}:${r.kind}`} emptyTitle="No differences" emptyReason="The candidate and the baseline agree on every compared record." />
+      <DataTable columns={disagreementColumns} data={view.disagreements} caption="Records where the candidate and the baseline differ" getRowId={(r) => `${r.key}:${r.kind}`} rowClassName={(r) => (isCurrency(r) ? "border-l-4 border-l-danger bg-raised" : undefined)} emptyTitle="No differences" emptyReason="The candidate and the baseline agree on every compared record." />
     </div>
   );
 }
@@ -122,6 +152,12 @@ export function ShadowComparisonPanel({ runId, provenanceOnly = false }: { runId
     key: ["GET", "/v1/runs/{id}/artifacts", { id: runId, purpose: "comparison" }],
     fetcher: (client, signal) => client.GET("/v1/runs/{id}/artifacts", { params: { path: { id: runId }, query: { limit: 200 } }, signal }),
   });
+  const run = useApiQuery({
+    key: ["GET", "/v1/runs/{id}", { id: runId, purpose: "shadow-mode" }],
+    enabled: !provenanceOnly,
+    fetcher: (client, signal) => client.GET("/v1/runs/{id}", { params: { path: { id: runId } }, signal }),
+  });
+  const shadowMode = String((run.data as { mode?: unknown } | undefined)?.mode).toLowerCase() === "shadow";
   return (
     <QueryBoundary query={listed} endpoint="GET /v1/runs/{id}/artifacts" label="Comparison">
       {(page) => {
@@ -134,7 +170,7 @@ export function ShadowComparisonPanel({ runId, provenanceOnly = false }: { runId
         const produced = provenanceOnly ? [] : page.items
           .filter((artifact) => artifact.source_run_id === runId && artifact.kind === "REPORT" && artifact.state === "ACTIVE")
           .map(toSafeArtifact).filter((artifact): artifact is SafeArtifact => artifact !== undefined);
-        return <Report runId={runId} report={report} candidate={provenanceOnly ? undefined : items.find((a) => a.name === CANDIDATE_NAME)} produced={produced} provenanceOnly={provenanceOnly} />;
+        return <Report shadowMode={shadowMode} runId={runId} report={report} candidate={provenanceOnly ? undefined : items.find((a) => a.name === CANDIDATE_NAME)} produced={produced} provenanceOnly={provenanceOnly} />;
       }}
     </QueryBoundary>
   );
