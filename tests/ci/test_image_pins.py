@@ -50,12 +50,18 @@ class ImagePins(unittest.TestCase):
         self.assertIn("--require-hashes", text)
         self.assertEqual(text.count("USER 10001"), 2)
 
-    def test_caddy_rebuild_uses_the_official_builder_and_only_replaces_x_net(self):
+    def test_caddy_rebuild_uses_the_official_builder_and_only_replaces_x_net_and_smallstep_certificates(self):
         text = (ROOT / "deploy/docker/caddy.Dockerfile").read_text()
         self.assertRegex(text, r"(?m)^FROM caddy:2\.11\.9-builder-alpine@sha256:[0-9a-f]{64} AS build$")
         self.assertRegex(text, r"(?m)^FROM caddy:2\.11\.9-alpine@sha256:[0-9a-f]{64}$")
         build = re.search(r"xcaddy build (.*?)--output", text, re.S).group(1)
-        self.assertEqual(build.split(), ["v2.11.9", "--replace", "golang.org/x/net=golang.org/x/net@v0.62.0"])
+        self.assertEqual(build.replace("\\\n", " ").split(),
+                         ["v2.11.9",
+                          "--replace", "golang.org/x/net=golang.org/x/net@v0.62.0",
+                          "--replace", "github.com/smallstep/certificates="
+                                       "github.com/smallstep/certificates@v0.30.3-0.20261105213751-6d5a251fbe01"])
+        # CVE-2026-116587: the build must prove go-jose/v3 is gone
+        self.assertIn("! go version -m /tmp/caddy | grep -q 'go-jose/go-jose/v3'", text)
         self.assertNotIn("--with", text)
         self.assertIn('test -z "$(getcap /usr/bin/caddy)"', text)
 
