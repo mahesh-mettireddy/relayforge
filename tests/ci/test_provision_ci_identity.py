@@ -165,6 +165,96 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual((ns.profile, ns.role, ns.workspace, ns.member_dex_user_id), ("ci", "operator", "ci-workspace", UID))
 
 
+PUBLISHER = str(uuid.uuid5(uuid.UUID(UID), "publisher-login"))
+AUTHOR = str(uuid.uuid5(uuid.UUID(UID), "author"))
+PUBLISH_ENV = {"E2E_DEX_USER_ID": UID, "E2E_AUTHOR_DEX_USER_ID": AUTHOR, "E2E_PUBLISHER_DEX_USER_ID": PUBLISHER}
+
+
+class PublisherCommandTest(unittest.TestCase):
+    def test_binds_a_separate_publisher_to_one_contract_with_a_short_ttl(self):
+        contract = str(uuid.uuid4())
+        command = prov.build_publisher_command(PUBLISH_ENV, contract)
+        tail = command[command.index("ensure-scoped-member"):]
+        self.assertEqual(tail, [
+            "ensure-scoped-member", "--profile", "ci", "--issuer", prov.DEFAULT_ISSUER,
+            "--dex-user-id", PUBLISHER, "--email", dex.PUBLISHER_EMAIL,
+            "--workspace", "ci-workspace", "--role", "publisher",
+            "--resource-id", contract, "--ttl-minutes", str(prov.PUBLISHER_TTL_MINUTES),
+        ])
+        self.assertLessEqual(prov.PUBLISHER_TTL_MINUTES, 480)
+
+    def test_the_publisher_is_never_the_operator_the_author_or_a_derived_seed_role(self):
+        for taken in (UID, AUTHOR, prov.seed_identities(PUBLISH_ENV)["publisher"]):
+            with self.assertRaises(SystemExit, msg=taken):
+                prov.build_publisher_command({**PUBLISH_ENV, "E2E_PUBLISHER_DEX_USER_ID": taken}, str(uuid.uuid4()))
+        with self.assertRaises(SystemExit):
+            prov.build_publisher_command({**PUBLISH_ENV, "DEX_ISSUER": "http://localhost:9/dex"}, str(uuid.uuid4()))
+        with self.assertRaises(SystemExit):
+            prov.build_publisher_command(PUBLISH_ENV, "not-a-uuid")
+
+    def test_flags_are_accepted_by_the_backend_parser(self):
+        entry = ROOT / "backend/src/relayforge/entrypoints/provisioning.py"
+        if not entry.exists():
+            self.skipTest("no provisioning entry point on this branch")
+        sys.path.insert(0, str(ROOT / "backend/src"))
+        try:
+            try:
+                from relayforge.entrypoints.provisioning import build_parser
+            except ModuleNotFoundError as err:
+                if err.name != "psycopg" or os.environ.get("RF_REQUIRE_BACKEND") == "1":
+                    raise
+                self.skipTest("psycopg is not installed in this interpreter (plain-python docs job)")
+        finally:
+            sys.path.remove(str(ROOT / "backend/src"))
+        command = prov.build_publisher_command(PUBLISH_ENV, str(uuid.uuid4()))
+        ns = build_parser().parse_args(command[command.index("ensure-scoped-member"):])
+        self.assertEqual((ns.role, ns.workspace, ns.member_dex_user_id), ("publisher", "ci-workspace", PUBLISHER))
+
+
+class PublishFixtureApi:
+    """The engineer's API: reads the published demo contract and drafts a disposable one."""
+
+    def __init__(self, published="rev-1", created_draft=True):
+        self.calls, self.published, self.created_draft = [], published, created_draft
+        self.draft = {k: {"k": k} for k in prov.DRAFT_FIELDS}
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == "/v1/contracts/c-1":
+            return 200, {"id": "c-1", "latest_published_revision_id": self.published}
+        if path == "/v1/contracts/c-1/revisions/rev-1":
+            return 200, {**self.draft, "id": "rev-1", "state": "PUBLISHED", "content_hash": "f" * 64}
+        if (method, path) == ("POST", "/v1/contracts"):
+            return 201, {"id": CONTRACT, "draft_revision_id": str(uuid.uuid4()) if self.created_draft else None}
+        return 500, {}
+
+
+CONTRACT = str(uuid.uuid4())
+
+
+class SeedPublishFixtureTest(unittest.TestCase):
+    def test_drafts_a_disposable_contract_from_the_published_one_and_binds_the_publisher(self):
+        api, ran = PublishFixtureApi(), []
+        out = prov.seed_publish_fixture(api, "c-1", lambda c: ran.append(c) or 0, PUBLISH_ENV)
+        self.assertEqual(out, {"E2E_PUBLISH_CONTRACT_ID": CONTRACT})
+        post = next(c for c in api.calls if c[0] == "POST")
+        self.assertEqual(set(post[2]["draft"]), set(prov.DRAFT_FIELDS))
+        self.assertTrue(post[2]["name"].startswith("CI publish check "))
+        self.assertEqual(len(ran), 1)
+        self.assertEqual(ran[0][ran[0].index("--resource-id") + 1], CONTRACT)
+        self.assertEqual(ran[0][ran[0].index("--role") + 1], "publisher")
+        self.assertFalse([c for c in api.calls if c[1].endswith("/publish")], "the seed never publishes")
+
+    def test_stops_without_a_published_source_a_draft_or_a_publisher(self):
+        with self.assertRaises(SystemExit):
+            prov.seed_publish_fixture(PublishFixtureApi(published=None), "c-1", lambda c: 0, PUBLISH_ENV)
+        with self.assertRaises(SystemExit):
+            prov.seed_publish_fixture(PublishFixtureApi(created_draft=False), "c-1", lambda c: 0, PUBLISH_ENV)
+        with self.assertRaises(SystemExit) as raised:
+            prov.seed_publish_fixture(PublishFixtureApi(), "c-1", lambda c: 2, PUBLISH_ENV)
+        self.assertIn("exit 2", str(raised.exception))
+
+
 class FakeApi:
     """Records the calls of the L1 seed and answers like the API contract (api_040, api_043, api_044)."""
 
@@ -202,6 +292,7 @@ class SeedL1FixturesTest(unittest.TestCase):
         self.assertEqual(commands, ["PAUSE", "RESUME"])
         self.assertTrue(any(c[1].endswith("/cancel") for c in api.calls))
         self.assertEqual(out["E2E_ALLOW_MUTATION"], "1")
+        self.assertEqual(out["E2E_BIND_SQL_READ"], "1")
         self.assertNotEqual(out["E2E_COMMAND_RUN_ID"], out["E2E_CANCEL_RUN_ID"])
         self.assertEqual(out["E2E_CONNECTOR_JSON"], '{"name":"n"}')
         uuid.UUID(out["E2E_COMMAND_RUN_ID"])
@@ -267,6 +358,39 @@ class MakeDexIdentityTest(unittest.TestCase):
                     [line for line in out.getvalue().splitlines() if password in line],
                     [f"::add-mask::{password}"],
                 )
+
+
+class MakeDexPublisherTest(unittest.TestCase):
+    def test_the_publisher_is_a_separate_masked_identity_with_its_own_password(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg, env = pathlib.Path(d, "dex.yaml"), pathlib.Path(d, "env")
+            cfg.write_text("issuer: x\nenablePasswordDB: false\nconnectors:\n  - id: mock\nstorage:\n  type: memory\n")
+            env.write_text("")
+            out = StringIO()
+            argv, sys.argv = sys.argv, [
+                "x", "--config", str(cfg), "--github-env", str(env),
+                "--with-connector-author", "--with-auditor", "--with-publisher",
+            ]
+            try:
+                with redirect_stdout(out):
+                    self.assertEqual(dex.main(), 0)
+            finally:
+                sys.argv = argv
+            values = dict(line.split("=", 1) for line in env.read_text().splitlines())
+            ids = {values[k] for k in ("E2E_DEX_USER_ID", "E2E_AUTHOR_DEX_USER_ID", "E2E_AUDITOR_DEX_USER_ID", "E2E_PUBLISHER_DEX_USER_ID")}
+            self.assertEqual(len(ids), 4)
+            self.assertEqual(values["E2E_PUBLISHER_USER"], dex.PUBLISHER_EMAIL)
+            self.assertIn(f"userID: {values['E2E_PUBLISHER_DEX_USER_ID']}", cfg.read_text())
+            passwords = {values[k] for k in ("E2E_PASSWORD", "E2E_AUTHOR_PASSWORD", "E2E_AUDITOR_PASSWORD", "E2E_PUBLISHER_PASSWORD")}
+            self.assertEqual(len(passwords), 4)
+            for password in passwords:
+                self.assertNotIn(password, cfg.read_text())
+                self.assertEqual([x for x in out.getvalue().splitlines() if password in x], [f"::add-mask::{password}"])
+
+    def test_the_browser_job_creates_and_scrubs_the_publisher(self):
+        text = (ROOT / ".github/workflows/ci-browser.yml").read_text()
+        self.assertIn("make_dex_identity.py --config .ci-secrets/dex_config.yaml --with-connector-author --with-auditor --with-publisher", text)
+        self.assertEqual(text.count("--scrub-env E2E_PUBLISHER_PASSWORD"), 2)
 
 
 class WorkflowOrderTest(unittest.TestCase):

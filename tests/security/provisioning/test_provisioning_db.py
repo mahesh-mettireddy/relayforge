@@ -399,6 +399,44 @@ def test_cli_binds_only_the_current_synthetic_sql_read_revision(env):  # type: i
         ).fetchone() == (1,)
 
 
+def test_cli_binds_the_disposable_connector_the_browser_spec_registers(env):  # type: ignore[no-untyped-def]
+    from relayforge.application.provisioning.ci_fixture import sql_manifest
+    from relayforge.infrastructure.db.connector_store import ConnectorStore
+    from relayforge.infrastructure.db.mutations import Caller
+
+    uid = str(uuid.uuid4())
+    settings = environ(env)
+    member = cli.run(member_argv("ci-workspace", user_id=uid, role="integration_engineer"), settings)
+    caller = Caller(uuid.UUID(str(member["workspace_id"])), uuid.UUID(str(member["principal_id"])), "ci-read-test")
+    store = ConnectorStore(lambda: psycopg.connect(env.dsn["rf_api"]))
+
+    def register(name: str) -> str:
+        created = store.create_connector(caller, str(uuid.uuid4()), {
+            "name": name, "protocol": "SQL", "config": sql_manifest(),
+            "read_secret_ref": {"provider": "file", "ref": "example_pg_reader"},
+            "network_scopes": ["example-postgres:5432"],
+        })
+        assert created.status == 201
+        return str(created.body["latest_revision"]["id"])
+
+    def bind(revision: str) -> dict:
+        return cli.run([
+            "register-ci-sql-read", "--profile", "ci", "--issuer", ISSUER, "--workspace", "ci-workspace",
+            "--dex-user-id", uid, "--revision-id", revision,
+        ], settings)
+
+    with pytest.raises(ProvisioningRefused, match="synthetic connector"):
+        bind(register("Another SQL connector"))
+    with pytest.raises(ProvisioningRefused, match="synthetic connector"):
+        bind(register("CI example ledger-not-a-uuid"))
+    result = bind(register(f"CI example ledger-{uuid.uuid4()}"))
+    with psycopg.connect(env.dsn["rf_admin"]) as conn:
+        assert conn.execute(
+            "SELECT effect_class, credential_class FROM capabilities WHERE tenant_id = %s AND id = %s",
+            (caller.tenant_id, result["capability_id"]),
+        ).fetchone() == ("READ", "READ")
+
+
 def test_worker_fixture_query_has_no_binding_for_unknown_run(env):  # type: ignore[no-untyped-def]
     from unittest.mock import MagicMock
 

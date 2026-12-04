@@ -35,6 +35,9 @@ from relayforge.infrastructure.db.tenant_context import tenant_transaction
 
 ConnectionProvider = Callable[[], AbstractContextManager["psycopg.Connection[TupleRow]"]]
 
+# The fixed CI connector, or a disposable one the browser spec registers through the API with a random suffix.
+CI_DISPOSABLE_NAME = r"^CI example ledger-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
 
 class PgProvisioningRepository:
     def __init__(self, connect: ConnectionProvider) -> None:
@@ -63,8 +66,8 @@ class PgProvisioningRepository:
                     "SELECT c.id FROM connector_instances c JOIN connector_revisions r"
                     " ON r.tenant_id = c.tenant_id AND r.connector_id = c.id"
                     " WHERE c.tenant_id = %s AND r.id = %s AND c.protocol = 'SQL'"
-                    " AND c.name = 'CI example ledger' FOR UPDATE OF c",
-                    (tenant_id, revision_id),
+                    " AND (c.name = 'CI example ledger' OR c.name ~ %s) FOR UPDATE OF c",
+                    (tenant_id, revision_id, CI_DISPOSABLE_NAME),
                 ).fetchone()
                 if connector is None:
                     raise ProvisioningRefused("CI_CONNECTOR_MISSING", "the synthetic connector was not found")

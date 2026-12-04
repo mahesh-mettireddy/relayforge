@@ -20,7 +20,7 @@ export interface LiveTally {
 export const MIN_PASSES: Record<string, number> = {
   "auth.session.spec.ts": 1,
   "auth.session-lifecycle.spec.ts": 2,
-  "auth.config.spec.ts": 4,
+  "auth.config.spec.ts": 5,
   "auth.runs.spec.ts": 9,
 };
 
@@ -28,10 +28,7 @@ export const MIN_PASSES: Record<string, number> = {
  * L1 specs that cannot run yet, named by `file::title`. Each entry is printed in the job summary on every run and
  * must name what is missing. An unlisted L1 skip fails the run. Remove an entry when its precondition is seeded.
  */
-export const KNOWN_L1_GAPS: Record<string, string> = {
-  "auth.config.spec.ts::workflows: publish a contract revision (api_026) only with a current draft":
-    "contract:publish is a resource-scoped grant held only by the scoped publisher, which has no login credential in the CI stack. The seed cannot give the browser user a publishable disposable draft without changing role provisioning (SEC-27).",
-};
+export const KNOWN_L1_GAPS: Record<string, string> = {};
 
 // Only emit checked-in step names. Assertion errors can contain authenticated page data.
 const SAFE_FAILURE_STEPS = new Set([

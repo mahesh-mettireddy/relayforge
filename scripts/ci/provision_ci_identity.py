@@ -112,6 +112,14 @@ def build_command(
     ]
 
 
+PUBLISHER_EMAIL = "ci-publisher@example.test"
+PUBLISHER_TTL_MINUTES = 240
+DRAFT_FIELDS = (
+    "input_schema", "output_schema", "business_assertions", "budgets", "default_mode", "approval_policy",
+    "evaluation_requirements", "step_graph", "capability_ids", "prompt_version_id", "model_profile_id",
+    "policy_version_id", "privacy_version_id",
+)  # fmt: skip
+
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples" / "financial-reconciliation"
 EVALS = ROOT / "evals" / "financial-reconciliation"
@@ -155,6 +163,65 @@ def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> li
         "migrate",
         "-ec", SEED_WRAPPER, "provisioning", *args,
     ]
+
+
+def build_publisher_command(env: Mapping[str, str], contract_id: str) -> list[str]:
+    """ensure-scoped-member for the disposable CI publisher, bound to one contract. The publisher is a separate
+    Dex identity: not the operator, not the author, and not the seed's login-less derived publisher."""
+    issuer = env.get("DEX_ISSUER") or DEFAULT_ISSUER
+    if issuer != DEFAULT_ISSUER:
+        raise SystemExit("the CI publisher requires the exact synthetic issuer")
+    try:
+        resource = str(uuid.UUID(contract_id))
+    except ValueError:
+        raise SystemExit("the publisher is bound to a contract ID, which is not a UUID") from None
+    publisher = user_id(env, "E2E_PUBLISHER_DEX_USER_ID")
+    taken = {user_id(env), user_id(env, "E2E_AUTHOR_DEX_USER_ID"), *seed_identities(env).values()}
+    if publisher in taken:
+        raise SystemExit("the CI publisher must be a separate identity")
+    return [
+        "docker", "compose", "run", "--rm", "--no-deps",
+        "-e", "RELAYFORGE_PROVISIONING_PROFILE=ci",
+        "-e", f"RELAYFORGE_PROVISIONING_ISSUERS={issuer}",
+        "-e", "RELAYFORGE_ENV=ci",
+        "--entrypoint", "/bin/sh",
+        "migrate",
+        "-ec", WRAPPER, "provisioning",
+        "ensure-scoped-member", "--profile", "ci", "--issuer", issuer,
+        "--dex-user-id", publisher, "--email", PUBLISHER_EMAIL,
+        "--workspace", WORKSPACE, "--role", "publisher",
+        "--resource-id", resource, "--ttl-minutes", str(PUBLISHER_TTL_MINUTES),
+    ]
+
+
+def seed_publish_fixture(
+    engineer: "Api", source_contract_id: str, run: Callable[[list[str]], int],
+    env: Mapping[str, str],
+) -> dict[str, str]:
+    """A disposable contract with a current draft, published later by the browser as the scoped publisher.
+
+    The engineer drafts it through the API from the content of the already published demo contract (api_021), so it
+    is a valid, publishable draft. The publisher gets contract:publish on this one contract only."""
+    source = expect_status("read the demo contract (api_027)", engineer.call("GET", f"/v1/contracts/{source_contract_id}"), 200)
+    revision = source.get("latest_published_revision_id")
+    if not revision:
+        raise SystemExit("the demo contract has no published revision to copy")
+    content = expect_status(
+        "read the published revision (api_024)",
+        engineer.call("GET", f"/v1/contracts/{source_contract_id}/revisions/{revision}"), 200,
+    )
+    draft = {key: content[key] for key in DRAFT_FIELDS}
+    created = expect_status(
+        "draft the disposable contract (api_021)",
+        engineer.call("POST", "/v1/contracts", {"name": f"CI publish check {uuid.uuid4().hex[:12]}", "draft": draft}), 201,
+    )
+    contract_id = str(uuid.UUID(created["id"]))
+    if not created.get("draft_revision_id"):
+        raise SystemExit("the disposable contract has no current draft")
+    status = run(build_publisher_command(env, contract_id))
+    if status:
+        raise SystemExit(f"provisioning the CI publisher failed (exit {status})")
+    return {"E2E_PUBLISH_CONTRACT_ID": contract_id}
 
 
 def write_baseline_output() -> Path:
@@ -304,6 +371,8 @@ def seed_l1_fixtures(
     entries = {"E2E_ALLOW_MUTATION": "1", "E2E_COMMAND_RUN_ID": steer, "E2E_CANCEL_RUN_ID": cancel}
     if author_connector_body is not None:
         entries["E2E_CONNECTOR_JSON"] = json.dumps(author_connector_body, separators=(",", ":"))
+        # The browser spec binds the fixed READ capability to the revision it registers (provisioning entry point).
+        entries["E2E_BIND_SQL_READ"] = "1"
     return entries
 
 
@@ -343,6 +412,14 @@ def seed_demo_workspace(env: Mapping[str, str], timeout: int) -> int:
         Api(base, user, password), run_id, lambda rid: wait_for_run(base, user, password, rid, timeout),
         author_connector_body=example_connector_body(),
     )
+    author_user, author_password = env.get("E2E_AUTHOR_USER", ""), env.get("E2E_AUTHOR_PASSWORD", "")
+    if not (author_user and author_password and env.get("E2E_PUBLISHER_DEX_USER_ID")):
+        raise SystemExit("E2E_AUTHOR_USER, E2E_AUTHOR_PASSWORD and E2E_PUBLISHER_DEX_USER_ID are required (make_dex_identity.py)")
+    fixtures.update(seed_publish_fixture(
+        Api(base, author_user, author_password), str(contract),
+        lambda command: subprocess.run(command, check=False, capture_output=True).returncode,  # noqa: S603 (fixed command)
+        env,
+    ))
     if github_env:
         lines = f"E2E_SHADOW_RUN_ID={run_id}\nE2E_DEMO_CONTRACT_ID={contract}\n"
         lines += "".join(f"{key}={value}\n" for key, value in fixtures.items())

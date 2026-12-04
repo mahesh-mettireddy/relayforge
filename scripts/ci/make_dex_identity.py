@@ -1,6 +1,6 @@
 """Add throwaway Dex identities with random passwords to the CI Dex config.
 
-Enables Dex password login for the operator and optional separate connector author and auditor.
+Enables Dex password login for the operator and optional separate connector author, auditor and publisher.
 Generated passwords are masked and passed to later steps through GITHUB_ENV. Dex receives bcrypt
 hashes calculated in process, and the passwords stay out of process arguments and uploaded files.
 """
@@ -14,6 +14,7 @@ import uuid
 EMAIL = "ci-user@example.test"
 AUTHOR_EMAIL = "ci-author@example.test"
 AUDITOR_EMAIL = "ci-auditor@example.test"
+PUBLISHER_EMAIL = "ci-publisher@example.test"
 
 
 def bcrypt_hash(password: str) -> str:
@@ -33,6 +34,7 @@ def bcrypt_hash(password: str) -> str:
 def render(
     config: str, email: str, hash_: str, user_id: str, *,
     author: tuple[str, str] | None = None, auditor: tuple[str, str] | None = None,
+    publisher: tuple[str, str] | None = None,
 ) -> str:
     if "enablePasswordDB: false" not in config:
         raise SystemExit("unexpected Dex config: 'enablePasswordDB: false' not found")
@@ -45,6 +47,8 @@ def render(
         users.append((AUTHOR_EMAIL, *author, "ci-author"))
     if auditor is not None:
         users.append((AUDITOR_EMAIL, *auditor, "ci-auditor"))
+    if publisher is not None:
+        users.append((PUBLISHER_EMAIL, *publisher, "ci-publisher"))
     return config + "staticPasswords:\n" + "".join(
         f'  - email: {address}\n    hash: "{hashed}"\n    username: {name}\n    userID: {subject}\n'
         for address, hashed, subject, name in users
@@ -57,6 +61,7 @@ def main() -> int:
     ap.add_argument("--github-env", default=os.environ.get("GITHUB_ENV", ""))
     ap.add_argument("--with-connector-author", action="store_true")
     ap.add_argument("--with-auditor", action="store_true")
+    ap.add_argument("--with-publisher", action="store_true")
     args = ap.parse_args()
     if not args.github_env:
         raise SystemExit("GITHUB_ENV is required: the identity is handed to later steps through it")
@@ -87,7 +92,18 @@ def main() -> int:
             f"E2E_AUDITOR_USER={AUDITOR_EMAIL}\nE2E_AUDITOR_PASSWORD={auditor_password}\n"
             f"E2E_AUDITOR_DEX_USER_ID={auditor_id}\n"
         )
-    rendered = render(text, EMAIL, bcrypt_hash(password), user_id, author=author, auditor=auditor)
+    publisher = None
+    publisher_env = ""
+    if args.with_publisher:
+        publisher_password = secrets.token_urlsafe(24)
+        print(f"::add-mask::{publisher_password}")
+        publisher_id = str(uuid.uuid4())
+        publisher = (bcrypt_hash(publisher_password), publisher_id)
+        publisher_env = (
+            f"E2E_PUBLISHER_USER={PUBLISHER_EMAIL}\nE2E_PUBLISHER_PASSWORD={publisher_password}\n"
+            f"E2E_PUBLISHER_DEX_USER_ID={publisher_id}\n"
+        )
+    rendered = render(text, EMAIL, bcrypt_hash(password), user_id, author=author, auditor=auditor, publisher=publisher)
     fd = os.open(args.config, os.O_WRONLY | os.O_TRUNC)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(rendered)
@@ -95,6 +111,7 @@ def main() -> int:
         fh.write(f"E2E_USER={EMAIL}\nE2E_PASSWORD={password}\nE2E_DEX_USER_ID={user_id}\n")
         fh.write(author_env)
         fh.write(auditor_env)
+        fh.write(publisher_env)
     print("dex test identity created")
     return 0
 

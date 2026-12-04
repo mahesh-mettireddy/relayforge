@@ -47,22 +47,24 @@ describe("liveGuardFailures", () => {
     expect(liveGuardFailures([t("a.spec.ts", 1, [""])], {}, CLOSED, {}).length).toBeGreaterThan(0);
   });
   it("reports a named L1 gap without failing, and fails an unnamed one", () => {
-    const [key] = Object.keys(KNOWN_L1_GAPS);
-    const [file, title] = key!.split("::");
-    const gap = { ...t(file!, 5, []), skipped: [{ title: title!, reason: "needs a publisher login", tier: "L1" as const }] };
-    expect(liveGuardFailures([gap], {}, CLOSED)).toEqual([]);
+    const named = { "a.spec.ts::needs a login": "no login credential in the stack" };
+    const gap = { ...t("a.spec.ts", 5, []), skipped: [{ title: "needs a login", reason: "needs a login", tier: "L1" as const }] };
+    expect(liveGuardFailures([gap], {}, CLOSED, named)).toEqual([]);
     expect(liveGuardFailures([gap], {}, CLOSED, {})).toHaveLength(1);
+  });
+  it("keeps no named L1 gap: every L1 precondition is seeded", () => {
+    expect(KNOWN_L1_GAPS).toEqual({});
   });
 });
 
 describe("tier-aware gating (ADR-22)", () => {
   it("accepts GATED L2 specs while the gate is closed and they are not counted as passes", () => {
-    const tally = t("auth.config.spec.ts", 4, [], { gated: gated(1) });
+    const tally = t("auth.config.spec.ts", 5, [], { gated: gated(1) });
     expect(liveGuardFailures([tally], MIN_PASSES, CLOSED, {})).toEqual([]);
-    expect(liveGuardFailures([{ ...tally, passed: 3 }], MIN_PASSES, CLOSED, {}).join()).toContain("declared minimum is 4");
+    expect(liveGuardFailures([{ ...tally, passed: 4 }], MIN_PASSES, CLOSED, {}).join()).toContain("declared minimum is 5");
   });
   it("FAILS GATED L2 specs when the gate is open", () => {
-    const f = liveGuardFailures([t("auth.config.spec.ts", 4, [], { gated: gated(1) })], MIN_PASSES, OPEN, {});
+    const f = liveGuardFailures([t("auth.config.spec.ts", 5, [], { gated: gated(1) })], MIN_PASSES, OPEN, {});
     expect(f).toHaveLength(1);
     expect(f[0]).toContain("GATED but the write gate is OPEN");
   });

@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import type { components } from "../../src/api/generated/schema";
 import { gateL2, get, OPS, requireItems, requireGet, send, signIn } from "./auth.support";
@@ -29,7 +31,7 @@ test("connectors: Forge Registry shows the server lifecycle of a registered SQL 
 });
 
 test("connectors: register through the API, then validate, and the registry shows the new record", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_CONNECTOR_JSON (a valid api_011 request body for a disposable connector)");
   const raw = process.env.E2E_CONNECTOR_JSON;
   test.skip(!raw, "E2E_CONNECTOR_JSON is required: the request body of api_011 is not invented by the tests");
@@ -47,6 +49,18 @@ test("connectors: register through the API, then validate, and the registry show
   const rec = (await created.json()) as components["schemas"]["Connector"];
   const revision = rec.latest_revision;
   expect(revision?.id, "api_011 must return the registered revision").toBeTruthy();
+  // No API route writes capabilities (ADR: READ capabilities have one writer), and the validation target needs the
+  // stored READ capability of the revision. Without it the report is INCONCLUSIVE. The CI stack binds the fixed
+  // synthetic capability through the supported provisioning entry point, as it does for the fixture connector.
+  if (process.env.E2E_BIND_SQL_READ === "1") {
+    try {
+      execFileSync("python3", ["scripts/ci/provision_ci_identity.py", "--register-sql-revision", revision!.id], {
+        cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: "pipe", timeout: 120_000,
+      });
+    } catch (error) {
+      throw new Error(`binding the READ capability of the registered revision failed (exit ${(error as { status?: number }).status ?? "unknown"})`);
+    }
+  }
   const path = `/v1/connectors/${encodeURIComponent(rec.id)}`;
   const validated = await send(page, "POST", `${path}/validate`, { revision_id: revision!.id }, origin);
   expect(validated.status(), "api_014 must accept validation of this revision").toBe(202);
@@ -87,14 +101,39 @@ test("workflows: publish a contract revision (api_026) only with a current draft
   test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_PUBLISH_CONTRACT_ID (a contract with a valid draft)");
   const id = process.env.E2E_PUBLISH_CONTRACT_ID;
   test.skip(!id, "E2E_PUBLISH_CONTRACT_ID is required");
-  const before = await get(page, `/v1/contracts/${encodeURIComponent(id!)}/revisions`);
-  test.skip([404, 405, 501].includes(before.status()), `api_023 is not served (HTTP ${before.status()})`);
-  const n = ((await before.json()) as { items: unknown[] }).items.length;
-  const res = await send(page, "POST", `/v1/contracts/${encodeURIComponent(id!)}/publish`, {});
-  test.skip([404, 405, 501].includes(res.status()), `api_026 (POST /v1/contracts/{id}/publish) is not served (HTTP ${res.status()})`);
-  expect(res.status(), "api_026 publish").toBeLessThan(300);
-  const after = await get(page, `/v1/contracts/${encodeURIComponent(id!)}/revisions`);
-  expect(((await after.json()) as { items: unknown[] }).items.length, "publish must add a revision").toBeGreaterThan(n);
+  // contract:publish is a resource-scoped grant held by the scoped publisher, who is neither the author of the draft
+  // nor the operator (SEC-27). Sign in as the disposable CI publisher, bound to this one contract.
+  const publisher = process.env.E2E_PUBLISHER_USER;
+  expect(publisher && process.env.E2E_PUBLISHER_PASSWORD, "the stack must provide the separate CI publisher").toBeTruthy();
+  await page.context().clearCookies();
+  await signIn(page, publisher, process.env.E2E_PUBLISHER_PASSWORD);
+  const origin = { Origin: new URL(page.url()).origin };
+  const base = `/v1/contracts/${encodeURIComponent(id!)}`;
+  const contract = await get(page, base);
+  test.skip([404, 405, 501].includes(contract.status()), `api_027 (GET /v1/contracts/{id}) is not served (HTTP ${contract.status()})`);
+  expect(contract.status(), "api_027 read the contract as the publisher").toBe(200);
+  const record = (await contract.json()) as components["schemas"]["Contract"];
+  expect(record.draft_revision_id, "the contract must have a current draft").toBeTruthy();
+  expect(record.latest_published_revision_id, "the disposable contract starts unpublished").toBeNull();
+  const draftResponse = await get(page, `${base}/revisions/${encodeURIComponent(record.draft_revision_id!)}`);
+  expect(draftResponse.status(), "api_024 read the draft").toBe(200);
+  const draft = (await draftResponse.json()) as components["schemas"]["ContractRevision"];
+  expect(draft.state).toBe("DRAFT");
+  const publish = (hash: string) => send(page, "POST", `${base}/publish`, { draft_revision_id: draft.id, expected_content_hash: hash }, {
+    ...origin, "If-Match": `"${draft.revision}"`,
+  });
+  const stale = await publish("0".repeat(64));
+  expect(stale.status(), "a hash that is not the reviewed draft must be refused").toBe(409);
+  expect((await get(page, base).then((r) => r.json()) as components["schemas"]["Contract"]).latest_published_revision_id).toBeNull();
+  const res = await publish(draft.content_hash!);
+  expect(res.status(), "api_026 publish").toBe(201);
+  const published = (await res.json()) as components["schemas"]["ContractRevision"];
+  expect(published).toMatchObject({ id: draft.id, state: "PUBLISHED", content_hash: draft.content_hash });
+  const after = (await get(page, base).then((r) => r.json())) as components["schemas"]["Contract"];
+  expect(after.latest_published_revision_id).toBe(draft.id);
+  expect(after.draft_revision_id, "publishing consumes the draft").toBeNull();
+  const again = await publish(draft.content_hash!);
+  expect(again.status(), "a published revision is never published twice").toBe(409);
 });
 
 test("activations: Governance shows api_070 records and never invents a validity", async ({ page }) => {
