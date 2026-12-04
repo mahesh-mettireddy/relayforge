@@ -1,0 +1,20 @@
+{
+  "dataset_hash": "a9a646db884ebfe72611d68e9b89f2800eddacf8b52ee6735cdf4e5c03f3de33",
+  "declared_at": "2026-12-04T16:20:43Z",
+  "file_sha256": "c663bf0708782813e66f668298c798b6d486bb21179f0a18c013f48f14a5f6fa",
+  "grader_files": [
+    "application/evaluation/dataset.py",
+    "application/evaluation/grading.py",
+    "application/evaluation/model.py",
+    "application/evaluation/service.py",
+    "application/evaluation/verdict.py",
+    "application/shadow/compare.py",
+    "forge/compute/match.py",
+    "infrastructure/evaluation/measurements.py",
+    "worker/activities/eval_reader.py"
+  ],
+  "grader_hash": "99d47653202ac4e76b22fe94dd61e40384700798abda97a69bbbd3ec94d8d46b",
+  "schema_version": 2,
+  "threshold_hash": "e62f995790845c9cf7141da265a63c1d4b6e33cbc52a846ee5bb66d4018fc218",
+  "thresholds_file": "thresholds.v2.json"
+}

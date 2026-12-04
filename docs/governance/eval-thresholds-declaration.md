@@ -104,3 +104,39 @@ approval). No such measurement artifact exists yet and none was invented. Until 
 
 No activation was published. The holdout verdict is `INCONCLUSIVE`, and `activation:publish` requires a passing
 holdout run (ActivationApiStore). WRITE activation and dispatch stay closed by the TASK-41 gate.
+
+---
+
+# Declaration v2: financial-reconciliation thresholds v2 (appended, Round B B3-01, B3-06)
+
+Status: DECLARED. This section supersedes the v1 declaration above. Nothing above is edited.
+
+## Why v1 is superseded
+
+The v1 grader hash covered `grading.py` only. The verdict function (`verdict.py`), the case runner, the shadow
+comparison, the exact-decimal matcher, the measurement derivation and the frozen reader sat outside it, so any of
+them could change after the declaration without the hash moving (B3-06). Since the v1 declaration, B3-03
+(`grading.py`, `compare.py`, `match.py`), B3-05, B3-07 and B3-04 changed grader code as well, so the v1 grader
+hash no longer holds in any case. v1 also let a threshold file waive gates, which the engine now enforces in
+code (B3-01). A schema 1 declaration is refused by every run and every activation. The v1 file and declaration
+stay in the repository unedited as the record of what was declared, and `thresholds.v1.json` was not changed.
+
+## Declaration
+
+| Item | Value |
+| --- | --- |
+| Threshold file | `evals/financial-reconciliation/thresholds.v2.json` |
+| Machine-readable declaration | `evals/financial-reconciliation/thresholds.v2.declaration.json` (schema 2) |
+| File SHA-256 | `c663bf0708782813e66f668298c798b6d486bb21179f0a18c013f48f14a5f6fa` |
+| Canonical threshold hash (frozen into `eval_runs.environment`) | `e62f995790845c9cf7141da265a63c1d4b6e33cbc52a846ee5bb66d4018fc218` |
+| Declared at (UTC) | `2026-12-04T16:20:43Z` |
+| Dataset | `financial-reconciliation` v1, content hash `a9a646db884ebfe72611d68e9b89f2800eddacf8b52ee6735cdf4e5c03f3de33` |
+| Grader hash (9 files) | `99d47653202ac4e76b22fe94dd61e40384700798abda97a69bbbd3ec94d8d46b` |
+
+Grader files covered: `application/evaluation/dataset.py`, `grading.py`, `model.py`, `service.py`, `verdict.py`,
+`application/shadow/compare.py`, `forge/compute/match.py`, `infrastructure/evaluation/measurements.py` and
+`worker/activities/eval_reader.py`. The declaration commit precedes every run that cites it.
+
+The eleven mandatory gates are defined in code (`MANDATORY_GATES` in `verdict.py`). A threshold file can add
+metrics or tighten a bound. It cannot omit, relax, un-require or leave undefined any of them, and a file that
+tries is rejected when loaded and fails the run when evaluated.
