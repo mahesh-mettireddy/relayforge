@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { components } from "../../src/api/generated/schema";
 import { get, OPS, requireItems, requireRun, requireRunOp, send, signIn } from "./auth.support";
 
 // Shadow outcomes, approvals, governed execution, independent verification, Mission Control, Context Inspector,
@@ -35,8 +36,8 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
   expect(await run.json()).toMatchObject({ id, mode: "shadow", status: "COMPLETED", unresolved_effect_count: 0 });
   const artifacts = await get(page, `${path}/artifacts?limit=200`);
   expect(artifacts.status()).toBe(200);
-  const { items } = await artifacts.json() as { items: Array<{ id: string; name: string }> };
-  const report = items.find((artifact) => artifact.name === "comparison.report.json");
+  const { items } = await artifacts.json() as components["schemas"]["Page_Artifact"];
+  const report = items.find((artifact) => artifact.original_name === "comparison.report.json");
   expect(report, "the run must persist its settlement comparison").toBeDefined();
   const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
   expect(download.status()).toBe(200);
