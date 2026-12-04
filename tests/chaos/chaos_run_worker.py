@@ -1,6 +1,6 @@
 """A real run worker process for the chaos suite. Test code only.
 
-It hosts the production RunWorkflow and run activities on a private task queue. Only the planner activity is a
+It hosts the production RunWorkflow, run activities and deterministic-mode activities on a private task queue. Only the planner activity is a
 test double, registered under the real name `planner.plan_next`, because no model is called in this suite. The
 test kills this process with SIGKILL, so no handler, finally block or graceful worker shutdown runs.
 
@@ -22,6 +22,10 @@ from temporalio import activity
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from relayforge.worker.activities.deterministic import (
+    DeterministicActivities,
+    deterministic_activity_functions,
+)
 from relayforge.worker.activities.run_lifecycle import RunActivities, run_activity_functions
 from relayforge.worker.workflows.run import RunWorkflow
 
@@ -50,7 +54,9 @@ async def main() -> None:
     client = await Client.connect(os.environ["RF_CHAOS_TEMPORAL"])
     acts = RunActivities(os.environ["RF_CHAOS_DSN"], None)
     worker = Worker(client, task_queue=os.environ["RF_CHAOS_QUEUE"], workflows=[RunWorkflow],
-                    activities=[*run_activity_functions(acts), plan_next])
+                    activities=[*run_activity_functions(acts),
+                                *deterministic_activity_functions(DeterministicActivities(os.environ["RF_CHAOS_DSN"])),
+                                plan_next])
     await worker.run()
 
 
