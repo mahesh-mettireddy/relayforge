@@ -12,10 +12,10 @@ import { expect, test, type APIResponse, type Page } from "@playwright/test";
 
 export const CSRF_COOKIE = "__Host-rf_csrf";
 
-export async function signIn(page: Page): Promise<void> {
+export async function signIn(page: Page, user = process.env.E2E_USER, password = process.env.E2E_PASSWORD): Promise<void> {
   await page.goto("/auth/login");
-  await page.locator("input[name=login]").fill(process.env.E2E_USER ?? "");
-  await page.locator("input[name=password]").fill(process.env.E2E_PASSWORD ?? "");
+  await page.locator("input[name=login]").fill(user ?? "");
+  await page.locator("input[name=password]").fill(password ?? "");
   await page.locator("button[type=submit]").click();
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 }

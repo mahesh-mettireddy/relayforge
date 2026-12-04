@@ -97,6 +97,24 @@ class BuildCommandTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             prov.build_seed_command({"E2E_DEX_USER_ID": UID, "E2E_AUTHOR_DEX_USER_ID": UID})
 
+    def test_auditor_is_limited_to_an_independent_identity_in_the_primary_ci_workspace(self):
+        auditor = str(uuid.uuid5(uuid.UUID(UID), "auditor"))
+        env = {"E2E_DEX_USER_ID": UID, "E2E_AUDITOR_DEX_USER_ID": auditor}
+        command = prov.build_command(env, auditor=True)
+        self.assertEqual(command[command.index("ensure-member"):], [
+            "ensure-member", "--profile", "ci", "--issuer", prov.DEFAULT_ISSUER,
+            "--dex-user-id", auditor, "--email", dex.AUDITOR_EMAIL,
+            "--workspace", "ci-workspace", "--role", "auditor",
+        ])
+        with self.assertRaises(SystemExit):
+            prov.build_command({**env, "E2E_AUDITOR_DEX_USER_ID": UID}, auditor=True)
+        with self.assertRaises(SystemExit):
+            prov.build_command({**env, "E2E_AUTHOR_DEX_USER_ID": auditor}, auditor=True)
+        with self.assertRaises(SystemExit):
+            prov.build_command(env, workspace="ci-workspace-secondary", auditor=True)
+        with self.assertRaises(SystemExit):
+            prov.build_command({**env, "DEX_ISSUER": "http://localhost:9/dex"}, auditor=True)
+
     def test_seed_fails_on_not_available_steps_and_never_invents_a_run(self):
         self.assertEqual(prov.not_available({"steps": {"a": {"status": "REGISTERED"}}}), [])
         self.assertEqual(

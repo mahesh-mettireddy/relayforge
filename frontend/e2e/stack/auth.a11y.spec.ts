@@ -25,10 +25,23 @@ for (const theme of ["light", "dark"] as const) {
       await signIn(page);
       const run = await requireRun(page, "seed a run");
       for (const sub of ["mission", "context"]) {
-        await page.goto(`/runs/${encodeURIComponent(run.id)}/${sub}`);
-        await page.waitForLoadState("networkidle");
-        const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-        expect(r.violations.map((v) => `${sub} ${v.id}: ${v.nodes.length}`)).toEqual([]);
+        await test.step(sub === "mission" ? "Render Mission Control for axe" : "Render Context Inspector for axe", async () => {
+          await page.goto(`/runs/${encodeURIComponent(run.id)}/${sub}`);
+          // Mission Control keeps an SSE connection open. Wait for the rendered view instead.
+          if (sub === "mission") {
+            await expect(page.getByTestId("mission-header")).toBeVisible();
+          } else {
+            await expect(page.getByRole("heading", { level: 1, name: "Context Inspector" })).toBeVisible();
+            await expect(
+              page.getByRole("region", { name: "Budget composition" })
+                .or(page.getByText(/No context has been built/)),
+            ).toBeVisible();
+          }
+        });
+        await test.step(sub === "mission" ? "Scan Mission Control with axe" : "Scan Context Inspector with axe", async () => {
+          const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+          expect(r.violations.map((v) => `${sub} ${v.id}: ${v.nodes.length}`)).toEqual([]);
+        });
       }
     });
 

@@ -1,4 +1,5 @@
 import { secureContextText } from "../../api/errors";
+import type { components } from "../../api/generated/schema";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -16,20 +17,14 @@ interface AuditRow {
   outcome: string | undefined;
 }
 
-/** The AuditEvent schema is a skeleton, so only named scalar fields are read and nothing else is rendered. */
-function toAuditRow(raw: unknown, index: number): AuditRow {
-  const o = toRecord(raw) ?? {};
-  const str = (...ks: string[]) => {
-    for (const k of ks) if (typeof o[k] === "string") return o[k] as string;
-    return undefined;
-  };
-  const actor = toRecord(o.actor);
+/** Project typed audit fields without exposing the event's auxiliary data. */
+function toAuditRow(event: components["schemas"]["AuditEvent"]): AuditRow {
   return {
-    key: str("id", "event_id") ?? `row-${index}`,
-    type: str("event_type", "type") ?? "UNKNOWN",
-    at: str("occurred_at", "created_at"),
-    actor: typeof o.actor === "string" ? o.actor : typeof actor?.display_name === "string" ? actor.display_name : str("actor_id"),
-    outcome: str("outcome", "result"),
+    key: event.id,
+    type: event.event_type,
+    at: event.occurred_at,
+    actor: event.actor_principal_id ? `${event.actor_kind} ${event.actor_principal_id}` : event.actor_kind,
+    outcome: event.decision ?? undefined,
   };
 }
 

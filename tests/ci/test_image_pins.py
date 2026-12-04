@@ -75,20 +75,17 @@ class ImagePins(unittest.TestCase):
         gateway = (ROOT / "deploy/docker/gateway.Dockerfile").read_text()
         self.assertLess(gateway.index("apk upgrade"), gateway.index("USER node"))
 
-    def test_frontend_nginx_is_the_pinned_fixed_nginx_org_package(self):
-        # run 46899986852: `apk upgrade nginx` did not touch the nginx.org package, so 1.30.6-r1 stayed (4 CRITICAL, 2 HIGH)
+    def test_frontend_nginx_uses_the_pinned_fixed_multiarch_image(self):
         text = (ROOT / "deploy/docker/frontend.Dockerfile").read_text()
-        self.assertRegex(text, r"ARG NGINX_APK_URL=https://nginx\.org/packages/alpine/v3\.24/main/x86_64/nginx-1\.30\.(?:[8-9]|\d\d)-r\d+\.apk")
-        self.assertRegex(text, r"ARG NGINX_APK_SHA256=[0-9a-f]{64}")
-        self.assertIn('sha256sum -c -', text)
-        self.assertIn("apk del nginx-module-xslt nginx-module-geoip nginx-module-image-filter nginx-module-njs", text)
+        self.assertRegex(text, r"(?m)^FROM nginx:1\.30\.8-alpine@sha256:[a-f0-9]{64} AS runtime$")
         self.assertIn('test "$(nginx -v 2>&1)" = "nginx version: nginx/1.30.8"', text)
-        self.assertIn("apk info -e nginx", text)
-        self.assertRegex(text, r"apk list --installed nginx \| grep -q '\^nginx-1\.30\.8-r1 '")
-        self.assertNotIn("grep -Fx", text)
+        self.assertIn("apk list --installed nginx | grep -q '^nginx-1.30.8-r1 '", text)
+        self.assertNotIn("--allow-untrusted", text)
+        self.assertNotIn("x86_64", text)
         self.assertIn("rm -f /etc/nginx/conf.d/default.conf", text)
-        self.assertNotRegex(text, r"apk upgrade --no-cache nginx\b")
-        self.assertLess(text.index("apk add --no-cache --allow-untrusted /tmp/nginx.apk"), text.index("USER 101"))
+        self.assertIn('ENTRYPOINT ["nginx", "-g", "daemon off;"]', text)
+        self.assertIn("CMD []", text)
+        self.assertLess(text.index("USER root"), text.index("USER 101"))
 
     def test_no_trivy_ignore_files(self):
         ignored = [p for p in ROOT.rglob("*") if p.name in (".trivyignore", ".trivyignore.yaml", "trivy.yaml")

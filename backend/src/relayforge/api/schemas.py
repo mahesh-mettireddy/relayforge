@@ -133,6 +133,7 @@ class PrincipalRef(Strict):
 
 
 class Me(Strict):
+    release_profile: Literal["standard", "l1-shadow"] = "standard"
     principal: PrincipalRef
     workspace_id: UUID
     roles: Annotated[list[Annotated[str, Field(min_length=1, max_length=100)]], Field(max_length=50)]

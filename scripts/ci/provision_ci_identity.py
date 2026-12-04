@@ -35,6 +35,8 @@ ROLE = "operator"
 WRAPPER = (
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin '
     'password=$(cat /run/secrets/pg_admin)"\n'
+    'export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api '
+    'password=$(cat /run/secrets/pg_api)"\n'
     'exec python -m relayforge.entrypoints.provisioning "$@"'
 )
 
@@ -51,7 +53,12 @@ def user_id(env: Mapping[str, str], key: str = "E2E_DEX_USER_ID") -> str:
 
 
 def build_command(
-    env: Mapping[str, str], *, workspace: str = WORKSPACE, foreign: bool = False, connector_author: bool = False,
+    env: Mapping[str, str],
+    *,
+    workspace: str = WORKSPACE,
+    foreign: bool = False,
+    connector_author: bool = False,
+    auditor: bool = False,
 ) -> list[str]:
     issuer = env.get("DEX_ISSUER") or DEFAULT_ISSUER
     dex_id = user_id(env)
@@ -63,6 +70,13 @@ def build_command(
         if author_id == dex_id:
             raise SystemExit("connector author must be a separate identity")
         dex_id, email, role = author_id, "ci-author@example.test", "integration_engineer"
+    if auditor:
+        if connector_author or foreign or workspace != WORKSPACE or issuer != DEFAULT_ISSUER:
+            raise SystemExit("auditor requires the primary CI workspace and exact synthetic issuer")
+        auditor_id = user_id(env, "E2E_AUDITOR_DEX_USER_ID")
+        if auditor_id in {dex_id, env.get("E2E_AUTHOR_DEX_USER_ID")}:
+            raise SystemExit("the auditor must be a separate identity")
+        dex_id, email, role = auditor_id, "ci-auditor@example.test", "auditor"
     if foreign:
         # Give the foreign workspace a distinct principal without issuing login credentials.
         dex_id = str(uuid.uuid5(uuid.UUID(dex_id), "foreign-workspace"))
@@ -207,6 +221,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace-isolation", action="store_true")
     parser.add_argument("--with-connector-author", action="store_true")
+    parser.add_argument("--with-auditor", action="store_true")
     parser.add_argument("--register-sql-revision", type=uuid.UUID)
     parser.add_argument("--seed-demo-workspace", action="store_true")
     parser.add_argument("--timeout", type=int, default=300, help="seconds to wait for validation and the run")
@@ -221,9 +236,10 @@ def main() -> int:
         role_index = command.index("--role")
         command[role_index:] = ["--revision-id", str(args.register_sql_revision)]
         return subprocess.run(command, check=False).returncode  # noqa: S603 (fixed command)
-    if args.with_connector_author and not args.workspace_isolation:
-        parser.error("--with-connector-author requires --workspace-isolation")
+    if (args.with_connector_author or args.with_auditor) and not args.workspace_isolation:
+        parser.error("--with-connector-author and --with-auditor require --workspace-isolation")
     author_command = build_command(env, connector_author=True) if args.with_connector_author else None
+    auditor_command = build_command(env, auditor=True) if args.with_auditor else None
     if not args.workspace_isolation:
         return subprocess.run(build_command(env), check=False).returncode
     github_env = env.get("GITHUB_ENV")
@@ -242,8 +258,11 @@ def main() -> int:
         if foreign:
             with open(github_env, "a", encoding="utf-8") as destination:
                 destination.write(f"E2E_FOREIGN_WORKSPACE_ID={workspace_id}\n")
-    if author_command:
-        return subprocess.run(author_command, check=False).returncode  # noqa: S603 (fixed command)
+    for command in (author_command, auditor_command):
+        if command:
+            status = subprocess.run(command, check=False).returncode  # noqa: S603 (fixed command)
+            if status:
+                return status
     return 0
 
 

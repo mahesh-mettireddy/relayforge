@@ -140,13 +140,21 @@ describe("Run Explorer detail", () => {
         permissions: ["run:read", "audit:export"],
         routes: {
           ...detailRoutes(),
-          "GET /v1/audit": () => json(page([{ id: "a1", event_type: "run.created", occurred_at: "2025-01-01T10:00:00Z" }])),
+          "GET /v1/audit": () => json(page([{
+            id: "a1", event_type: "run.admitted", occurred_at: "2025-01-01T10:00:00Z",
+            actor_kind: "HUMAN", actor_principal_id: "principal-a", decision: "ALLOW",
+            data: { server_only: "unrendered metadata" },
+          }])),
           "POST /v1/audit/exports": () => json({ id: "ex-1", state: "REQUESTED", status_link: "/v1/audit/exports/ex-1" }, 202),
           "GET /v1/audit/exports/ex-1": () => json({ id: "ex-1", state: "RUNNING", status_link: "x" }),
         },
       },
     });
     await user.click(await screen.findByRole("tab", { name: "Audit" }));
+    const audit = within(await screen.findByRole("table", { name: "Audit events for this run" }));
+    expect(audit.getByText("HUMAN principal-a")).toBeInTheDocument();
+    expect(audit.getByText("ALLOW")).toBeInTheDocument();
+    expect(audit.queryByText("unrendered metadata")).toBeNull();
     await user.click(await screen.findByRole("button", { name: "Request audit export" }));
     expect(await screen.findByText(/It is not ready yet/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Download export" })).toBeNull();

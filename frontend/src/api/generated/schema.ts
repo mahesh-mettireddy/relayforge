@@ -1928,6 +1928,8 @@ export interface components {
             workspace_id: string;
             roles: string[];
             permissions: string[];
+            /** @enum {string} */
+            release_profile?: "standard" | "l1-shadow";
         };
         Membership: {
             /** Format: uuid */

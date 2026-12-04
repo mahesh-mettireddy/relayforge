@@ -46,10 +46,11 @@ Code: `backend/` (API, relay, worker, migrations), `reasoning-worker/` (model ga
 
 ## Quickstart (Linux Docker host)
 
-Requirements: Linux on x86_64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
+Requirements: Linux on x86_64 or ARM64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
+For Oracle ARM64, use the [private bootstrap and mobile operations guide](docs/runbooks/OCI_MOBILE_OPERATIONS.md).
 
 ```
-git clone https://github.com/mahesh-mettireddy/relayforge.git
+git clone --branch integration/relayforge-candidate https://github.com/mahesh-mettireddy/relayforge.git
 cd relayforge
 scripts/demo/up.sh
 ```
@@ -61,6 +62,10 @@ for the health checks and provisions the demo workspace (starting and waiting fo
 provisioning entry point supports it). It then prints the URL (`http://localhost:8080`) and the
 users; their passwords are only in `.demo/demo-users.txt` (mode 0600). If the provisioning entry point in your
 checkout reports a step as `NOT_AVAILABLE`, `up.sh` lists it and exits with code 3 while the stack keeps running.
+
+The demo runs with the `l1-shadow` release profile. It accepts shadow and dry-run submissions and rejects
+live submissions and new activation publication at the server. Existing evidence stays readable. Governed
+writes remain subject to the separate ADR-22 gate.
 
 | Command | Effect |
 |---|---|

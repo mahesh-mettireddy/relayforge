@@ -484,7 +484,8 @@ def resource_schemas(base: dict) -> dict:
 
     # identity and session
     s["Me"] = _obj({"principal": ref("PrincipalRef"), "workspace_id": ident, "roles": _arr(_str(1, 100), 50),
-                    "permissions": _arr(perm, 500)})
+                    "permissions": _arr(perm, 500), "release_profile": _enum("standard", "l1-shadow")},
+                   optional=("release_profile",))
     s["Workspace"] = _obj({"id": ident, "slug": _str(3, 63, pattern="^[a-z0-9-]{3,63}$"),
                            "display_name": _str(None, 200)})
     s["SwitchWorkspaceRequest"] = _obj({"workspace_id": ident})

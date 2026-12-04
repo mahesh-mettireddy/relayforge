@@ -114,7 +114,7 @@ def tickets(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SimpleNamespac
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def temporal() -> AsyncIterator[WorkflowEnvironment]:
-    env = await WorkflowEnvironment.start_local()
+    env = await WorkflowEnvironment.start_local(dev_server_existing_path=os.environ.get("RELAYFORGE_TEST_TEMPORAL_CLI"))
     try:
         yield env
     finally:

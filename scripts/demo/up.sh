@@ -41,7 +41,7 @@ bash "$ROOT/examples/scripts/make_example_secrets.sh" "$SECRETS_DIR" >/dev/null
 chmod 0644 "$SECRETS_DIR"/*
 
 # ---- 2. one Dex user per demo role, distinct identities (SEC-27) ------------------------------------------------
-# A users file from an older install may lack a role (the engineer was added later): append only the missing
+# A users file from an older install may lack a role: append only the missing
 # roles, keep the existing users and passwords, and rebuild the Dex configuration.
 touch "$USERS_FILE"
 chmod 0600 "$USERS_FILE"
@@ -88,6 +88,13 @@ YAML
   mv "$SECRETS_DIR/dex_config.yaml.tmp" "$SECRETS_DIR/dex_config.yaml"
 fi
 
+# The independent baseline and its inputs live under the install directory so reset owns their lifecycle.
+source_exports="$ROOT/examples/financial-reconciliation/data"
+install -d -m 0755 "$RELAYFORGE_DEMO_EXPORTS"
+for export_file in ledger_2026-12-01.csv settlement_2026-12-01.csv settlement_2026-12-01.psv reference_rates.csv; do
+  install -m 0644 "$source_exports/$export_file" "$RELAYFORGE_DEMO_EXPORTS/$export_file"
+done
+
 # ---- 4. build and start; the migrate one-shot runs before the API starts ---------------------------------------
 note "building and starting the stack (first run builds every image; this takes several minutes)"
 python3 "$ROOT/scripts/ci/compose_up.py" --wait-timeout "$DEMO_WAIT_TIMEOUT" --require \
@@ -120,6 +127,7 @@ run_provisioning() {
   docker compose run --rm --no-deps -T \
     -e RELAYFORGE_PROVISIONING_PROFILE=demo -e "RELAYFORGE_PROVISIONING_ISSUERS=$DEX_ISSUER" -e RELAYFORGE_ENV=demo \
     -v "$ROOT/evals/financial-reconciliation:/srv/demo/evals:ro" \
+    -e RELAYFORGE_RELEASE_PROFILE \
     -e RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals -e RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json \
     --entrypoint /bin/sh migrate -ec \
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
@@ -130,6 +138,7 @@ help_text="$(run_provisioning ensure-demo-workspace --help)"
 args=(ensure-demo-workspace --profile demo --issuer "$DEX_ISSUER" --workspace "$DEMO_WORKSPACE")
 missing_roles=()
 for role in "${DEMO_ROLES[@]}"; do
+  [ "$role" = auditor ] && continue
   if grep -q -- "--$role-dex-user-id" <<<"$help_text"; then
     args+=("--$role-dex-user-id" "$(user_field "$role" 3)" "--$role-email" "$(user_field "$role" 2)")
   else
@@ -166,7 +175,7 @@ fi
 if [ -n "$shadow" ]; then
   # The customer's existing baseline process (an independent program, not RelayForge) writes the baseline output
   # that the shadow run compares against, exactly as the CI seed does (scripts/ci/provision_ci_identity.py).
-  data="$ROOT/examples/financial-reconciliation/data"
+  data="$RELAYFORGE_DEMO_EXPORTS"
   python3 "$ROOT/examples/financial-reconciliation/baseline/baseline.py" \
     --settlement "$data/settlement_2026-12-01.csv" --ledger "$data/ledger_2026-12-01.csv" \
     --output "$data/baseline_result.json" >/dev/null
@@ -174,6 +183,8 @@ if [ -n "$shadow" ]; then
 fi
 note "provisioning workspace $DEMO_WORKSPACE"
 result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
+run_provisioning ensure-member --profile demo --issuer "$DEX_ISSUER" --workspace "$DEMO_WORKSPACE" \
+  --role auditor --dex-user-id "$(user_field auditor 3)" --email "$(user_field auditor 2)" >/dev/null
 status=0
 summary="$(summarize "$result")"
 grep -q '^NOT_AVAILABLE ' <<<"$summary" && status=3

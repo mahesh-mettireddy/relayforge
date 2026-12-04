@@ -10,6 +10,9 @@ import { defineConfig, devices } from "@playwright/test";
 const baseURL = process.env.E2E_BASE_URL || undefined;
 const hasLogin = Boolean(process.env.E2E_USER && process.env.E2E_PASSWORD);
 const desktop = { ...devices["Desktop Chrome"] };
+const authViewport = process.env.E2E_AUTH_VIEWPORT;
+const authenticated = authViewport === "android" ? { ...devices["Pixel 7"], browserName: "chromium" as const }
+  : authViewport === "iphone" ? { ...devices["iPhone 13"], browserName: "chromium" as const } : desktop;
 const screenshots = process.env.LIVE_SCREENSHOTS === "1";
 const performance = process.env.LIVE_PERF === "1";
 
@@ -27,7 +30,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: baseURL ?? "http://127.0.0.1:4173",
-    ignoreHTTPSErrors: Boolean(baseURL),
+    ignoreHTTPSErrors: Boolean(baseURL) && process.env.E2E_REQUIRE_VALID_TLS !== "1",
     // Against the real stack the run types a password, so traces, screenshots and video must never be kept.
     trace: baseURL ? "off" : "retain-on-failure",
     screenshot: baseURL ? "off" : "only-on-failure",
@@ -36,7 +39,7 @@ export default defineConfig({
   projects: baseURL
     ? [
         { name: "stack", testMatch: /stack[\\/](?!auth\.).*\.spec\.ts$/, use: desktop },
-        ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\.(?!(?:screenshots|perf)\.spec\.ts$).*\.spec\.ts$/, use: desktop }] : []),
+        ...(hasLogin ? [{ name: "stack-auth", testMatch: /stack[\\/]auth\.(?!(?:screenshots|perf)\.spec\.ts$).*\.spec\.ts$/, use: authenticated }] : []),
         ...(screenshots ? [{ name: "stack-screenshots", testMatch: "**/stack/auth.screenshots.spec.ts", use: desktop }] : []),
         ...(performance ? [{ name: "stack-perf", testMatch: "**/stack/auth.perf.spec.ts", use: desktop }] : []),
       ]

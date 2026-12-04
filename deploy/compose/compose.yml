@@ -12,6 +12,9 @@ x-hardened: &hardened
   read_only: true
   restart: unless-stopped
   stop_grace_period: 30s
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
 
 # Database location for the service roles. Passwords are read from /run/secrets/<name>, never from env.
 x-pg-env: &pg_env

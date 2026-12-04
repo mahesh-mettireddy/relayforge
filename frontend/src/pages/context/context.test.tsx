@@ -72,6 +72,51 @@ describe("Context Inspector", () => {
     expect(await screen.findByText(/No context has been built/)).toBeInTheDocument();
   });
 
+  it("shows stored deterministic provenance when no model context exists", async () => {
+    const input = "99999999-9999-4999-8999-999999999999";
+    const report = "88888888-8888-4888-8888-888888888888";
+    renderRuntime(<ContextPage />, { path: `/runs/${RUN_ID}/context`, route: "/runs/:id/context", backend: {
+      routes: {
+        [`GET /v1/runs/${RUN_ID}/context`]: () => json({ run_id: RUN_ID, step_id: null, envelopes: [] }),
+        [`GET /v1/runs/${RUN_ID}/artifacts`]: () => json(page([{ id: report, name: "comparison.report.json" }])),
+        [`GET /v1/artifacts/${report}`]: () => json({
+          report: { outcome: "AGREEMENT" },
+          input_artifacts: { settlement: { artifact_id: input, sha256: "a".repeat(64) } },
+        }),
+      },
+    } });
+    const provenance = await screen.findByRole("region", { name: "Deterministic input provenance" });
+    expect(within(provenance).getByRole("link", { name: "settlement" }))
+      .toHaveAttribute("href", `/v1/artifacts/${input}?download=true`);
+    expect(screen.getByText(/Token usage is unknown/)).toBeInTheDocument();
+    expect(screen.queryByText("Estimated and actual tokens")).toBeNull();
+  });
+
+  it("shows API-047 envelopes, citation references, revisions and per-call usage", async () => {
+    const envelope = {
+      envelope_id: "latest", estimated_input_tokens: 208, input_tokens: { state: "UNKNOWN", value: null },
+      dependency_vector_hash: "f".repeat(64), dependency_revisions: [{ dep_type: "policy", dep_id: "read", revision_no: 4 }],
+      budget: { granted: { EVIDENCE: 320 } }, fact_revisions: [{ entity_id: "fact-1", revision_no: 2, provenance_ref: "citation-1" }],
+      sanitization: { masked_fields: 3 }, notes: [{ kind: "RETRIEVAL", code: "lookup", detail: "shown 2 of 2" }],
+      model_calls: [{ id: "call-1", outcome: "FAILED", failure_code: "MODEL_UNAVAILABLE", usage: {
+        input_tokens: { state: "ACTUAL", value: 70 }, output_tokens: { state: "UNKNOWN", value: null },
+      } }],
+    };
+    renderRuntime(<ContextPage />, { ...route, backend: ctx({ run_id: RUN_ID, envelopes: [
+      envelope, { ...envelope, envelope_id: "older", estimated_input_tokens: 180 },
+    ] }) });
+    expect(await screen.findByText("208")).toBeInTheDocument();
+    expect(screen.queryByText("180")).toBeNull();
+    expect(screen.getByText("policy read").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText("masked_fields").nextSibling).toHaveTextContent("3");
+    expect(screen.getByText("citation-1").closest("a")).toBeNull();
+    expect(screen.getByText("lookup")).toHaveTextContent("shown 2 of 2");
+    const call = within(screen.getByRole("table", { name: "Token usage by model call" }));
+    expect(call.getByText("FAILED (MODEL_UNAVAILABLE)")).toBeInTheDocument();
+    expect(call.getByText("70")).toBeInTheDocument();
+    expect(call.getByText("UNKNOWN")).toBeInTheDocument();
+  });
+
   it("shows denied, error and unavailable states", async () => {
     const denied = renderRuntime(<ContextPage />, { ...route, backend: { routes: { [`GET /v1/runs/${RUN_ID}/context`]: () => envelope("FORBIDDEN", 403) } } });
     expect(await screen.findByText("You do not have permission to view or change this.")).toBeInTheDocument();

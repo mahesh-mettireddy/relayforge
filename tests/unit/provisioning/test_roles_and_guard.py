@@ -2,6 +2,7 @@
 import pytest
 
 from relayforge.application.provisioning import guard
+from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.roles import (
     FORBIDDEN_PERMISSIONS,
@@ -9,6 +10,7 @@ from relayforge.application.provisioning.roles import (
     SEPARATED_ROLES,
     grants_for,
 )
+from relayforge.entrypoints.provisioning import run
 
 
 @pytest.mark.parametrize("role", sorted(ROLE_GRANTS))
@@ -83,3 +85,35 @@ def test_allowlist_parsing_and_matching() -> None:
     with pytest.raises(ProvisioningRefused) as err:
         guard.require_issuer("http://a.test/dex", frozenset())
     assert err.value.code == "ISSUER_ALLOWLIST_EMPTY"
+
+
+def test_gemini_advisory_has_an_explicit_bounded_profile_and_deterministic_fallback() -> None:
+    versions = dict(prompt="prompt", profile="profile", policy="policy", privacy="privacy")
+    ordinary = flow.contract_draft(["read"], **versions)
+    advisory = flow.contract_draft(["read"], **versions, gemini=True)
+    assert ordinary["step_graph"]["deterministic"]["explain"] is False
+    assert advisory["step_graph"]["deterministic"]["explain"] is True
+    assert advisory["default_mode"] == "shadow"
+    assert advisory["budgets"]["MODEL_CALLS"] == 1
+    assert advisory["budgets"]["TOKENS"] == 4096
+    profile = flow.model_profile_body(gemini=True)
+    assert profile["provider"] == "google" and profile["model_id"] == flow.GEMINI_MODEL_ID
+    assert profile["max_output_tokens"] == 512 and profile["name"] != flow.model_profile_body()["name"]
+
+
+def test_gemini_preparation_refuses_admission_and_non_l1_before_connecting() -> None:
+    argv = [
+        "ensure-demo-workspace", "--profile", "ci", "--workspace", guard.CI_FIXTURE_WORKSPACE,
+        "--issuer", guard.CI_FIXTURE_ISSUER, "--operator-subject", "maker", "--operator-email", "m@example.test",
+        "--reviewer-subject", "checker", "--reviewer-email", "c@example.test", "--prepare-gemini-shadow",
+    ]
+    env = {guard.PROFILE_ENV: "ci", guard.ENVIRONMENT_ENV: "ci"}
+    with pytest.raises(ProvisioningRefused) as err:
+        run(argv, env)
+    assert err.value.code == "GEMINI_PREPARATION_ONLY"
+    with pytest.raises(ProvisioningRefused) as err:
+        run([*argv, "--start-shadow-run"], {**env, "RELAYFORGE_RELEASE_PROFILE": "l1-shadow"})
+    assert err.value.code == "GEMINI_PREPARATION_ONLY"
+    with pytest.raises(ProvisioningRefused) as err:
+        run(argv, {**env, "RELAYFORGE_RELEASE_PROFILE": "l1-shadow"})
+    assert err.value.code == "DSN_MISSING"

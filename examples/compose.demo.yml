@@ -16,6 +16,9 @@ x-example-hardened: &hardened
   read_only: true
   restart: ${EXAMPLE_RESTART:-unless-stopped}   # DEPLOYMENT: `no` in test, `unless-stopped` in demo
   stop_grace_period: 30s
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
 
 secrets:
   example_pg_admin: { file: "${SECRETS_DIR:-../../.ci-secrets}/example_pg_admin" }
@@ -112,7 +115,7 @@ services:
       RELAYFORGE_ACTIVATION_SWEEP_TENANTS: "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}"
     volumes:
       # Read-only. The image build contexts exclude examples/ and evals/, so the production images carry none of this.
-      - ../../examples/financial-reconciliation/data:/srv/demo/exports:ro
+      - "${RELAYFORGE_DEMO_EXPORTS:-../../examples/financial-reconciliation/data}:/srv/demo/exports:ro"
       - ../../examples/financial-reconciliation/baseline:/srv/demo/baseline:ro
       - ../../deploy/demo/baseline-format.json:/srv/demo/baseline-format.json:ro
       - ../../evals/financial-reconciliation:/srv/demo/evals:ro
@@ -129,6 +132,7 @@ services:
   # Without the file POST /v1/eval-runs answers 503.
   api:
     environment:
+      RELAYFORGE_RELEASE_PROFILE: "${RELAYFORGE_RELEASE_PROFILE:-standard}"
       RELAYFORGE_EVAL_THRESHOLDS_FILE: /srv/demo/evals/thresholds.v1.json
       RELAYFORGE_APP_VERSION: "${RELAYFORGE_APP_VERSION:-demo}"
     volumes:

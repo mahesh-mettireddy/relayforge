@@ -27,6 +27,7 @@ from relayforge.application.connectors.capabilities import CapabilityRefused, Ca
 from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.ports import DemoPrepared
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.artifact_store import ArtifactStore
@@ -81,9 +82,13 @@ class PgDemoSteps:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         evaluation: EvalConfig | None = None,
+        release_profile: ReleaseProfile = ReleaseProfile.STANDARD,
+        gemini_advisory: bool = False,
     ) -> None:
         self._connect = connect
         self._evaluation = evaluation
+        self._release_profile = release_profile
+        self._gemini_advisory = gemini_advisory
         self._bodies = dict(connector_bodies) if connector_bodies else flow.connector_bodies()
         self._sleep, self._clock = sleep, clock
         self._connectors = ConnectorStore(connect)
@@ -93,7 +98,7 @@ class PgDemoSteps:
         self._profiles = ModelProfileStore(connect)
         self._prompts = PromptVersionStore(connect)
         self._artifacts = ArtifactStore(connect)
-        self._runs = RunStore(connect)
+        self._runs = RunStore(connect, release_profile=release_profile)
         self._capabilities = CapabilityService(PgCapabilityStore(connect))
 
     # ---- reads --------------------------------------------------------------------------------------------
@@ -245,6 +250,8 @@ class PgDemoSteps:
     def activate(
         self, tenant_id: UUID, activator_id: UUID, revision_id: UUID, eval_run_id: UUID
     ) -> Mapping[str, object]:
+        if self._release_profile is ReleaseProfile.L1_SHADOW:
+            return {"status": "DEFERRED", "reason": "Activation publication is unavailable in L1 Shadow"}
         existing = self._query(
             tenant_id,
             "SELECT id, status FROM activations WHERE tenant_id = %s AND contract_revision_id = %s"
@@ -423,15 +430,17 @@ class PgDemoSteps:
         return out
 
     def _versions(self, engineer: Caller, tenant: UUID, capabilities: Mapping[str, UUID]) -> dict[str, UUID]:
+        model_profile = flow.model_profile_body(gemini=self._gemini_advisory)
         try:
             return {
                 "prompt_version_id": self._prompt(engineer, tenant),
                 "model_profile_id": self._ensure(
                     tenant,
                     "model_profiles",
-                    flow.PROFILE_NAME,
-                    flow.model_profile_body(),
+                    model_profile["name"],
+                    model_profile,
                     lambda body, key: self._profiles.create_profile(engineer, key, body),
+                    key_suffix="-gemini" if self._gemini_advisory else "",
                 ),
                 "privacy_version_id": self._ensure(
                     tenant,
@@ -452,11 +461,13 @@ class PgDemoSteps:
         name: str,
         body: dict[str, Any],
         create: Callable[[dict[str, Any], str], Any],
+        *,
+        key_suffix: str = "",
     ) -> UUID:
         found = self._latest_by_name(tenant, table, name)
         if found:
             return found[0]  # type: ignore[no-any-return]
-        return UUID(str(create(body, f"demo-{table}-{tenant}").body["id"]))
+        return UUID(str(create(body, f"demo-{table}-{tenant}{key_suffix}").body["id"]))
 
     def _prompt(self, engineer: Caller, tenant: UUID) -> UUID:
         found = self._latest_by_name(tenant, "prompt_versions", flow.PROMPT_NAME)
@@ -502,9 +513,8 @@ class PgDemoSteps:
     def _draft(
         self, engineer: Caller, tenant: UUID, capabilities: Mapping[str, UUID], versions: Mapping[str, UUID]
     ) -> dict[str, Any]:
-        found = self._query(
-            tenant, "SELECT id FROM contracts WHERE tenant_id = %s AND name = %s", (tenant, flow.CONTRACT_NAME)
-        )
+        name = flow.GEMINI_CONTRACT_NAME if self._gemini_advisory else flow.CONTRACT_NAME
+        found = self._query(tenant, "SELECT id FROM contracts WHERE tenant_id = %s AND name = %s", (tenant, name))
         if found:
             try:
                 current = self._contracts.get_contract(engineer, found[0][0])
@@ -522,11 +532,11 @@ class PgDemoSteps:
             profile=versions["model_profile_id"],
             policy=versions["policy_version_id"],
             privacy=versions["privacy_version_id"],
+            gemini=self._gemini_advisory,
         )
         try:
-            created = self._contracts.create_contract(
-                engineer, f"demo-contract-{tenant}", flow.CONTRACT_NAME, draft_body
-            )
+            key = f"demo-gemini-contract-{tenant}" if self._gemini_advisory else f"demo-contract-{tenant}"
+            created = self._contracts.create_contract(engineer, key, name, draft_body)
         except StoreError as refused:
             raise _refused("CONTRACT_", refused) from refused
         return {

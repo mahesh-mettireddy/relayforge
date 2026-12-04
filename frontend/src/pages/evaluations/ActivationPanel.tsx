@@ -18,9 +18,10 @@ const CODE_TEXT: Record<string, string> = {
 };
 
 export function ActivationPanel({ report, runId }: { report: Report; runId: string }) {
-  const { can } = useSession();
+  const { can, me } = useSession();
   const qc = useQueryClient();
   const blockers = activationBlockers(report);
+  if (me?.release_profile === "l1-shadow") blockers.push("Activation publication is unavailable in L1 Shadow.");
   if (!can("activation:publish")) blockers.push("Publishing needs the activation:publish permission.");
   const [open, setOpen] = useState(false);
   const [contract, setContract] = useState(report.contractRevisionId ?? "");
