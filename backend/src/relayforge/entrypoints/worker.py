@@ -23,6 +23,7 @@ from relayforge.application.dispatch import DispatchExecutor
 from relayforge.application.ports.types import WriteCall
 from relayforge.application.shadow import BaselineFormat
 from relayforge.domain.ids import TenantContext
+from relayforge.entrypoints.logs import configure_logging
 from relayforge.forge.write_gate import GateResult, require_open
 from relayforge.infrastructure.activation import PgActivationStore, tenant_lister
 from relayforge.infrastructure.context.gateway import PiGatewayClient
@@ -181,7 +182,7 @@ def build_action_activities(dsn: str) -> DispatchActivities:
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     task_queue = require_env("TEMPORAL_TASK_QUEUE")
     address = require_env("TEMPORAL_ADDRESS")
     gateway_url = require_env("GATEWAY_URL")

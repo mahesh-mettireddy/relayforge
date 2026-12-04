@@ -27,6 +27,7 @@ from uuid import UUID
 
 import psycopg
 
+from relayforge.entrypoints.logs import configure_logging
 from relayforge.infrastructure.retention import AuditExportRunner, RetentionRunner
 from relayforge.infrastructure.retention.plan import (
     ERASURE_RETAINED,
@@ -74,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     if not admin_dsn or not worker_dsn:
         sys.stderr.write("RELAYFORGE_RETENTION_ADMIN_DSN and RELAYFORGE_RETENTION_WORKER_DSN must be set\n")
         return 2
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    configure_logging("%(message)s")
     now = datetime.now(UTC)
     runner = RetentionRunner(admin_dsn)
     if args[:1] == ["erase"]:

@@ -2,6 +2,8 @@
 
 Status: OPEN. Owner decisions 1 to 3 are needed. Nothing below widens production access.
 
+Status check, 4 December 2026 (last fully verified commit `75b5f9e`): still OPEN. No owner decision is recorded. Item 11a stays open until the owner approves it in writing.
+
 ## What `ensure-demo-workspace` does (profile `ci` and `demo`)
 
 Every step goes through an application store or service, as the principal that holds the permission:

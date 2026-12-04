@@ -19,7 +19,7 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [ ] TASK-38 Approval Inbox and Mission Control UI
   - Depends: TASK-29, TASK-32. Exit: `ci-browser` (T27). Status: NOT_STARTED
 - [ ] TASK-39 Chaos suite: worker kill, relay crash, concurrent approval, stale approval
-  - Depends: TASK-34. Exit: `ci-reliability`. Status: NOT_STARTED
+  - Depends: TASK-34. Exit: `ci-reliability`. Status: IN_PROGRESS. chaos suite (worker and relay SIGKILL, interrupted dispatch) green in `ci-reliability` run 474075
 - [ ] TASK-40 Audit before and after dispatch, audit failure blocks write
   - Depends: TASK-34. Exit: `ci-security` (T22). Status: NOT_STARTED
 - [ ] TASK-41 Write-capability registration gate in CI (ADR-22 list)

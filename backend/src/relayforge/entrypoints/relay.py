@@ -11,6 +11,7 @@ import uuid
 import psycopg
 from temporalio.client import Client
 
+from relayforge.entrypoints.logs import configure_logging
 from relayforge.infrastructure.db.dsn import (
     ConfigError,
     assert_least_privilege_role,
@@ -28,7 +29,7 @@ def _float(name: str, default: float) -> float:
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     dsn = service_dsn("rf_relay", "pg_relay")
     task_queue = require_env("TEMPORAL_TASK_QUEUE")
     address = require_env("TEMPORAL_ADDRESS")

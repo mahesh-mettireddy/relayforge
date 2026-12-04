@@ -455,6 +455,23 @@ is committed to the repository and cannot prove that the CI run it names exists 
 
 Both are listed in `docs/submission/KNOWN_LIMITATIONS.md`.
 
+**Known findings and deployment implications (4 December 2026, last fully verified commit `75b5f9e`).** Each one
+is open. None is suppressed, ignored or hidden by a threshold.
+
+| Finding | State | Implication for deployment |
+|---|---|---|
+| CVE-2026-18140, `aws-smithy-json` 0.62.3 in the temporalio 1.37.0 wheel (api and worker images, HIGH) | No fixed release (PyPI, `sdk-python` main and `sdk-rust` rechecked 4 December 2026). `ci-supply-chain` fails | The optional AWS storage driver of the Temporal SDK is not configured and the compiled bridge holds no `aws-smithy` strings, which lowers exposure but is not a fix. Release gate G3 cannot pass. Use only as a private, owner-operated L1 demo until an upstream fix or a dated owner exception |
+| B2-06: the `demo` profile mints scoped publisher, evaluator and activator identities | Owner decision 11a is OPEN | Treat those identities as unapproved. Do not run the `demo` profile on a shared or public host. `ci` is the approved disposable profile, `dev` mints none |
+| B2-08: the write gate trusts a committed CSV | Accepted residual, gate closed | No write capability is registered by any profile. Opening the gate needs a CI attestation checked against the GitHub API |
+| Independent security review (G2: TASK-04, TASK-42, TASK-56) | Not performed | Nothing may be promoted to `main`. No claim of production readiness |
+| GitGuardian incidents for `e8db449` and `42e4c53` | Neutral check, owner dashboard action pending. The investigation found no real credential | Resolve as false positives, or rotate if the dashboard shows a hit the investigation missed |
+| Live model path | Gemini probe not dispatched. No live inference executed | The demo makes no model call. Egress to a provider is closed unless the owner configures a key and an allow-listed host |
+| No hosted deployment is verified | Local Docker and one ARM64 CI runner only | Single host, no high availability. Session cookies need HTTPS on any non-localhost address |
+
+Secret scan on 4 December 2026: gitleaks 8.30.1 over the 312 commits of the candidate history (`--log-opts=HEAD`)
+found no leak. A scan of every local ref found one false positive on a side branch that is not in the candidate: a
+`tokenizer_strategy="..."` enum value in `tests/integration/context/conftest.py` flagged by `generic-api-key`.
+
 ## 15. Public demo hardening
 
 | ID | Requirement | Source (H§) | Verification | Owner role | INV | Tier |

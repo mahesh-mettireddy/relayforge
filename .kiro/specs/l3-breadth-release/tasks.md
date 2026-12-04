@@ -9,13 +9,13 @@ Heavy verification runs in GitHub Actions (ADR-23). Do not run the Docker stack 
 - [ ] TASK-44 MCP read-only capability in the demo profile
   - Depends: TASK-10, TASK-22. Exit: `ci-integration`. Status: NOT_STARTED
 - [ ] TASK-45 Observability: OpenTelemetry, degraded-telemetry signal (T22)
-  - Depends: TASK-20. Exit: `ci-security`. Status: NOT_STARTED
+  - Depends: TASK-20. Exit: `ci-security`. Status: IN_PROGRESS. telemetry code and tests exist and `ci-security` is green on 75b5f9e (run 47407572808); no status
 - [ ] TASK-46 Retention, export, deletion jobs
   - Depends: TASK-18. Exit: `ci-integration` (T25). Status: NOT_STARTED
 - [ ] TASK-47 Backup and restore drill
   - Depends: TASK-46. Exit: `ci-reliability` (T25). Status: NOT_STARTED
 - [ ] TASK-48 Load and resource measurements
-  - Depends: TASK-39. Exit: `ci-reliability` (T24). Status: NOT_STARTED
+  - Depends: TASK-39. Exit: `ci-reliability` (T24). Status: IN_PROGRESS. T24 admission, run-throughput and stream tests green in `ci-reliability` run 47407572869 on 75b5f
 - [ ] TASK-49 Clean-clone build, SBOM, licence and secret scans (T28)
   - Depends: TASK-41. Exit: `ci-security`. Status: NOT_STARTED
 - [ ] TASK-50 Runbooks and deployment guide
