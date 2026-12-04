@@ -714,3 +714,17 @@ jobs:
           test -z "$(docker ps -aq --filter "$project_label")"
           test -z "$(docker volume ls -q --filter "$project_label")"
           test -z "$(docker network ls -q --filter "$project_label")"
+      - name: Fresh initialization after reset creates a new workspace and completed shadow run
+        run: |
+          trap 'bash scripts/demo/reset.sh --yes' EXIT
+          bash scripts/demo/up.sh
+          bash scripts/demo/check.sh
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          before = json.loads(Path("demo-provisioning.json").read_text())
+          after = json.loads(Path(".demo/provisioning.json").read_text())
+          assert before["workspace_id"] != after["workspace_id"], "reset reused the previous workspace"
+          assert before["shadow_run_id"] != after["shadow_run_id"], "reset reused the previous shadow run"
+          PY
