@@ -40,6 +40,7 @@ from relayforge.application.evaluation.model import (
     OutcomeClass,
 )
 from relayforge.application.shadow import Outcome
+from relayforge.application.shadow.compare import exact_sum
 
 GRADER_VERSION = "reconciliation-grader/1"
 
@@ -110,13 +111,12 @@ def validate_expected(expected: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     if sorted(missing["in_ledger"]) != in_ledger or sorted(missing["in_settlement"]) != in_settlement:
         raise ExpectedError("missing_records differ from the unmatched list")
     total = _dec(expected.get("total_difference"), "total_difference")
-    parts = sum(
-        (
+    parts = exact_sum(
+        [
             _dec(v.get("difference"), "difference")
             for v in by_key.values()
             if v["category"] == "AMOUNT_MISMATCH"
-        ),
-        Decimal(0),
+        ]
     )
     if parts != total:
         raise ExpectedError("total_difference differs from the listed differences")
@@ -196,13 +196,12 @@ def _check_duplicates(expected: dict[str, dict[str, Any]], result: Mapping[str, 
 
 
 def _check_sums(expected: Mapping[str, Any], result: Mapping[str, Any]) -> AssertionResult:
-    total = sum(
-        (
+    total = exact_sum(
+        [
             Decimal(e["difference"])
             for e in _observed_unmatched(result).values()
             if e["category"] == "amount_mismatch"
-        ),
-        Decimal(0),
+        ]
     )
     return AssertionResult(
         "total_difference",
