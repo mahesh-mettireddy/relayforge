@@ -15,6 +15,12 @@ run), waits (bounded) for the run to reach a terminal state through the API and 
 examples/compose.demo.yml (FILE root and the SQL reader). It never creates a run, approval or result by itself, and
 it fails when a step is NOT_AVAILABLE or the run does not complete.
 COMPOSE_FILE and COMPOSE_PROFILES come from the environment, as in the workflows.
+
+The same seed also prepares the L1 browser fixtures (TASK-33, ADR-22 tiers) through the public API as the CI
+operator and engineer, with CSRF, Origin and Idempotency-Key exactly like a browser: a disposable shadow run that is
+paused and resumed (E2E_COMMAND_RUN_ID), a second disposable shadow run that is cancelled (E2E_CANCEL_RUN_ID), and the
+api_011 body of a disposable connector (E2E_CONNECTOR_JSON), with E2E_ALLOW_MUTATION=1. Nothing is written to the
+database directly and no run, command or approval is invented. L2 fixtures (approvals, live runs) are not seeded.
 """
 import argparse
 import json
@@ -25,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 DEFAULT_ISSUER = "http://localhost:8080/dex"
@@ -178,6 +184,99 @@ def wait_for_run(base: str, user: str, password: str, run_id: str, timeout: int)
         time.sleep(3)
 
 
+def load_workflow():
+    """The demo's run body (goal and input names) from the backend module that defines it, loaded from its file so
+    that this script needs no installed dependencies."""
+    import importlib.util  # noqa: PLC0415
+
+    path = ROOT / "backend/src/relayforge/application/provisioning/settlement_workflow.py"
+    spec = importlib.util.spec_from_file_location("relayforge_settlement_workflow", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class Api:
+    """The public API as a browser client: cookie session, CSRF header, Origin and a fresh Idempotency-Key."""
+
+    def __init__(self, base: str, user: str, password: str) -> None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from check_ci_identity import login  # noqa: PLC0415
+
+        self.base = base
+        self.opener, self.jar = login(base, user, password)
+
+    def call(self, method: str, path: str, body: object | None = None) -> tuple[int, dict]:
+        headers = {"Origin": self.base}
+        if method != "GET":
+            csrf = next((c.value for c in self.jar if c.name == "__Host-rf_csrf"), None)
+            if not csrf:
+                raise SystemExit("no CSRF cookie was issued")
+            headers.update({"X-CSRF-Token": csrf, "Idempotency-Key": str(uuid.uuid4()), "Content-Type": "application/json"})
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(f"{self.base}{path}", data=data, method=method, headers=headers)  # noqa: S310
+        try:
+            with self.opener.open(request, timeout=30) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as err:
+            try:
+                return err.code, json.load(err)
+            except ValueError:
+                return err.code, {}
+
+
+def expect_status(label: str, got: tuple[int, dict], *accepted: int) -> dict:
+    status, body = got
+    if status not in accepted:
+        code = body.get("code") if isinstance(body, dict) else None
+        raise SystemExit(f"{label}: HTTP {status} {code or ''}".strip())
+    return body
+
+
+def seed_l1_fixtures(
+    operator: Api, shadow_run_id: str, wait: Callable[[str], dict], *, author_connector_body: dict | None = None,
+) -> dict[str, str]:
+    """Disposable L1 fixtures through the API. Returns the GITHUB_ENV entries. Any refusal stops the seed."""
+    shadow = expect_status("read the seed run", operator.call("GET", f"/v1/runs/{shadow_run_id}"), 200)
+    flow = load_workflow()
+    body = flow.run_body(shadow["contract_revision_id"])
+
+    def admit(label: str) -> str:
+        accepted = expect_status(f"admit the {label} run (api_040)", operator.call("POST", "/v1/runs", body), 202)
+        return str(uuid.UUID(accepted["run_id"]))
+
+    # 1. Steering: pause, then resume, on a disposable deterministic shadow run (api_043).
+    steer = admit("steering")
+    expect_status("pause the steering run (api_043)", operator.call(
+        "POST", f"/v1/runs/{steer}/commands", {"type": "PAUSE", "payload": {"reason": "CI steering check"}}), 202)
+    revision = expect_status("read the steering run", operator.call("GET", f"/v1/runs/{steer}"), 200).get("revision", 1)
+    status, answer = operator.call(
+        "POST", f"/v1/runs/{steer}/commands",
+        {"type": "RESUME", "expected_control_revision": revision, "payload": {}})
+    if status == 409:  # the server states the current control revision, use it once
+        current = (answer.get("details") or {}).get("current_control_revision")
+        if not isinstance(current, int):
+            raise SystemExit("resume the steering run (api_043): HTTP 409 without a current control revision")
+        status, answer = operator.call(
+            "POST", f"/v1/runs/{steer}/commands",
+            {"type": "RESUME", "expected_control_revision": current, "payload": {}})
+    expect_status("resume the steering run (api_043)", (status, answer), 202)
+    final = wait(steer)
+    print(f"steering run {steer}: {final.get('status')}")
+
+    # 2. Cancellation of a second disposable shadow run (api_044).
+    cancel = admit("cancellation")
+    expect_status("cancel the second run (api_044)", operator.call(
+        "POST", f"/v1/runs/{cancel}/cancel", {"reason": "CI cancellation check"}), 202)
+    print(f"cancellation run {cancel}: cancel accepted")
+
+    entries = {"E2E_ALLOW_MUTATION": "1", "E2E_COMMAND_RUN_ID": steer, "E2E_CANCEL_RUN_ID": cancel}
+    if author_connector_body is not None:
+        entries["E2E_CONNECTOR_JSON"] = json.dumps(author_connector_body, separators=(",", ":"))
+    return entries
+
+
 def seed_demo_workspace(env: Mapping[str, str], timeout: int) -> int:
     github_env = env.get("GITHUB_ENV")
     password = env.get("E2E_PASSWORD", "")
@@ -206,8 +305,17 @@ def seed_demo_workspace(env: Mapping[str, str], timeout: int) -> int:
     activation = report["steps"].get("activation", {})  # type: ignore[union-attr]
     print(f"evaluation run: {evaluation.get('state')} verdict={evaluation.get('verdict')}")
     print(f"activation: {activation.get('status')} {activation.get('reason', '')}")
+    base = env.get("E2E_BASE_URL", "http://localhost:8080")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_ci_identity import example_connector_body  # noqa: PLC0415
+
+    fixtures = seed_l1_fixtures(
+        Api(base, user, password), run_id, lambda rid: wait_for_run(base, user, password, rid, timeout),
+        author_connector_body=example_connector_body(),
+    )
     if github_env:
         lines = f"E2E_SHADOW_RUN_ID={run_id}\nE2E_DEMO_CONTRACT_ID={contract}\n"
+        lines += "".join(f"{key}={value}\n" for key, value in fixtures.items())
         if evaluation.get("eval_run_id"):
             lines += f"E2E_EVAL_RUN_ID={uuid.UUID(str(evaluation['eval_run_id']))}\n"
         with open(github_env, "a", encoding="utf-8") as destination:

@@ -1,10 +1,15 @@
 """Gate on a Playwright JUnit file, then write a sanitized copy.
 
 Fails when zero tests ran, when any test was skipped, when a required project has no executed test, or
-when a test failed. Secret values named by --scrub-env are removed from the sanitized copy, which is the
+when a test failed. The only skips it accepts come from --guard-manifest, the file written by the browser live
+guard (frontend/e2e/support/liveGuard.ts): L2 specs marked GATED, and only while this script's own read of the
+write gate (scripts/ci/check_write_gate.py, from docs/evidence/status_overrides.csv) is CLOSED, and the named L1 gaps.
+With an open gate every skip fails, whatever the manifest says. Secret values named by --scrub-env are removed from the sanitized copy, which is the
 only JUnit file that may be uploaded.
 """
 import argparse
+import importlib.util
+import json
 import os
 import re
 import sys
@@ -22,7 +27,33 @@ def project_of(classname: str, name: str) -> str | None:
     return None
 
 
-def evaluate(root: ET.Element, required: list[str]) -> list[str]:
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def write_gate_closed(root: str = ROOT) -> bool:
+    """True only when the committed evidence shows the write gate closed. Any doubt reads as not closed."""
+    try:
+        spec = importlib.util.spec_from_file_location("check_write_gate", os.path.join(root, "scripts/ci/check_write_gate.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        gate = module.load_gate(__import__("pathlib").Path(root))
+        return not gate.check_write_gate(os.path.join(root, "docs/evidence/status_overrides.csv")).is_open
+    except Exception:  # noqa: BLE001 (an unreadable gate must not excuse a skip)
+        return False
+
+
+def accepted_skips(manifest: dict | None, gate_closed: bool) -> list[str]:
+    """Titles of skipped tests that the live guard explained. GATED titles count only while the gate is closed."""
+    if not manifest:
+        return []
+    titles = [g["title"] for g in manifest.get("gaps", []) if isinstance(g, dict) and g.get("title")]
+    if gate_closed and manifest.get("gate") == "CLOSED":
+        titles += [g["title"] for g in manifest.get("gated", []) if isinstance(g, dict) and g.get("title")]
+    return titles
+
+
+def evaluate(root: ET.Element, required: list[str], allowed_skips: list[str] | None = None) -> list[str]:
     cases = list(root.iter("testcase"))
     findings: list[str] = []
     if not cases:
@@ -40,7 +71,10 @@ def evaluate(root: ET.Element, required: list[str]) -> list[str]:
         project = projects.get(tc) or project_of(tc.get("classname", ""), tc.get("name", "")) or ""
         label = f"{tc.get('classname', '')}::{tc.get('name', '')}"
         if tc.find("skipped") is not None:
-            findings.append(f"skipped: {label}")
+            if (tc.get("name") or "").split(" › ")[-1].strip() in (allowed_skips or []):
+                print(f"explained skip (GATED or named L1 gap, not a pass): {label}")
+            else:
+                findings.append(f"skipped: {label}")
             continue
         if tc.find("failure") is not None or tc.find("error") is not None:
             findings.append(f"failed: {label}")
@@ -57,13 +91,21 @@ def main() -> int:
     ap.add_argument("--require-project", action="append", default=[])
     ap.add_argument("--scrub-env", action="append", default=[])
     ap.add_argument("--out", required=True)
+    ap.add_argument("--guard-manifest", help="live-guard.json written by the browser live guard")
     args = ap.parse_args()
+    manifest = None
+    if args.guard_manifest and os.path.exists(args.guard_manifest):
+        with open(args.guard_manifest, encoding="utf-8") as fh:
+            manifest = json.load(fh)
     with open(args.junit, encoding="utf-8") as fh:
         sanitized = redact_xml(fh.read(), tuple(os.environ.get(var, "") for var in args.scrub_env))
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(sanitized)
-    findings = evaluate(ET.fromstring(sanitized), args.require_project)  # noqa: S314 (sanitized CI XML)
+    if manifest is not None:  # titles and reasons only, uploaded beside the sanitized JUnit
+        with open(os.path.join(os.path.dirname(args.out) or ".", "live-guard.json"), "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh, indent=2)
+    findings = evaluate(ET.fromstring(sanitized), args.require_project, accepted_skips(manifest, write_gate_closed()))  # noqa: S314 (sanitized CI XML)
     for f in findings:
         print(f"::error::{f}")
     if findings:

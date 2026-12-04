@@ -1,44 +1,105 @@
 import { describe, expect, it } from "vitest";
-import { liveGuardFailures, MIN_PASSES, type LiveTally } from "../../e2e/support/liveGuard";
+import { KNOWN_L1_GAPS, liveGuardFailures, MIN_PASSES, type LiveTally } from "../../e2e/support/liveGuard";
+import { gateReason, parseGateOutput, type WriteGateState } from "../../e2e/support/writeGate";
 
-const t = (file: string, passed: number, reasons: string[], total = passed + reasons.length): LiveTally => ({
+const CLOSED: WriteGateState = { open: false, reasons: ["T09: no evidence row"] };
+const OPEN: WriteGateState = { open: true, reasons: [] };
+const UNKNOWN: WriteGateState = { open: null, reasons: ["the gate checker could not run"] };
+
+const t = (
+  file: string, passed: number, reasons: string[], extra: Partial<LiveTally> = {},
+): LiveTally => ({
   file,
   passed,
-  total,
-  skipped: reasons.map((reason, i) => ({ title: `t${i}`, reason })),
+  total: passed + reasons.length + (extra.gated?.length ?? 0),
+  skipped: reasons.map((reason, i) => ({ title: `t${i}`, reason, tier: "L1" as const })),
+  ...extra,
 });
+const gated = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `l2-${i}`, reason: "GATED (TASK-37, L2)" }));
 
 describe("liveGuardFailures", () => {
-  it("passes when every spec file has a pass and every skip states a precondition", () => {
-    expect(liveGuardFailures([t("a.spec.ts", 2, ["no data"]), t("b.spec.ts", 1, [])])).toEqual([]);
+  it("passes when every spec file has a pass and nothing skipped", () => {
+    expect(liveGuardFailures([t("a.spec.ts", 2, []), t("b.spec.ts", 1, [])], {}, CLOSED, {})).toEqual([]);
   });
   it("fails when nothing passed", () => {
-    const f = liveGuardFailures([t("a.spec.ts", 0, ["no data"])]);
+    const f = liveGuardFailures([t("a.spec.ts", 0, ["no data"])], {}, CLOSED, {});
     expect(f.some((m) => m.includes("zero stack-auth tests passed"))).toBe(true);
     expect(f.some((m) => m.includes("no passing test"))).toBe(true);
   });
   it("fails when one spec file only skipped even though another passed", () => {
-    const f = liveGuardFailures([t("a.spec.ts", 5, []), t("b.spec.ts", 0, ["no data"])]);
+    const f = liveGuardFailures([t("a.spec.ts", 5, []), t("b.spec.ts", 0, ["no data"])], {}, CLOSED, {});
+    expect(f.some((m) => m.includes("b.spec.ts: no passing test"))).toBe(true);
+  });
+  it("fails any L1 skip, even one with a stated reason and fewer skips than passes", () => {
+    const f = liveGuardFailures([t("auth.runs.spec.ts", 9, ["no data"])], MIN_PASSES, CLOSED, {});
     expect(f).toHaveLength(1);
-    expect(f[0]).toContain("b.spec.ts");
+    expect(f[0]).toContain("L1 spec");
   });
-  it("fails a file with one pass and many reasoned skips (the 1 of 14 case)", () => {
-    const f = liveGuardFailures([t("auth.runs.spec.ts", 1, Array<string>(13).fill("no data"))]);
-    expect(f.some((m) => m.includes("exceeds"))).toBe(true);
-    expect(f.some((m) => m.includes("declared minimum"))).toBe(true);
-  });
-  it("allows as many skips as passes", () => {
-    expect(liveGuardFailures([t("x.spec.ts", 2, ["no data", "no data"])])).toEqual([]);
-  });
-  it("fails a journey spec under its declared minimum even when skips do not exceed passes", () => {
-    const f = liveGuardFailures([t("a.spec.ts", 2, [])], { "a.spec.ts": 3 });
+  it("fails a journey spec under its declared minimum", () => {
+    const f = liveGuardFailures([t("a.spec.ts", 2, [])], { "a.spec.ts": 3 }, CLOSED, {});
     expect(f).toHaveLength(1);
     expect(f[0]).toContain("declared minimum is 3");
   });
-  it("declares floors for the journey specs", () => {
-    expect(MIN_PASSES["auth.runs.spec.ts"]).toBeGreaterThanOrEqual(7);
+  it("declares floors that count only L1 specs", () => {
+    expect(MIN_PASSES["auth.runs.spec.ts"]).toBeGreaterThanOrEqual(9);
   });
   it("fails on a skip without a reason", () => {
-    expect(liveGuardFailures([t("a.spec.ts", 1, [""])])).toHaveLength(1);
+    expect(liveGuardFailures([t("a.spec.ts", 1, [""])], {}, CLOSED, {}).length).toBeGreaterThan(0);
+  });
+  it("reports a named L1 gap without failing, and fails an unnamed one", () => {
+    const [key] = Object.keys(KNOWN_L1_GAPS);
+    const [file, title] = key!.split("::");
+    const gap = { ...t(file!, 5, []), skipped: [{ title: title!, reason: "needs a publisher login", tier: "L1" as const }] };
+    expect(liveGuardFailures([gap], {}, CLOSED)).toEqual([]);
+    expect(liveGuardFailures([gap], {}, CLOSED, {})).toHaveLength(1);
+  });
+});
+
+describe("tier-aware gating (ADR-22)", () => {
+  it("accepts GATED L2 specs while the gate is closed and they are not counted as passes", () => {
+    const tally = t("auth.config.spec.ts", 4, [], { gated: gated(1) });
+    expect(liveGuardFailures([tally], MIN_PASSES, CLOSED, {})).toEqual([]);
+    expect(liveGuardFailures([{ ...tally, passed: 3 }], MIN_PASSES, CLOSED, {}).join()).toContain("declared minimum is 4");
+  });
+  it("FAILS GATED L2 specs when the gate is open", () => {
+    const f = liveGuardFailures([t("auth.config.spec.ts", 4, [], { gated: gated(1) })], MIN_PASSES, OPEN, {});
+    expect(f).toHaveLength(1);
+    expect(f[0]).toContain("GATED but the write gate is OPEN");
+  });
+  it("FAILS GATED L2 specs when the gate state cannot be read", () => {
+    const f = liveGuardFailures([t("a.spec.ts", 4, [], { gated: gated(2) })], {}, UNKNOWN, {});
+    expect(f).toHaveLength(2);
+    expect(f[0]).toContain("unreadable");
+  });
+  it("FAILS an L2 spec that skipped without the GATED mark, with the gate closed or open", () => {
+    const l2Skip = { ...t("a.spec.ts", 3, []), skipped: [{ title: "approve", reason: "no approval", tier: "L2" as const }] };
+    expect(liveGuardFailures([l2Skip], {}, CLOSED, {})[0]).toContain("L2 spec");
+    expect(liveGuardFailures([l2Skip], {}, OPEN, {})[0]).toContain("L2 spec");
+  });
+  it("FAILS an L2 spec that failed when the gate is open, and names it", () => {
+    const failed = t("a.spec.ts", 3, [], { failed: [{ title: "activations", tier: "L2" }] });
+    expect(liveGuardFailures([failed], {}, OPEN, {}).join()).toContain("failed with the write gate OPEN");
+    expect(liveGuardFailures([failed], {}, CLOSED, {})).toEqual([]);
+  });
+  it("does not soften an L1 failure by tier", () => {
+    const failed = t("a.spec.ts", 3, [], { failed: [{ title: "x", tier: "L1" }] });
+    expect(liveGuardFailures([failed], {}, OPEN, {})).toEqual([]);
+  });
+});
+
+describe("write gate reader", () => {
+  it("reads the checker output, closed and open", () => {
+    const closed = parseGateOutput("write capability gate: CLOSED; verified []\n  T09: no evidence row\n  T12: no evidence row\n");
+    expect(closed).toEqual({ open: false, reasons: ["T09: no evidence row", "T12: no evidence row"] });
+    expect(parseGateOutput("write capability gate: OPEN; verified ['T09']\n").open).toBe(true);
+  });
+  it("treats unrecognised output as unknown, never closed", () => {
+    expect(parseGateOutput("Traceback ...").open).toBeNull();
+  });
+  it("words a GATED reason with the state and the evidence, never as a success", () => {
+    const reason = gateReason("TASK-37", CLOSED);
+    expect(reason).toMatch(/^GATED/);
+    expect(reason).toContain("CLOSED");
+    expect(reason).toContain("T09");
   });
 });

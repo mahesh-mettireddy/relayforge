@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../../src/api/generated/schema";
-import { get, OPS, requireItems, requireRun, requireRunOp, send, signIn } from "./auth.support";
+import { gateL2, get, OPS, requireItems, requireRun, requireRunOp, signIn } from "./auth.support";
 
 // Shadow outcomes, approvals, governed execution, independent verification, Mission Control, Context Inspector,
 // SSE, commands, cancellation, failure and reconciliation, audit and evaluation evidence. Real stack only.
@@ -84,6 +84,7 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
 });
 
 test("approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", async ({ page }) => {
+  gateL2("TASK-32/38 approvals");
   const items = await requireItems(page, "api_050", "seed a run that reaches AWAITING_APPROVAL");
   const first = items[0]!;
   const res = await get(page, `/v1/approvals/${encodeURIComponent(first.id)}`);
@@ -101,6 +102,7 @@ test("approvals: the review drawer shows exact action, destination, risk, revisi
 });
 
 test("approvals: deciding shows the server outcome, not a client guess (api_052)", async ({ page }) => {
+  gateL2("TASK-32/38 approvals");
   test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_APPROVAL_ID (a disposable pending approval)");
   const id = process.env.E2E_APPROVAL_ID;
   test.skip(!id, "E2E_APPROVAL_ID is required");
@@ -116,6 +118,7 @@ test("approvals: deciding shows the server outcome, not a client guess (api_052)
 });
 
 test("governed execution: a completed live run has actions with attempts and receipts (api_046)", async ({ page }) => {
+  gateL2("TASK-34 executor");
   const run = await runOfMode(page, "live", "seed a completed live run");
   const res = await requireRunOp(page, "api_046", run.id);
   const actions = ((await res.json()) as { items: unknown[] }).items;
@@ -128,6 +131,7 @@ test("governed execution: a completed live run has actions with attempts and rec
 });
 
 test("independent verification: the run exposes a verifying or terminal state backed by api_042", async ({ page }) => {
+  gateL2("TASK-35 verifier");
   const items = await requireItems(page, "api_041", "seed a finished live run");
   const done = items.find((r) => ["COMPLETED", "FAILED", "NEEDS_RECONCILIATION"].includes(String(r.status)) && r.mode === "live");
   test.skip(!done, "no finished live run: seed one so that verification has completed");
@@ -225,27 +229,30 @@ test("SSE: the stream connects, replays from Last-Event-ID and resyncs when the 
 });
 
 test("commands: the Commands tab separates applied from pending (api_049)", async ({ page }) => {
-  const run = await requireRun(page, "seed a run with at least one steering command (api_043)");
-  const res = await requireRunOp(page, "api_049", run.id);
-  const cmds = ((await res.json()) as { items: Array<{ state: string }> }).items;
-  test.skip(cmds.length === 0, "the run has no commands (api_049). Seed a steering command");
-  await page.goto(`/runs/${encodeURIComponent(run.id)}`);
+  const id = process.env.E2E_COMMAND_RUN_ID;
+  expect(id, "the CI seed must issue a pause and a resume command (api_043) on a disposable shadow run").toBeTruthy();
+  const res = await requireRunOp(page, "api_049", id!);
+  const cmds = ((await res.json()) as { items: Array<{ type: string; state: string }> }).items;
+  expect(cmds.map((c) => c.type), "the seed's steering commands").toEqual(expect.arrayContaining(["PAUSE"]));
+  await page.goto(`/runs/${encodeURIComponent(id!)}`);
   await page.getByRole("tab", { name: "Commands" }).click();
   await expect(page.getByText(/Applied|not applied yet|Rejected/).first()).toBeVisible();
 });
 
 test("cancellation: cancelling a disposable run is shown as requested until the server applies it (api_044)", async ({ page }) => {
-  test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_CANCEL_RUN_ID (a disposable non-terminal run)");
   const id = process.env.E2E_CANCEL_RUN_ID;
-  test.skip(!id, "E2E_CANCEL_RUN_ID is required");
-  const res = await send(page, "POST", `/v1/runs/${encodeURIComponent(id!)}/cancel`, {});
-  test.skip([404, 405, 501].includes(res.status()), `api_044 (POST /v1/runs/{id}/cancel) is not served (HTTP ${res.status()})`);
-  expect(res.status()).toBeLessThan(300);
+  expect(id, "the CI seed must admit a disposable shadow run and cancel it (api_044)").toBeTruthy();
+  const run = (await (await requireRunOp(page, "api_042", id!)).json()) as { status: string };
+  // The seed already sent the cancel through the API, so the server must have recorded it as a command or a state.
+  const cmds = ((await (await requireRunOp(page, "api_049", id!)).json()) as { items: Array<{ type: string }> }).items;
+  expect(cmds.some((c) => c.type === "CANCEL") || ["CANCEL_REQUESTED", "CANCELLED"].includes(run.status),
+    "api_044 must leave a CANCEL command or a cancelled state").toBe(true);
   await page.goto(`/runs/${encodeURIComponent(id!)}/mission`);
   await expect(page.getByText(/CANCEL_REQUESTED|CANCELLED|Cancel/).first()).toBeVisible();
 });
 
 test("failure and reconciliation: a run needing reconciliation offers reconcile only to a permitted user (api_055)", async ({ page }) => {
+  gateL2("TASK-35/53 reconciliation");
   const items = await requireItems(page, "api_041", "seed a run in NEEDS_RECONCILIATION");
   const run = items.find((r) => r.status === "NEEDS_RECONCILIATION");
   test.skip(!run, "no NEEDS_RECONCILIATION run: seed the synthetic reconciliation demo record");
@@ -289,6 +296,7 @@ test("evaluation evidence: Evaluation Lab lists eval runs from api_063", async (
 });
 
 test("full journey: Connect > Validate > Shadow > Evaluate > Activate > Approve > Execute > Verify > Evaluate outcomes", async ({ page }) => {
+  gateL2("TASK-37/38/34/35 activation to verification");
   // Reads a seeded chain end to end. Every stage must exist, otherwise the test is skipped naming the missing stage.
   const missing: string[] = [];
   const list = async (path: string) => {

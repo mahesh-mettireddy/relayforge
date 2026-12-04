@@ -108,6 +108,40 @@ class PlaywrightJunitTest(unittest.TestCase):
         self.assertTrue(any(f.startswith("failed") for f in out))
         self.assertIn("required Playwright project 'stack' executed no tests", out)
 
+    def test_gated_skip_is_accepted_only_while_the_gate_is_closed(self):
+        root = junit(("[stack-auth] › auth.config.spec.ts", "activations: Governance shows api_070", "<skipped/>"),
+                     ("[stack] › a.spec.ts", "x", ""), ("[stack-auth] › auth.session.spec.ts", "y", ""))
+        manifest = {"gate": "CLOSED", "gated": [{"title": "activations: Governance shows api_070"}], "gaps": []}
+        closed = pw_junit.accepted_skips(manifest, True)
+        self.assertEqual(pw_junit.evaluate(root, self.REQ, closed), [])
+        opened = pw_junit.accepted_skips(manifest, False)
+        self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, opened)))
+
+    def test_a_manifest_that_says_closed_cannot_overrule_the_evidence(self):
+        manifest = {"gate": "OPEN", "gated": [{"title": "t"}], "gaps": []}
+        self.assertEqual(pw_junit.accepted_skips(manifest, True), [])
+
+    def test_an_unexplained_skip_still_fails(self):
+        root = junit(("[stack-auth] › b", "other test", "<skipped/>"), ("[stack] › a", "x", ""))
+        allowed = pw_junit.accepted_skips({"gate": "CLOSED", "gated": [{"title": "t"}], "gaps": []}, True)
+        self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, allowed)))
+
+    def test_gate_reader_reports_the_committed_closed_gate_and_an_open_one(self):
+        self.assertTrue(pw_junit.write_gate_closed(str(ROOT)))
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            for rel in ("scripts/ci/check_write_gate.py", "backend/src/relayforge/forge/write_gate.py"):
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                (tmp / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
+            evidence = tmp / "docs/evidence/status_overrides.csv"
+            evidence.parent.mkdir(parents=True)
+            rows = "".join(f"{t},VERIFIED,https://github.com/o/r/actions/runs/1\n"
+                           for t in ("T09", "T12", "T13", "T14", "T16", "T17", "T22"))
+            evidence.write_text("ID,status,evidence\n" + rows, encoding="utf-8")
+            self.assertFalse(pw_junit.write_gate_closed(str(tmp)))
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertFalse(pw_junit.write_gate_closed(directory), "an unreadable gate must not excuse a skip")
+
     def test_project_in_test_name(self):
         self.assertEqual(pw_junit.project_of("a.spec.ts", "[stack-auth] › t"), "stack-auth")
 

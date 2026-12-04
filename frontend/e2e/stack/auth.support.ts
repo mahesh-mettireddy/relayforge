@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { gateReason, readWriteGate } from "../support/writeGate";
 
 // Shared helpers for the live stack-auth specs. Nothing here intercepts or fabricates a response: every call goes
 // to the real backend behind E2E_BASE_URL. Credentials come from the environment only.
@@ -129,4 +130,20 @@ export async function requireRun(page: Page, seedHint: string, status?: string):
   const run = status ? items.find((r) => String(r.status).toLowerCase() === status) : items[0];
   test.skip(!run, `no run with status ${status}: ${seedHint}`);
   return run as { id: string; status?: unknown };
+}
+
+/**
+ * Marks the running test as an L2 spec (docs/TASKS.md tiers, ADR-22) and stops it as GATED while the write gate is
+ * CLOSED per the committed evidence. Call it first in the test body. The gate is read from
+ * scripts/ci/check_write_gate.py, never from an environment switch. When the gate is OPEN or cannot be read the
+ * test runs in full, so an open gate can never hide behind a skip (e2e/support/liveGuard.ts fails the run on that).
+ */
+export function gateL2(task: string): void {
+  const info = test.info();
+  info.annotations.push({ type: "tier", description: `L2 ${task}` });
+  const gate = readWriteGate();
+  if (gate.open !== false) return;
+  const reason = gateReason(task, gate);
+  info.annotations.push({ type: "gated", description: reason });
+  test.skip(true, reason);
 }
