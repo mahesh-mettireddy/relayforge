@@ -1,0 +1,78 @@
+name: ci-oci-browser
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Full reviewed candidate SHA deployed to the disposable test workspace
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-oci-browser-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+    steps:
+      - run: |
+          test "$GITHUB_REF" = refs/heads/integration/relayforge-candidate
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+
+  browser:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: oci-browser
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, android, iphone]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked test tooling
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Run read-only journeys on the separately provisioned test workspace
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: ${{ vars.OCI_DEMO_TEST_URL }}
+          E2E_SHADOW_RUN_ID: ${{ vars.OCI_TEST_SHADOW_RUN_ID }}
+          E2E_USER: ${{ secrets.OCI_TEST_USER }}
+          E2E_PASSWORD: ${{ secrets.OCI_TEST_PASSWORD }}
+          E2E_AUTH_VIEWPORT: ${{ matrix.viewport }}
+          E2E_REQUIRE_VALID_TLS: "1"
+        run: |
+          node -e 'const url = new URL(process.env.E2E_BASE_URL); if (url.protocol !== "https:" || url.href !== url.origin + "/") process.exit(1)'
+          test -n "$E2E_SHADOW_RUN_ID"
+          test -n "$E2E_USER" && test -n "$E2E_PASSWORD"
+          npx playwright test --project stack-auth --trace off --grep 'sign in, read runs|Forge Registry shows|Workflow Studio shows|shadow settlement:|Mission Control: graph|SSE: the stream|audit: api_090|evaluation evidence:|a real run: Mission Control|L1 Shadow: server and UI'
+      - name: Require executed tests and sanitize JUnit
+        if: always()
+        env:
+          E2E_PASSWORD: ${{ secrets.OCI_TEST_PASSWORD }}
+          E2E_USER: ${{ secrets.OCI_TEST_USER }}
+        run: |
+          python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml             --require-project stack-auth --scrub-env E2E_PASSWORD --scrub-env E2E_USER --out evidence/browser-junit.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: oci-browser-${{ matrix.viewport }}
+          path: evidence/browser-junit.xml
+          retention-days: 7
+          if-no-files-found: error
