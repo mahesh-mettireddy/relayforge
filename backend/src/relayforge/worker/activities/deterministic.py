@@ -43,7 +43,13 @@ from relayforge.application.ports.secrets import SecretResolver
 from relayforge.application.ports.types import ReadCall, ReadResult
 from relayforge.application.shadow import CapabilityRef, Outcome, ShadowSpec, candidate_arguments, run_shadow
 from relayforge.application.shadow.compare import ShadowInputError
-from relayforge.application.shadow.plan import PlanInvalid, is_deterministic, parse_plan
+from relayforge.application.shadow.plan import (
+    MIXED_MODE,
+    PlanInvalid,
+    is_deterministic,
+    mixed_mode_reason,
+    parse_plan,
+)
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.domain.run import TERMINAL, RunStatus
 from relayforge.domain.values import RunMode
@@ -401,17 +407,21 @@ class DeterministicActivities:
 
         def work(conn: Conn, tid: uuid.UUID) -> DeterministicReply:
             row = run_db.load_run(conn, tid, rid, lock=True)
-            graph = conn.execute(
-                "SELECT rev.step_graph FROM runs r JOIN contract_revisions rev ON rev.tenant_id = r.tenant_id"
-                " AND rev.id = r.contract_revision_id WHERE r.tenant_id = %s AND r.id = %s",
+            graph, approval_policy = conn.execute(
+                "SELECT rev.step_graph, rev.approval_policy FROM runs r JOIN contract_revisions rev"
+                " ON rev.tenant_id = r.tenant_id AND rev.id = r.contract_revision_id"
+                " WHERE r.tenant_id = %s AND r.id = %s",
                 (tid, rid),
-            ).fetchone()[0]
+            ).fetchone()
             if not is_deterministic(graph):
                 return DeterministicReply(row.snapshot(), "planner")
             if row.status in TERMINAL:
                 return DeterministicReply(row.snapshot(), "deterministic")
             try:
                 plan = parse_plan(graph)
+                mixed = mixed_mode_reason(graph, approval_policy)
+                if mixed:
+                    raise PlanInvalid("DETERMINISTIC_PLAN_INVALID", f"{MIXED_MODE}: {mixed}")
             except PlanInvalid as exc:
                 return DeterministicReply(
                     run_db.fail(conn, row, exc.code, "deterministic_plan_invalid").snapshot(), "deterministic"

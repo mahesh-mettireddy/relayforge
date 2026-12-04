@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from relayforge.application.shadow.plan import exact_field_rules
+
 ROOT_NAME = "example-exports"  # logical file root, mapped to a read-only directory by RELAYFORGE_FILE_ROOTS
 LEDGER_CONNECTOR = "legacy-ledger"
 FILES_CONNECTOR = "settlement-exports"
@@ -41,11 +43,15 @@ CATEGORY_MAP = {
     "duplicate_in_settlement": "duplicate_in_left",
     "duplicate_in_ledger": "duplicate_in_right",
 }
-# Identifiers, amounts and dates of the synthetic ledger and settlement records and the baseline output.
-# Presidio reads `168400.02` as a phone number, so these names are reproduced exactly (ADR-29 section 6).
+# Scalar leaf fields of the synthetic ledger and settlement records and of the baseline output: identifiers,
+# amounts, dates, categories and the fixed rule strings. Presidio reads `168400.02` as a phone number, so
+# these values are reproduced exactly (ADR-29 section 6). A container name (rows, inputs, counts) is never
+# declared and free-text columns are always scanned. Numbers and booleans are never scanned, so they need
+# no entry. The privacy version carries the same list (`privacy_body`) and publication checks it.
 EXACT_FIELDS = [
     "entry_id", "trade_ref", "account_id", "business_date", "settle_date", "amount", "currency", "revision",
-    "rows", "baseline", "baseline_version", "counts", "exceptions", "inputs", "rules", "synthetic",
+    "baseline", "baseline_version", "file", "sha256", "amount_tolerance", "duplicates", "category",
+    "settlement_amount", "ledger_amount", "difference",
 ]  # fmt: skip
 BUDGETS = {
     "TOKENS": 1000, "WALL_TIME_MS": 600_000, "STEPS": 20, "MODEL_CALLS": 2, "TOOL_CALLS": 20,
@@ -169,6 +175,7 @@ def privacy_body() -> dict[str, Any]:
         "classification_rules": [
             {"rule_id": "ledger-exact", "entity_type": "settlement_record", "data_class": "INTERNAL",
              "handling": "ALLOW"},
+            *exact_field_rules(EXACT_FIELDS, "INTERNAL"),
         ],
         "recognizer_config": {"entities": ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "IBAN_CODE"],
                               "min_score": "0.5", "custom_recognizers": []},

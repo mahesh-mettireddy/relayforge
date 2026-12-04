@@ -20,7 +20,14 @@ import psycopg
 from relayforge.application.ports.core import PrivacyFilter
 from relayforge.application.ports.secrets import SecretResolver
 from relayforge.application.shadow.model import ShadowSpec
-from relayforge.application.shadow.plan import DeterministicPlan, PlanInvalid, build_spec, parse_plan
+from relayforge.application.shadow.plan import (
+    MIXED_MODE,
+    DeterministicPlan,
+    PlanInvalid,
+    build_spec,
+    mixed_mode_reason,
+    parse_plan,
+)
 from relayforge.domain.ids import CapabilityId, TenantContext, TenantId
 from relayforge.domain.policy import PolicySet
 from relayforge.forge.registry import ForgeRegistry
@@ -60,7 +67,7 @@ class Binding:
 
 _RUN = (
     "SELECT r.requested_by, r.input_refs, r.status, r.mode, r.contract_revision_id, t.status, rev.state,"
-    " rev.step_graph, rev.policy_version_id, p.status"
+    " rev.step_graph, rev.policy_version_id, p.status, rev.approval_policy"
     " FROM runs r JOIN tenants t ON t.id = r.tenant_id"
     " JOIN contract_revisions rev ON rev.tenant_id = r.tenant_id AND rev.id = r.contract_revision_id"
     " LEFT JOIN principals p ON p.tenant_id = r.tenant_id AND p.id = r.requested_by"
@@ -83,10 +90,10 @@ def _bound(rows: list[tuple[Any, ...]], plan: DeterministicPlan) -> dict[str, Bo
     by_key: dict[str, list[BoundCapability]] = {}
     for (cid, key, version, effect, credential, connector, protocol, revision, state, manifest, ref,
          newer) in rows:  # fmt: skip
+        if effect != "READ" or credential != "READ":  # every capability of the contract, bound or not
+            raise BindingRefused("CAPABILITY_NOT_READ", "a contract capability is not a READ capability")
         if key not in plan.capability_keys.values():
             continue
-        if effect != "READ" or credential != "READ":
-            raise BindingRefused("CAPABILITY_NOT_READ", "a bound capability is not a READ capability")
         if newer:
             raise BindingRefused("CONNECTOR_REVISION_STALE", "a newer connector revision exists")
         if state not in USABLE:
@@ -111,7 +118,7 @@ def load_binding(conn: Any, tenant_id: UUID, run_id: UUID) -> Binding:
     if row is None:
         raise BindingRefused("RUN_NOT_FOUND")
     (principal, refs, status, mode, revision_id, tenant_status, rev_state, graph, policy_id,
-     principal_status) = row  # fmt: skip
+     principal_status, approval_policy) = row  # fmt: skip
     if tenant_status != "ACTIVE":
         raise BindingRefused("TENANT_NOT_ACTIVE")
     if mode != "shadow":
@@ -135,6 +142,9 @@ def load_binding(conn: Any, tenant_id: UUID, run_id: UUID) -> Binding:
         plan = parse_plan(graph)
     except PlanInvalid as exc:
         raise BindingRefused(exc.code, str(exc)) from exc
+    mixed = mixed_mode_reason(graph, approval_policy)
+    if mixed:
+        raise BindingRefused("DETERMINISTIC_PLAN_INVALID", f"{MIXED_MODE}: {mixed}")
     caps = _bound(conn.execute(_CAPS, (tenant_id, revision_id)).fetchall(), plan)
 
     policy_row = conn.execute(

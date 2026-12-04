@@ -355,6 +355,37 @@ async def test_publication_refuses_an_invalid_deterministic_plan(env, journey, h
     assert again.status_code == 422, again.text
 
 
+async def test_publication_refuses_unapproved_exact_fields_and_mixed_mode(env, journey, http) -> None:  # type: ignore[no-untyped-def]
+    """B2-01, B2-04, B1-01: a container name, an exact field without a privacy rule and a mixed contract."""
+    w, reg, policy = journey.w, journey.registered, journey.policy
+
+    def refused(graph: dict[str, Any], name: str) -> set[str]:
+        contract, content_hash = draft_contract(http, w, reg, policy, graph, name)
+        r = publish_request(http, w, contract, content_hash)
+        assert r.status_code == 422, r.text
+        return {e["code"] for e in r.json()["field_errors"]}
+
+    container = step_graph()
+    container["deterministic"]["exact_fields"] = [*container["deterministic"]["exact_fields"], "rows"]
+    assert refused(container, "exact-rows") == {"DETERMINISTIC_PLAN_INVALID"}
+    mixed = step_graph()
+    mixed["steps"] = [{"step_key": "send", "title": "send", "depends_on": [], "capability_ids": []}]
+    assert refused(mixed, "mixed-steps") == {"DETERMINISTIC_PLAN_INVALID"}
+    # the privacy version of the seed has no rule for the declared names
+    s = w.seed
+    draft = flow.contract_draft(list(reg.capability.values()), prompt=s.prompt, profile=s.profile,
+                                policy=policy, privacy=s.privacy)
+    draft["step_graph"] = step_graph()
+    created = http.post("/v1/contracts", json={"name": "unapproved-exact", "draft": draft},
+                        headers={**w.headers, **idem()})
+    assert created.status_code == 201, created.text
+    contract = created.json()
+    rev = http.get(f"/v1/contracts/{contract['id']}/revisions/{contract['draft_revision_id']}", headers=w.headers)
+    r = publish_request(http, w, contract, rev.json()["content_hash"])
+    assert r.status_code == 422, r.text
+    assert {e["code"] for e in r.json()["field_errors"]} == {"EXACT_FIELDS_NOT_APPROVED"}
+
+
 async def test_a_deterministic_contract_with_an_invalid_plan_fails_closed(  # type: ignore[no-untyped-def]
     env, journey, http, client, secret_dir, file_root, privacy
 ) -> None:
