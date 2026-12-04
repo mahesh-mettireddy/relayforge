@@ -709,4 +709,7 @@ jobs:
         run: |
           bash scripts/demo/reset.sh --yes
           test ! -e .demo
-          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=relayforge)"
+          project_label=label=com.docker.compose.project=relayforge
+          test -z "$(docker ps -aq --filter "$project_label")"
+          test -z "$(docker volume ls -q --filter "$project_label")"
+          test -z "$(docker network ls -q --filter "$project_label")"

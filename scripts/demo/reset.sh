@@ -11,7 +11,8 @@ command -v docker >/dev/null 2>&1 || die "'docker' is required on the host"
 load_settings
 validate_settings
 export_compose_env
-docker compose down --volumes --remove-orphans
+# The backup one-shot may have created a volume while its profile was explicitly active.
+docker compose --profile backup down --volumes --remove-orphans
 # Only the generated directory inside this checkout is removed.
 case "$DEMO_DIR" in "$ROOT/.demo") rm -rf -- "$DEMO_DIR" ;; *) die "unexpected demo directory $DEMO_DIR" ;; esac
 note "demo data, secrets and users deleted. Run scripts/demo/up.sh for a new install"
