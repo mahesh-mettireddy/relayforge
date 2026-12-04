@@ -9,7 +9,7 @@ Routes are the frontend routes in `frontend/src/routes/menus.ts`. Operations are
 | Marker | Meaning |
 |---|---|
 | **Ready** | Works on a fresh `scripts/demo/up.sh` install. |
-| **[Provisioning]** | Needs a role or record that `ensure-demo-workspace` reports as `NOT_AVAILABLE` in this build ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Create it through the application before recording. |
+| **[Provisioning]** | Not used by any step of this build: `ensure-demo-workspace` provisions every role and record the walkthrough needs. If a checkout reports a step as `NOT_AVAILABLE`, `scripts/demo/up.sh` lists it and exits with code 3; create that record through the application before recording. |
 | **[Model key]** | Needs a model provider key configured for the gateway (`docs/runbooks/MODEL_PROVIDER.md`). Without one the planning step fails with a model-unavailable code and nothing is invented. |
 | **[Write gate]** | Needs a registered write capability, which the ADR-22 gate keeps closed in every deployment profile of this release. Do not show it as working. |
 

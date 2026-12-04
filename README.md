@@ -84,19 +84,23 @@ internal networks. Runbooks: [docs/runbooks/](docs/runbooks/) (backup and restor
 
 ### Measured footprint
 
-Idle stack (profiles `app` and `demo` with the example systems), measured by the `footprint` job of
-`ci-integration` on commit `9fac7c3` ([run 47199002476](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47199002476)):
-GitHub-hosted runner with 4 vCPU and 16 GB RAM, Docker 28.0.4, 10 samples over 120 s, no traffic.
+The current figures and their sources are in
+[docs/operations/RESOURCE_MEASUREMENTS.md](docs/operations/RESOURCE_MEASUREMENTS.md). They come from CI artifacts of
+commit `efbd1ef` (`ci-integration` [run 47345552151](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47345552151),
+`ci-oci-arm64` [run 47345552388](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47345552388)) on a
+GitHub-hosted runner with 4 vCPU and about 15 GiB memory, Docker 28.0.4, 13 long-running containers (profiles `app`
+and `demo` with the example systems), synthetic data, no model call.
 
 | Figure | Value |
 |---|---|
-| Sum of the per-container peak memory | 604 MiB (largest: worker 146 MiB, PostgreSQL 118 MiB, Temporal 72 MiB) |
-| Sum of the configured memory limits | 4288 MiB |
-| Highest mean CPU of one container while idle | 4.9 % of one core (example ticket service) |
-| Disk (images and volumes) | Recorded by the `demo-up` job (`demo-disk.txt`); no figure yet |
+| Sum of the per-container peak memory, idle | 635.8 to 637.0 MiB (largest: worker 157 to 162 MiB, PostgreSQL 120 to 122 MiB, Temporal 76 to 80 MiB) |
+| Sum of the per-container peak memory, authenticated Shadow journey | 655.7 MiB (698.0 MiB on commit `d7a9c8e`, so runs differ by about 42 MiB) |
+| Sum of the configured memory limits of the 13 long-running containers | 3776 MiB (the one-shot `migrate`, `temporal-schema`, `temporal-namespace` and the optional `backup` profile add 1024 MiB while they run) |
+| Highest CPU peak of one container during the journey | 10.57 % of one core (gateway) |
+| `docker compose up -d --wait` to healthy | 42.5 to 43.5 s with images built; image build 119.6 s |
 
-These are idle measurements of one runner. Plan for the configured limits (about 4.2 GiB) plus the operating
-system, and measure your own host under load before relying on it.
+These are measurements of one runner with one user. Plan for the configured limits (about 3.7 GiB) plus the
+operating system, and measure your own host under load before relying on it.
 
 ## Development and verification
 

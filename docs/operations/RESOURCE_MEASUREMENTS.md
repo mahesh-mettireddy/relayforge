@@ -35,7 +35,7 @@ Runner: 4 vCPU, about 15 GiB memory, Docker 28.0.4. The artifacts do not record 
 | relay | 192 | 60.3 | 60.4 | 60.4 | 60.4 | 0.08 | 256 |
 | temporal | 317 | 76.1 | 76.6 | 79.8 | 81.3 | 4.13 | 768 |
 | worker | 507 | 156.8 | 157.5 | 162.3 | 162.6 | 0.02 | 768 |
-| **Sum of peaks** | | | 637.0 | 635.8 | 655.7 | | |
+| **Sum of peaks** | | | 637.0 | 635.8 | 655.7 | | 3776 |
 
 One-shot services (`migrate`, `temporal-schema`, `temporal-namespace`) exited 0 and are not sampled. Source D (commit d7a9c8e) shows a sum of peaks of 698.0 MiB under the same browser journey as C (655.7 MiB), so two runs of different commits differ by 42 MiB in the active figure on this runner. A before and after difference smaller than that is not a finding.
 
@@ -62,7 +62,7 @@ One-shot services (`migrate`, `temporal-schema`, `temporal-namespace`) exited 0 
 | `RF_SSE_MAX_STREAMS_PER_PRINCIPAL` / `_PER_TENANT` | 5 / 50 | 2 / 10 | Bounded event streams for five users |
 | `max_concurrent_runs` (workspace setting) | set by the workspace | 1, passed to provisioning as `RELAYFORGE_DEMO_MAX_CONCURRENT_RUNS` | A second admission in the same workspace is refused with 429 `QUOTA_EXCEEDED` and `Retry-After`. `demo_limits()` in `infrastructure/provisioning/workspace_steps.py` reads the variable (1 to 50, default 5 when unset). The admission test sets the limit directly in the database |
 
-Worker concurrency (`max_concurrent_activities`, `max_concurrent_workflow_tasks`) is not configurable today: `backend/src/relayforge/entrypoints/worker.py` builds `Worker(...)` without them, so Temporal's defaults apply. The demo profile does not set them. Model request budgets and execution deadlines are contract budgets and workspace ceilings (`run_budget_ceilings`), and evidence retention is a workspace setting. They are already configurable and are not changed here.
+Worker concurrency (`max_concurrent_activities`, `max_concurrent_workflow_tasks`) is configurable through `RELAYFORGE_WORKER_MAX_CONCURRENT_ACTIVITIES` and `RELAYFORGE_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS` (`concurrency_options` in `backend/src/relayforge/entrypoints/worker.py`). An unset or empty variable keeps the Temporal SDK default, which is what production does. The demo profile sets both to 2 (`DEMO_WORKER_MAX_CONCURRENT_ACTIVITIES`, `DEMO_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS` in `deploy/demo/.env.example`, exported by `scripts/demo/lib.sh`). The "Before" figures above were measured before this setting existed. Model request budgets and execution deadlines are contract budgets and workspace ceilings (`run_budget_ceilings`), and evidence retention is a workspace setting. They are already configurable and are not changed here.
 
 ## Concurrent admission check
 

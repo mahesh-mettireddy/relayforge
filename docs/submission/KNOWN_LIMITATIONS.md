@@ -27,7 +27,8 @@ behind a skip: the CI jobs named below fail while the item is open.
 | Governed writes (L2) are behind the write-capability registration gate (ADR-22, `scripts/ci/check_write_gate.py`). | No deployment profile enables a write capability until T09, T12, T13, T14, T16, T17 and T22 are verified in CI. The executor, approvals, reconciliation and recovery are tested against the example ticket service in the reliability suites, not in the demo deployment. |
 | Live model inference needs a provider key that is not in the repository. | Without a key, planning steps fail with a model-unavailable code and no plan is invented. Model latency, provider throttling and live evaluation (`ci-eval`) are not measured. |
 | The demo makes no live model call. | The shadow run and the evaluation are deterministic. No AI response is shown or scored in the demo, and the evaluation does not measure model answer quality. |
-| The write gate checks a committed file, not GitHub. | `check_write_gate.py` requires `run-url\|commit-sha\|job\|tests` evidence that names each required test. It cannot show that a run exists or passed, so it stays closed here and an open gate would still need a CI attestation (B2-08). |
+| The write gate checks a committed file, not GitHub. | `check_write_gate.py` requires `run-url\|commit-sha\|job\|tests` evidence that names each required test. It cannot show that a run exists or passed, so it stays closed here and an open gate would still need a CI attestation (B2-08, `docs/SECURITY.md` section 14). |
+| A threshold declaration dates itself. | `create_run` refuses a declaration dated before the dataset's creation or registration time or more than five minutes in the future (B3-02). A date inside that window is trusted as written; the Git history of the declaration file is the record (`docs/SECURITY.md` section 14). |
 
 ## Deployment
 

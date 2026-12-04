@@ -30,6 +30,24 @@ class SubmissionClaims(unittest.TestCase):
         self.assertIn("makes no live model call", text)
         self.assertIn("INCONCLUSIVE", text)
 
+    def test_footprint_figures_match_the_resource_measurements(self):
+        """N-05: one footprint figure, the one RESOURCE_MEASUREMENTS.md attributes to a CI run, everywhere."""
+        source = self.read("docs/operations/RESOURCE_MEASUREMENTS.md")
+        self.assertIn("| **Sum of peaks** | | | 637.0 | 635.8 | 655.7 | | 3776 |", source)
+        self.assertNotIn("is not configurable today", source)
+        self.assertIn("RELAYFORGE_WORKER_MAX_CONCURRENT_ACTIVITIES", source)
+        for rel in ("README.md", "docs/submission/PROJECT_DESCRIPTION.md"):
+            text = self.read(rel)
+            self.assertIn("635.8 to 637.0 MiB", text, rel)
+            self.assertIn("47345552151", text, rel)
+            self.assertNotIn("604 MiB", text, rel)
+            self.assertNotIn("4288 MiB", text, rel)
+        self.assertIn("3776 MiB", self.read("README.md"))
+
+    def test_the_walkthrough_marker_points_at_nothing_that_no_longer_exists(self):
+        text = self.read("docs/submission/DEMO_WALKTHROUGH.md")
+        self.assertNotIn("in this build ([KNOWN_LIMITATIONS.md]", text)
+
 
 if __name__ == "__main__":
     unittest.main()

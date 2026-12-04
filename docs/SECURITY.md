@@ -436,6 +436,25 @@ separate access. None of these makes the audit tamper-proof.
 Actions in CI are pinned by commit SHA where the platform allows it. Dependency update pull requests
 run the same gates.
 
+**Known limitation: residual trust in committed status files (B2-08, B3-02).** Two gates read evidence that
+is committed to the repository and cannot prove that the CI run it names exists or passed:
+
+- The write-capability gate (ADR-22, `scripts/ci/check_write_gate.py` over
+  `docs/evidence/status_overrides.csv`) requires `run-url|commit-sha|job|tests` evidence that names each
+  required test, but a hand-written row with well-formed values would satisfy it. The gate stays CLOSED in
+  this release and no deployment profile registers a write capability, so the weakness is not reachable
+  here. Opening the gate needs a CI attestation checked against the GitHub API (or signed artifacts), not
+  the CSV alone. The browser guard and the JUnit gate fail the run when the gate reads OPEN, so a fabricated
+  row fails CI instead of hiding L2 specs.
+- A threshold declaration (`evals/*/thresholds.*.declaration.json`) carries its own `declared_at`. Since
+  Round B `create_run` refuses one dated before the dataset's creation time (its provenance `created`,
+  else its registration time) or more than five minutes after now, and activation refuses a holdout run
+  older than the declaration. A declaration dated inside that window cannot be told from an honest one
+  without a trusted timestamp; the Git commit history of the declaration file is the record. Only trusted
+  code calls `create_run` with a declaration: the API loads it from a server-side file.
+
+Both are listed in `docs/submission/KNOWN_LIMITATIONS.md`.
+
 ## 15. Public demo hardening
 
 | ID | Requirement | Source (H§) | Verification | Owner role | INV | Tier |

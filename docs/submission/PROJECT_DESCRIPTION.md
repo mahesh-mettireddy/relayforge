@@ -64,7 +64,7 @@ architecture with import-linter contracts; an OpenAPI contract drives the genera
 | Run admission latency, `POST /v1/runs` to durable commit | p50 9.1 ms, p95 11.3 ms (60 samples, concurrency 1); p95 81.9 ms at 10, 185.3 ms at 25 (100 samples each) | Warm; API in its own process with production pool settings, client on the same host; one workspace with 1 to 262 runs; local PostgreSQL 16.2; Intel Xeon Platinum 8488C, 8 vCPU, 31 GB; no model call. The SRD target is p95 at most 200 ms. |
 | Accepted workflows | 100 of 100 admitted, started once and completed; 18.1 completed per second after admission | Same host; real relay and Temporal dev server; one worker; planner replaced by a scripted test double, so no inference is included |
 | SSE time to first event | p50 15.3 ms, p95 23.5 ms (30 samples) | Same host; replay of a committed event |
-| Idle memory of the full demo stack | 604 MiB summed peak | GitHub-hosted runner, 4 vCPU, 16 GB, 120 s idle window |
+| Idle memory of the full demo stack | 635.8 to 637.0 MiB summed peak; 655.7 MiB during an authenticated Shadow journey | GitHub-hosted runner, 4 vCPU, about 15 GiB, 13 long-running containers, commit `efbd1ef`, CI runs 47345552151 and 47345552388 (docs/operations/RESOURCE_MEASUREMENTS.md) |
 
 The first three rows come from `tests/performance` on 3 December 2026 (commit `0c28d9a`). They are measurements of
 one host, not a capacity claim. Model latency and provider throttling were not measured.
