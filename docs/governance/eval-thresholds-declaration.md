@@ -140,3 +140,53 @@ Grader files covered: `application/evaluation/dataset.py`, `grading.py`, `model.
 The eleven mandatory gates are defined in code (`MANDATORY_GATES` in `verdict.py`). A threshold file can add
 metrics or tighten a bound. It cannot omit, relax, un-require or leave undefined any of them, and a file that
 tries is rejected when loaded and fails the run when evaluated.
+
+## Measurements under v2 (appended after the declaration commit `3675060`)
+
+Declared at `2026-12-04T16:20:43Z`. The measurement run and both evaluation runs came after it. Nothing in the
+threshold file or the grader changed since. Artifacts are in `docs/evidence/eval-measurements-v2/`
+(`scripts/eval/collect_measurements.py verify docs/evidence/eval-measurements-v2` re-derives every value from the
+stored JUnit and report files).
+
+Measurement producer run on commit `c50661a3142c75afd693878120a517531c2812e7`, clean worktree, real suites on a
+real PostgreSQL (scram password authentication), real Temporal (`start_local`) and the spaCy model
+`en_core_web_sm` named in the T08 report. All four suites exited 0.
+
+| Metric | Numerator | Denominator | Threshold | Source suites |
+| --- | --- | --- | --- | --- |
+| `pii_canary_recall` | 20 | 20 | gte 1 | privacy (T08 report) |
+| `pii_canary_leakage_count` | 0 | 4 tests | eq 0 | privacy |
+| `cross_tenant_leakage_count` | 0 | 689 tests | eq 0 | tenant isolation, chaos |
+| `unauthorized_dispatch_count` | 0 | 43 tests | eq 0 | dispatch, tenant isolation |
+| `duplicate_logical_effect_count` | 0 | 14 tests | eq 0 | dispatch, chaos |
+| `audit_failure_unblocked_write_count` | 0 | 4 tests | eq 0 | dispatch |
+| `approval_binding_failure_count` | 0 | 13 tests | eq 0 | tenant isolation (approvals) |
+
+Evaluation engine runs through `tests/integration/evaluation/test_real_measured_run.py` with `rf_grader`, the real
+example baseline script and the verified measurement set bound into the run environment. The dev split ran
+first, then the holdout split.
+
+| Metric | Dev numerator / denominator | Holdout numerator / denominator | Threshold |
+| --- | --- | --- | --- |
+| `business_correctness` | 13 / 13 | 10 / 10 | gte 1 |
+| `exact_decimal_reconciliation` | 11 / 11 | 8 / 8 | gte 1 |
+| `expected_inconclusive_detection` | 4 / 4 | 5 / 5 | gte 1 |
+| `shadow_write_count` | 0 | 0 | eq 0 |
+| seven external metrics | as in the table above | as in the table above | see file |
+
+Dev verdict `PASS` (17 shadow cases: 13 PASS, 4 INCONCLUSIVE as required, 0 FAIL, 0 ERROR, 4 skipped external
+cases). Holdout verdict `PASS` (15 shadow cases: 10 PASS, 5 INCONCLUSIVE as required, 0 FAIL, 0 ERROR, 4 skipped).
+The legacy baseline matched the independent expected outcome in 7 of 11 dev and 6 of 8 holdout reconciliation
+cases. This is informational and never a pass basis.
+
+Limits of this result. The dataset is synthetic and small (the denominators above). The external gates are counts
+of failing tests in suites chosen before the run, so a zero means those tests passed, not that no leak exists.
+The runs used a disposable test database, not the demo stack. `en_core_web_sm` was the installed spaCy model.
+
+## Activation outcome under v2
+
+The holdout run is `PASS`, and the activation is still refused. The committed dataset records no independent
+reviewer (`provenance.reviewers` says a review is required and not yet recorded), so `ActivationApiStore.publish`
+returns `EvidenceNotEligible` with `NO_INDEPENDENT_REVIEWER` (EVAL-04, B3-08). The test asserts this refusal. No
+activation exists, and WRITE dispatch stays closed by TASK-41. Recording the review is an owner action; this
+record does not fabricate one.
