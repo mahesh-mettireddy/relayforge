@@ -84,7 +84,7 @@ class ProvisioningService:
         if self._profile not in SCOPED_PROFILES:
             raise ProvisioningRefused(
                 "SCOPED_PROFILE_REFUSED",
-                f"scoped identities (publisher, evaluator, activator) exist only under {list(SCOPED_PROFILES)}",
+                f"scoped identities exist only under {list(SCOPED_PROFILES)}",
             )
 
     def ensure_scoped_member(
