@@ -6,7 +6,8 @@
 
 Connects as rf_admin through RELAYFORGE_MIGRATE_DSN for identities. The demo steps connect as rf_api through
 RELAYFORGE_API_DSN. Refuses unless RELAYFORGE_PROVISIONING_PROFILE equals `--profile`, RELAYFORGE_ENV is
-one of dev, ci or demo (unset refuses) and the issuer is in RELAYFORGE_PROVISIONING_ISSUERS (comma separated) or the
+one of dev, ci or demo (unset refuses) and the issuer is in RELAYFORGE_PROVISIONING_ISSUERS (comma
+separated) or the
 file named by RELAYFORGE_PROVISIONING_ISSUERS_FILE. Prints one JSON object with IDs and flags on stdout.
 Exit codes: 0 done, 2 refused or invalid, 1 unexpected failure.
 """
