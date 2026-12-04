@@ -26,7 +26,13 @@ for (const theme of ["light", "dark"] as const) {
       const run = await requireRun(page, "seed a run");
       for (const sub of ["mission", "context"]) {
         await page.goto(`/runs/${encodeURIComponent(run.id)}/${sub}`);
-        await page.waitForLoadState("networkidle");
+        // Mission Control keeps an SSE connection open. Wait for the rendered view instead.
+        if (sub === "mission") {
+          await expect(page.getByTestId("mission-header")).toBeVisible();
+        } else {
+          await expect(page.getByRole("heading", { level: 1, name: "Context Inspector" })).toBeVisible();
+          await expect(page.getByTestId("inspector").or(page.getByText(/No context has been built/))).toBeVisible();
+        }
         const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
         expect(r.violations.map((v) => `${sub} ${v.id}: ${v.nodes.length}`)).toEqual([]);
       }

@@ -26,6 +26,36 @@ test("shadow: a shadow run reports its mode and effects stay unexecuted", async 
   await expect(page.getByText(String(detail.unresolved_effect_count)).first()).toBeVisible();
 });
 
+test("shadow settlement: the UI displays the comparison persisted by the completed run", async ({ page }) => {
+  const id = process.env.E2E_SHADOW_RUN_ID;
+  expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
+  const path = `/v1/runs/${encodeURIComponent(id!)}`;
+  const run = await get(page, path);
+  expect(run.status()).toBe(200);
+  expect(await run.json()).toMatchObject({ id, mode: "shadow", status: "COMPLETED", unresolved_effect_count: 0 });
+  const artifacts = await get(page, `${path}/artifacts?limit=200`);
+  expect(artifacts.status()).toBe(200);
+  const { items } = await artifacts.json() as { items: Array<{ id: string; name: string }> };
+  const report = items.find((artifact) => artifact.name === "comparison.report.json");
+  expect(report, "the run must persist its settlement comparison").toBeDefined();
+  const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
+  expect(download.status()).toBe(200);
+  const evidence = await download.json() as { outcome: string; compared_keys: number; agreed_keys: number };
+  expect(evidence).toMatchObject({
+    kind: "shadow_comparison", snapshot: { same_snapshot: true },
+    write_capabilities_registered: 0, agreement_is_not_correctness: true,
+  });
+  expect(["AGREEMENT", "DISAGREEMENT"]).toContain(evidence.outcome);
+  expect(evidence.compared_keys).toBeGreaterThan(0);
+  expect(evidence.agreed_keys).toBeGreaterThan(0);
+
+  await page.goto(`/runs/${encodeURIComponent(id!)}`);
+  await page.getByRole("tab", { name: "Shadow comparison" }).click();
+  const panel = page.getByTestId("shadow-comparison");
+  await expect(panel.getByText(evidence.outcome, { exact: true })).toBeVisible();
+  await expect(panel.getByText(String(evidence.compared_keys), { exact: true }).first()).toBeVisible();
+});
+
 test("approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", async ({ page }) => {
   const items = await requireItems(page, "api_050", "seed a run that reaches AWAITING_APPROVAL");
   const first = items[0]!;
