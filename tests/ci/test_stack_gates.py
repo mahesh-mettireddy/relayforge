@@ -135,7 +135,8 @@ class PlaywrightJunitTest(unittest.TestCase):
                 (tmp / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
             evidence = tmp / "docs/evidence/status_overrides.csv"
             evidence.parent.mkdir(parents=True)
-            rows = "".join(f"{t},VERIFIED,https://github.com/o/r/actions/runs/1\n"
+            # Evidence is run-url|commit-sha|job|tests and must list the row's own test (B2-08).
+            rows = "".join(f"{t},VERIFIED,https://github.com/o/r/actions/runs/1|{'a' * 40}|stack|{t}\n"
                            for t in ("T09", "T12", "T13", "T14", "T16", "T17", "T22"))
             evidence.write_text("ID,status,evidence\n" + rows, encoding="utf-8")
             self.assertFalse(pw_junit.write_gate_closed(str(tmp)))
