@@ -15,6 +15,8 @@ jobs:
   demo:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: relayforge-oci-ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -29,6 +31,53 @@ jobs:
         run: |
           bash scripts/demo/check.sh
           docker compose -f deploy/compose/compose.yml -f examples/compose.demo.yml --profile backup build backup
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked browser tooling
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Admit Shadow on desktop and verify the same run after restart on mobile
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: |
+          set -euo pipefail
+          source scripts/demo/lib.sh
+          export E2E_USER="$(user_field operator 2)" E2E_PASSWORD="$(user_field operator 4)"
+          export E2E_AUDITOR_USER="$(user_field auditor 2)" E2E_AUDITOR_PASSWORD="$(user_field auditor 4)"
+          test -n "$E2E_USER" && test -n "$E2E_PASSWORD" && test -n "$E2E_AUDITOR_USER" && test -n "$E2E_AUDITOR_PASSWORD"
+          printf '::add-mask::%s\n' "$E2E_PASSWORD" "$E2E_AUDITOR_PASSWORD"
+          export E2E_DEMO_CONTRACT_ID="$(python3 -c 'import json; print(json.load(open(".demo/provisioning.json"))["steps"]["contract_draft"]["contract_id"])')"
+          export E2E_EVAL_RUN_ID="$(python3 -c 'import json; print(json.load(open(".demo/provisioning.json"))["eval_run_id"])')"
+          export E2E_L1_RUN_FILE="$RUNNER_TEMP/shadow-run-id"
+          run_phase() {
+            local status=0
+            (
+              cd frontend
+              E2E_L1_PHASE="$1" E2E_AUTH_VIEWPORT="$2" npx playwright test \
+                --project=stack-auth --retries=0 e2e/stack/auth.l1-operator.spec.ts
+            ) || status=$?
+            python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml \
+              --require-project stack-auth --scrub-env E2E_USER --scrub-env E2E_PASSWORD \
+              --scrub-env E2E_AUDITOR_USER --scrub-env E2E_AUDITOR_PASSWORD \
+              --out "$RUNNER_TEMP/l1-evidence/$1.xml"
+            return "$status"
+          }
+          run_phase admit desktop
+          bash scripts/demo/down.sh
+          bash scripts/demo/up.sh
+          bash scripts/demo/check.sh
+          run_phase resume android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: native-arm64-l1-junit
+          path: ${{ runner.temp }}/l1-evidence/
+          retention-days: 7
       - name: Reset the ARM runner deployment
         if: always()
         run: bash scripts/demo/reset.sh --yes

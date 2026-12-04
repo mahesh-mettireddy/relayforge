@@ -41,7 +41,7 @@ bash "$ROOT/examples/scripts/make_example_secrets.sh" "$SECRETS_DIR" >/dev/null
 chmod 0644 "$SECRETS_DIR"/*
 
 # ---- 2. one Dex user per demo role, distinct identities (SEC-27) ------------------------------------------------
-# A users file from an older install may lack a role (the engineer was added later): append only the missing
+# A users file from an older install may lack a role: append only the missing
 # roles, keep the existing users and passwords, and rebuild the Dex configuration.
 touch "$USERS_FILE"
 chmod 0600 "$USERS_FILE"
@@ -137,6 +137,7 @@ help_text="$(run_provisioning ensure-demo-workspace --help)"
 args=(ensure-demo-workspace --profile demo --issuer "$DEX_ISSUER" --workspace "$DEMO_WORKSPACE")
 missing_roles=()
 for role in "${DEMO_ROLES[@]}"; do
+  [ "$role" = auditor ] && continue
   if grep -q -- "--$role-dex-user-id" <<<"$help_text"; then
     args+=("--$role-dex-user-id" "$(user_field "$role" 3)" "--$role-email" "$(user_field "$role" 2)")
   else
@@ -181,6 +182,8 @@ if [ -n "$shadow" ]; then
 fi
 note "provisioning workspace $DEMO_WORKSPACE"
 result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
+run_provisioning ensure-member --profile demo --issuer "$DEX_ISSUER" --workspace "$DEMO_WORKSPACE" \
+  --role auditor --dex-user-id "$(user_field auditor 3)" --email "$(user_field auditor 2)" >/dev/null
 status=0
 summary="$(summarize "$result")"
 grep -q '^NOT_AVAILABLE ' <<<"$summary" && status=3
