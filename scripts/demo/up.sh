@@ -162,7 +162,15 @@ if [ -n "$shadow" ] && [ -z "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}" ]; then
     docker compose up -d --no-deps --wait --wait-timeout "$DEMO_WAIT_TIMEOUT" worker
   fi
 fi
-if [ -n "$shadow" ]; then args+=(--start-shadow-run); fi
+if [ -n "$shadow" ]; then
+  # The customer's existing baseline process (an independent program, not RelayForge) writes the baseline output
+  # that the shadow run compares against, exactly as the CI seed does (scripts/ci/provision_ci_identity.py).
+  data="$ROOT/examples/financial-reconciliation/data"
+  python3 "$ROOT/examples/financial-reconciliation/baseline/baseline.py" \
+    --settlement "$data/settlement_2026-12-01.csv" --ledger "$data/ledger_2026-12-01.csv" \
+    --output "$data/baseline_result.json" >/dev/null
+  args+=(--start-shadow-run)
+fi
 note "provisioning workspace $DEMO_WORKSPACE"
 result="$(run_provisioning "${args[@]}")" || die "provisioning was refused or failed (see the JSON on stderr above)"
 status=0
