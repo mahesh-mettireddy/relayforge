@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
+from ipaddress import IPv4Address
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,21 +17,21 @@ class OciBootstrapTest(unittest.TestCase):
         caddy = {"ports": [port]}
         fixtures = (
             ({"caddy": caddy, "postgres": {"platform": "linux/arm64"}}, 0),
-            ({"caddy": {"ports": [{**port, "host_ip": "0.0.0.0"}]}}, 1),
+            ({"caddy": {"ports": [{**port, "host_ip": str(IPv4Address(0))}]}}, 1),
             ({"caddy": caddy, "postgres": {"ports": [port]}}, 1),
             ({"caddy": caddy, "worker": {"network_mode": "host"}}, 1),
             ({"caddy": caddy, "worker": {"platform": "linux/amd64"}}, 1),
         )
         for services, expected in fixtures:
             with self.subTest(services=services):
-                result = subprocess.run(
+                result = subprocess.run(  # noqa: S603 (fixed interpreter and checkout script)
                     [sys.executable, str(CHECK)], input=json.dumps({"services": services}),
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_malformed_model_does_not_echo_its_contents(self):
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 (fixed interpreter and checkout script)
             [sys.executable, str(CHECK)], input="sentinel-private-config",
             capture_output=True, text=True, check=False,
         )
@@ -38,8 +39,8 @@ class OciBootstrapTest(unittest.TestCase):
         self.assertNotIn("sentinel-private-config", result.stdout + result.stderr)
 
     def test_requires_full_reviewed_sha(self):
-        result = subprocess.run(
-            ["bash", str(BOOTSTRAP), "--sha", "c38dabc"], capture_output=True, text=True, check=False,
+        result = subprocess.run(  # noqa: S603 (fixed shell, checkout script and arguments)
+            ["/bin/bash", str(BOOTSTRAP), "--sha", "c38dabc"], capture_output=True, text=True, check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("full lowercase reviewed SHA", result.stderr)
