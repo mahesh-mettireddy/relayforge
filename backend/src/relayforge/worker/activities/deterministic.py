@@ -232,7 +232,9 @@ class DeterministicStepExecutor:
         left, ledger = inputs["left"], inputs["ledger"]
         if left is None or ledger is None:
             return ReadStepResult(False, "INPUTS_MISSING")
-        match = next(c for c in b.capabilities if c.capability_id == spec.match_cap.capability_id)
+        match = next((c for c in b.capabilities if c.capability_id == spec.match_cap.capability_id), None)
+        if match is None:  # a StopIteration inside a coroutine would surface as RuntimeError
+            return ReadStepResult(False, "CAPABILITY_NOT_BOUND")
         base: dict[str, Any] = {
             "kind": "shadow_candidate",
             "capability_id": str(match.capability_id),
@@ -350,8 +352,9 @@ def _ctx(b: Binding, sid: uuid.UUID) -> TenantContext:
 
 
 def _inputs_class(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, *extra: str) -> str:
-    """The strictest classification of the stored inputs (and of `extra` artifacts). A derived artifact is
-    never less sensitive than what it was computed from (B1-06). Nothing found gives RESTRICTED."""
+    """The strictest classification of the stored inputs (and of `extra` artifacts), at least CONFIDENTIAL. A
+    derived artifact is never less sensitive than what it was computed from (B1-06). Nothing found gives
+    RESTRICTED."""
     ids = [artifact_id(tid, rid, n) for n in (*(f"input.{x}" for x in INPUT_NAMES), *extra)]
     found = [
         r[0]
@@ -359,7 +362,7 @@ def _inputs_class(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, *extra: str) -> st
             "SELECT sensitivity FROM artifacts WHERE tenant_id = %s AND id = ANY(%s)", (tid, ids)
         ).fetchall()
     ]
-    return strictest(*found) if found else "RESTRICTED"
+    return strictest("CONFIDENTIAL", *found) if found else "RESTRICTED"
 
 
 def _classification(cap: BoundCapability) -> str:

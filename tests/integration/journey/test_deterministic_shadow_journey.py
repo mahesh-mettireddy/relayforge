@@ -217,6 +217,10 @@ async def test_run_executes_deterministically_and_matches_the_independent_oracle
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
     assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (5, 0) and budgets["MODEL_CALLS"] == (0, 0)
+    sens = dict(admin_rows(env, "SELECT original_name, sensitivity FROM artifacts WHERE source_run_id = %s", (run,)))
+    inputs = {v for k, v in sens.items() if k.startswith("input.")}
+    assert len(inputs) >= 1 and "RESTRICTED" not in inputs  # the example manifests declare INTERNAL
+    assert sens["candidate.json"] == sens["comparison.report.json"] == "CONFIDENTIAL"  # B1-06: never below inputs
     print("JOURNEY_RESULT", json.dumps({  # measured values, shown with pytest -s
         "outcome": report["outcome"], "compared_keys": report["compared_keys"], "agreed_keys": report["agreed_keys"],
         "disagreements": len(report["disagreements"]), "candidate_counts": report["candidate_counts"],
@@ -485,3 +489,38 @@ async def test_the_optional_explanation_reports_model_unavailable_and_changes_no
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
     assert budgets["STEPS"] == (4, 0) and budgets["MODEL_CALLS"] == (0, 0)
+
+
+class Exploding:
+    """The explanation port raises, as a transport or database error would (B1-07)."""
+
+    async def run(self, inp: Any) -> Any:
+        raise ConnectionError("gateway down")
+
+
+async def test_a_failing_explanation_skips_its_step_and_the_run_completes(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    graph = step_graph()
+    graph["deterministic"]["explain"] = True
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, graph, name="explain-fails")
+    run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
+                             secret_dir, file_root, privacy, CountingPlanner(), explain=Exploding())
+    assert status == "COMPLETED"
+    assert _states(env, run)[-1] == ("PLAN", "SKIPPED", "EXPLAIN")
+    row = admin_rows(env, "SELECT reason_code FROM audit_events WHERE run_id = %s AND event_type = 'shadow.explanation'",
+                     (run,))
+    assert row == [("EXPLANATION_UNAVAILABLE",)]
+
+
+async def test_tool_calls_are_charged_per_read_and_the_budget_stops_the_fourth(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    """B1-04: INPUTS makes four reads, so a limit of 3 refuses the step before any input is stored."""
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, step_graph(),
+                           name="tool-limit", budgets={"TOOL_CALLS": 3})
+    run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
+                             secret_dir, file_root, privacy, CountingPlanner())
+    assert status == "FAILED"
+    assert admin_rows(env, "SELECT status_reason FROM runs WHERE id = %s", (run,)) == [("BUDGET_EXHAUSTED",)]
+    assert admin_rows(env, "SELECT count(*) FROM artifacts WHERE source_run_id = %s", (run,)) == [(0,)]

@@ -2,8 +2,8 @@
 
 Both run in the worker's own process, so every required check observes the real adapter through the
 Forge registry. The registry is given a rule built for the validation call, not the pinned policy of a run.
-What differs from a networked source is stated in each detail line: the connection check observes the adapter's own limits,
-and the least-privilege check observes that Forge refuses to register the adapter as WRITE (ADR-22).
+What differs from a networked source is stated in each detail line: the connection check observes the
+adapter's own limits, and the least-privilege check observes that Forge refuses to register the adapter as WRITE (ADR-22).
 A manifest that does not declare what a check needs makes the check "not run", never green.
 
 FILE manifest: root (a logical name the operator maps to a directory), allowed_suffixes, max_bytes,

@@ -204,13 +204,15 @@ def grant_reads(http: httpx.Client, w: SimpleNamespace, registered: SimpleNamesp
 
 def draft_contract(
     http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
-    name: str = "settlement-reconciliation",
+    name: str = "settlement-reconciliation", budgets: dict[str, int] | None = None,
 ) -> tuple[dict[str, Any], str]:  # fmt: skip
     """POST /v1/contracts (API-021). Returns the contract and the content hash of its draft."""
     s = w.seed
     draft = flow.contract_draft(list(registered.capability.values()), prompt=s.prompt, profile=s.profile,
                                 policy=policy, privacy=create_privacy(http, w, graph))
     draft["step_graph"] = graph
+    if budgets:
+        draft["budgets"] = {**draft["budgets"], **budgets}
     r = http.post("/v1/contracts", json={"name": name, "draft": draft}, headers={**w.headers, **idem()})
     assert r.status_code == 201, r.text
     contract = r.json()
@@ -230,10 +232,10 @@ def publish_request(http: httpx.Client, w: SimpleNamespace, contract: dict[str, 
 
 def publish_contract(
     http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
-    name: str = "settlement-reconciliation",
+    name: str = "settlement-reconciliation", budgets: dict[str, int] | None = None,
 ) -> uuid.UUID:  # fmt: skip
     """Draft and publish a contract over HTTP. The draft revision id is the published revision id."""
-    contract, content_hash = draft_contract(http, w, registered, policy, graph, name)
+    contract, content_hash = draft_contract(http, w, registered, policy, graph, name, budgets)
     published = publish_request(http, w, contract, content_hash)
     assert published.status_code == 201, published.text
     return uuid.UUID(contract["draft_revision_id"])

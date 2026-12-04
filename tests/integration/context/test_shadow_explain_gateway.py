@@ -108,3 +108,15 @@ def test_a_parsed_answer_is_recorded_as_advisory_evidence_from_a_filtered_unmatc
     row = admin_exec(env, "SELECT state, charged, unknown_usage FROM budget_reservations WHERE run_id = %s AND kind = 'TOKENS'", (s.run,))
     assert [(st, int(c), u) for st, c, u in row] == [("SETTLED", 730, False)]  # provider-reported usage
     assert doc["outcome"] == "DISAGREEMENT" and len(doc["disagreements"]) == 2
+
+
+def test_a_retry_after_the_explanation_was_stored_makes_no_second_call_and_no_second_artifact(env, connect, privacy, scenario):
+    """B1-02: the artifact id is derived from (tenant, run, step) and a stored explanation is found first."""
+    s = scenario()
+    gw, doc = ParsedAction(), report()
+    activities = explainer(env, connect, privacy, gw)
+    first = asyncio.run(activities.run(inp(s, doc)))
+    second = asyncio.run(activities.run(inp(s, doc)))
+    assert first.status == second.status == "RECORDED" and first.artifact_id == second.artifact_id
+    assert len(gw.sent) == 1  # one model call
+    assert len(artifacts(env, s.run)) == 1
