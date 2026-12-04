@@ -62,6 +62,10 @@ provisioning entry point supports it). It then prints the URL (`http://localhost
 users; their passwords are only in `.demo/demo-users.txt` (mode 0600). If the provisioning entry point in your
 checkout reports a step as `NOT_AVAILABLE`, `up.sh` lists it and exits with code 3 while the stack keeps running.
 
+The demo runs with the `l1-shadow` release profile. It accepts shadow and dry-run submissions and rejects
+live submissions and new activation publication at the server. Existing evidence stays readable. Governed
+writes remain subject to the separate ADR-22 gate.
+
 | Command | Effect |
 |---|---|
 | `scripts/demo/up.sh` | Start or resume the demo. Safe to repeat: secrets, users and data are kept. |

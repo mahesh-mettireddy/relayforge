@@ -26,6 +26,7 @@ from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
 from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
 from relayforge.application.provisioning.service import DEFAULT_VALIDATION_WAIT_SECONDS, ProvisioningService
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.infrastructure.provisioning import EvalConfig, PgDemoSteps, PgProvisioningRepository
 
 
@@ -135,6 +136,10 @@ def _eval_config(environ: Mapping[str, str]) -> EvalConfig | None:
 
 def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
     args = build_parser().parse_args(argv)
+    try:
+        release_profile = ReleaseProfile(environ.get("RELAYFORGE_RELEASE_PROFILE", ReleaseProfile.STANDARD))
+    except ValueError:
+        raise ProvisioningRefused("RELEASE_PROFILE_INVALID", "unsupported release profile") from None
     guard.require_profile(args.profile, environ)  # before any connection or file access
     dsn = environ.get("RELAYFORGE_MIGRATE_DSN")
     if not dsn:
@@ -189,7 +194,11 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             evaluator=optional("evaluator"),
             activator=optional("activator"),
             steps=(
-                PgDemoSteps(lambda: psycopg.connect(dsn), evaluation=_eval_config(environ))
+                PgDemoSteps(
+                    lambda: psycopg.connect(dsn),
+                    evaluation=_eval_config(environ),
+                    release_profile=release_profile,
+                )
                 if engineer is not None else None
             ),
             start_shadow_run=args.start_shadow_run,

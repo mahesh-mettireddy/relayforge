@@ -121,6 +121,7 @@ services:
   # Without the file POST /v1/eval-runs answers 503.
   api:
     environment:
+      RELAYFORGE_RELEASE_PROFILE: "${RELAYFORGE_RELEASE_PROFILE:-standard}"
       RELAYFORGE_EVAL_THRESHOLDS_FILE: /srv/demo/evals/thresholds.v1.json
       RELAYFORGE_APP_VERSION: "${RELAYFORGE_APP_VERSION:-demo}"
     volumes:

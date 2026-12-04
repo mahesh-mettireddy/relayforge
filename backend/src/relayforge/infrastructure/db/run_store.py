@@ -23,6 +23,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import TupleRow
 from psycopg.types.json import Jsonb
 
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.domain.command import CAS_OPTIONAL, CommandType
 from relayforge.infrastructure.db import idempotency
 from relayforge.infrastructure.db.mutations import Caller, Outcome, StoreError
@@ -163,8 +164,11 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 class RunStore:
-    def __init__(self, connect: ConnectionProvider) -> None:
+    def __init__(
+        self, connect: ConnectionProvider, *, release_profile: ReleaseProfile = ReleaseProfile.STANDARD
+    ) -> None:
         self._connect = connect
+        self._release_profile = release_profile
 
     # ---- authorization (default deny) -------------------------------------------------------------------
     def has_permission(
@@ -267,6 +271,8 @@ class RunStore:
 
     # ---- admission (API-040) ----------------------------------------------------------------------------
     def admit_run(self, caller: Caller, key: str, body: dict[str, Any]) -> Outcome:
+        if self._release_profile is ReleaseProfile.L1_SHADOW and body["mode"] == "live":
+            raise RunError("MODE_FORBIDS_WRITE", "Live runs are unavailable in the L1 Shadow release.")
         tenant, principal = caller.tenant_id, caller.principal_id
         with self._connect() as conn, tenant_transaction(conn, tenant):
             row_id, replay = self._begin_key(

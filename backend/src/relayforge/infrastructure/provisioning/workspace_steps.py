@@ -27,6 +27,7 @@ from relayforge.application.connectors.capabilities import CapabilityRefused, Ca
 from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.ports import DemoPrepared
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.artifact_store import ArtifactStore
@@ -81,9 +82,11 @@ class PgDemoSteps:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         evaluation: EvalConfig | None = None,
+        release_profile: ReleaseProfile = ReleaseProfile.STANDARD,
     ) -> None:
         self._connect = connect
         self._evaluation = evaluation
+        self._release_profile = release_profile
         self._bodies = dict(connector_bodies) if connector_bodies else flow.connector_bodies()
         self._sleep, self._clock = sleep, clock
         self._connectors = ConnectorStore(connect)
@@ -93,7 +96,7 @@ class PgDemoSteps:
         self._profiles = ModelProfileStore(connect)
         self._prompts = PromptVersionStore(connect)
         self._artifacts = ArtifactStore(connect)
-        self._runs = RunStore(connect)
+        self._runs = RunStore(connect, release_profile=release_profile)
         self._capabilities = CapabilityService(PgCapabilityStore(connect))
 
     # ---- reads --------------------------------------------------------------------------------------------
@@ -245,6 +248,8 @@ class PgDemoSteps:
     def activate(
         self, tenant_id: UUID, activator_id: UUID, revision_id: UUID, eval_run_id: UUID
     ) -> Mapping[str, object]:
+        if self._release_profile is ReleaseProfile.L1_SHADOW:
+            return {"status": "DEFERRED", "reason": "Activation publication is unavailable in L1 Shadow"}
         existing = self._query(
             tenant_id,
             "SELECT id, status FROM activations WHERE tenant_id = %s AND contract_revision_id = %s"

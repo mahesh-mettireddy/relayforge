@@ -127,6 +127,7 @@ run_provisioning() {
   docker compose run --rm --no-deps -T \
     -e RELAYFORGE_PROVISIONING_PROFILE=demo -e "RELAYFORGE_PROVISIONING_ISSUERS=$DEX_ISSUER" -e RELAYFORGE_ENV=demo \
     -v "$ROOT/evals/financial-reconciliation:/srv/demo/evals:ro" \
+    -e RELAYFORGE_RELEASE_PROFILE \
     -e RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals -e RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json \
     --entrypoint /bin/sh migrate -ec \
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
