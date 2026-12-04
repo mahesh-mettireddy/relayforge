@@ -60,13 +60,24 @@ class Scripts(unittest.TestCase):
         self.assertIn('chmod 0600 "$USERS_FILE"', up)
         self.assertNotIn("--plaintext", up)
 
+    def test_capacity_profile_defaults_are_small_and_every_key_is_validated(self):
+        lib = (DEMO / "lib.sh").read_text(encoding="utf-8")
+        for default in ("DEMO_MAX_CONCURRENT_RUNS=1", "DEMO_API_POOL_MAX=4", "DEMO_SSE_MAX_STREAMS_PER_TENANT=10"):
+            self.assertIn(default, lib)
+        self.assertIn("must be a positive whole number", lib)
+        self.assertIn("RF_API_POOL_MAX", (ROOT / "deploy/compose/compose.yml").read_text(encoding="utf-8"))
+        self.assertIn("RELAYFORGE_DEMO_MAX_CONCURRENT_RUNS", (DEMO / "up.sh").read_text(encoding="utf-8"))
+
     def test_reset_requires_confirmation(self):
         self.assertIn('[ "${1:-}" = "--yes" ]', (DEMO / "reset.sh").read_text(encoding="utf-8"))
 
     def test_settings_template_holds_no_secret_and_defaults_to_loopback(self):
         text = (ROOT / "deploy/demo/.env.example").read_text(encoding="utf-8")
         keys = re.findall(r"(?m)^([A-Z_]+)=", text)
-        self.assertEqual(keys, ["DEMO_BIND", "DEMO_PUBLIC_URL", "DEMO_WORKSPACE", "DEMO_EMAIL_DOMAIN", "DEMO_WAIT_TIMEOUT"])
+        self.assertEqual(keys, [
+            "DEMO_BIND", "DEMO_PUBLIC_URL", "DEMO_WORKSPACE", "DEMO_EMAIL_DOMAIN", "DEMO_WAIT_TIMEOUT",
+            "DEMO_MAX_CONCURRENT_RUNS", "DEMO_API_POOL_MIN", "DEMO_API_POOL_MAX", "DEMO_API_POOL_TIMEOUT_SECONDS",
+            "DEMO_SSE_MAX_STREAMS_PER_PRINCIPAL", "DEMO_SSE_MAX_STREAMS_PER_TENANT"])
         self.assertIn("DEMO_BIND=127.0.0.1\n", text)
 
     def test_generated_files_are_gitignored(self):

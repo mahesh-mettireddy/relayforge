@@ -44,6 +44,16 @@ from perfutil import Report  # noqa: E402
 from relayforge.infrastructure.db.migrate import upgrade  # noqa: E402
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--concurrency", type=int, default=5,
+                     help="users, each in its own workspace, in the demo admission check (default 5)")
+
+
+@pytest.fixture(scope="session")
+def concurrency(request: pytest.FixtureRequest) -> int:
+    return int(request.config.getoption("--concurrency"))
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "requires_db: needs a real PostgreSQL, runs only in CI")
 
@@ -92,6 +102,8 @@ def api(env: SimpleNamespace, keys: KeySet, tmp_path_factory: pytest.TempPathFac
         "PATH": os.environ.get("PATH", ""), "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
         "RELAYFORGE_API_DSN": env.dsn["rf_api"], "RF_API_HOST": "127.0.0.1", "RF_API_PORT": str(port),
         "RF_PERF_JWKS_FILE": str(jwks), "RF_PERF_ISSUER": ISSUER, "RF_PERF_AUDIENCE": AUDIENCE,
+        # Capacity settings under test (the demo profile sets small pools). Unset means the application defaults.
+        **{k: v for k, v in os.environ.items() if k.startswith(("RF_API_POOL_", "RF_SSE_"))},
     }
     proc = subprocess.Popen([sys.executable, str(HERE / "perf_api_server.py")], env=child_env,  # noqa: S603
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -108,7 +120,8 @@ def api(env: SimpleNamespace, keys: KeySet, tmp_path_factory: pytest.TempPathFac
         time.sleep(0.1)
     report.configuration["api"] = {
         "process": "separate uvicorn process, ApiSettings.from_env defaults (pool 1..10, SSE 5 per principal, "
-                   "50 per tenant)",
+                   "50 per tenant) unless RF_API_POOL_* or RF_SSE_* are set in the environment",
+        "capacity_overrides": {k: v for k, v in os.environ.items() if k.startswith(("RF_API_POOL_", "RF_SSE_"))},
         "load_generator": "pytest process on the same host, httpx clients",
     }
     yield SimpleNamespace(base=base, pid=proc.pid, proc=proc)

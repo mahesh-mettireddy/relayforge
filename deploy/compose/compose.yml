@@ -296,6 +296,13 @@ services:
       RF_OIDC_REDIRECT_URI: "${RF_OIDC_REDIRECT_URI:-http://localhost:8080/auth/callback}"
       RF_ALLOWED_ORIGINS: "${RF_ALLOWED_ORIGINS:-http://localhost:8080}"
       RF_SESSION_SIGNING_KEY_FILE: /run/secrets/session_signing
+      # Capacity knobs. The defaults are the application defaults (entrypoints/api.py), so a deployment that sets
+      # nothing is unchanged. The demo profile (deploy/demo/.env, scripts/demo) sets small values.
+      RF_API_POOL_MIN: "${RF_API_POOL_MIN:-1}"
+      RF_API_POOL_MAX: "${RF_API_POOL_MAX:-10}"
+      RF_API_POOL_TIMEOUT_SECONDS: "${RF_API_POOL_TIMEOUT_SECONDS:-5}"
+      RF_SSE_MAX_STREAMS_PER_PRINCIPAL: "${RF_SSE_MAX_STREAMS_PER_PRINCIPAL:-5}"
+      RF_SSE_MAX_STREAMS_PER_TENANT: "${RF_SSE_MAX_STREAMS_PER_TENANT:-50}"
     secrets: [pg_api, session_signing, oidc_client_secret]
     tmpfs: [/tmp]
     networks: [app, data]
