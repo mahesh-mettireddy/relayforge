@@ -5,6 +5,10 @@ raw file digest, the canonical threshold hash frozen into `eval_runs.environment
 the dataset and grader hashes of the complete configuration. A run is refused when the file in use does not
 hash to the declared values. A changed threshold is a new version with a new declaration. Nothing here edits
 a declaration.
+
+Schema 2 (B3-06) additionally names the grader files its grader hash covers (`GRADER_FILES`). Schema 1
+declared a grader hash over `grading.py` only, so a verdict function could change after it. A schema 1
+declaration is superseded and no run or activation accepts it (`require_current`).
 """
 
 from __future__ import annotations
@@ -12,13 +16,15 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+from relayforge.application.evaluation.grading import GRADER_FILES, grader_hash
 from relayforge.application.evaluation.verdict import threshold_hash
 from relayforge.domain.errors import DomainError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPERSEDED_SCHEMA_VERSIONS = (1,)
 
 
 class ThresholdDeclarationError(DomainError):
@@ -33,10 +39,12 @@ class ThresholdDeclaration:
     declared_at: str
     dataset_hash: str | None = None
     grader_hash: str | None = None
+    grader_files: tuple[str, ...] | None = None
+    schema_version: int = SCHEMA_VERSION
 
     def to_json(self) -> dict[str, Any]:
         doc: dict[str, Any] = {
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": self.schema_version,
             "thresholds_file": self.thresholds_file,
             "file_sha256": self.file_sha256,
             "threshold_hash": self.threshold_hash,
@@ -46,6 +54,8 @@ class ThresholdDeclaration:
             doc["dataset_hash"] = self.dataset_hash
         if self.grader_hash is not None:
             doc["grader_hash"] = self.grader_hash
+        if self.grader_files is not None:
+            doc["grader_files"] = list(self.grader_files)
         return doc
 
 
@@ -67,12 +77,14 @@ def declare(
         declared_at,
         dataset_hash.hex() if dataset_hash is not None else None,
         grader_hash.hex() if grader_hash is not None else None,
+        tuple(sorted(GRADER_FILES)) if grader_hash is not None else None,
     )
 
 
 def parse(doc: Mapping[str, Any]) -> ThresholdDeclaration:
     try:
-        if doc["schema_version"] != SCHEMA_VERSION:
+        version = doc["schema_version"]
+        if version not in (SCHEMA_VERSION, *SUPERSEDED_SCHEMA_VERSIONS):
             raise ThresholdDeclarationError("unsupported declaration schema version")
         for key in ("file_sha256", "threshold_hash"):
             if len(bytes.fromhex(doc[key])) != 32:
@@ -85,6 +97,8 @@ def parse(doc: Mapping[str, Any]) -> ThresholdDeclaration:
             str(doc["declared_at"]),
             doc.get("dataset_hash"),
             doc.get("grader_hash"),
+            tuple(doc["grader_files"]) if doc.get("grader_files") is not None else None,
+            version,
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ThresholdDeclarationError("the threshold declaration is malformed") from exc
@@ -98,4 +112,40 @@ def verify(
         raise ThresholdDeclarationError("the thresholds file differs from the declared file hash (EVAL-12)")
     if threshold_hash(thresholds).hex() != declaration.threshold_hash:
         raise ThresholdDeclarationError("the thresholds differ from the declared threshold hash (EVAL-12)")
+    return declaration
+
+
+def declared_instant(declared_at: str) -> datetime:
+    """The declaration time as an aware UTC instant (a time without an offset is read as UTC)."""
+    instant = datetime.fromisoformat(declared_at.replace("Z", "+00:00"))
+    return instant if instant.tzinfo else instant.replace(tzinfo=UTC)
+
+
+def require_current(
+    declaration: ThresholdDeclaration,
+    *,
+    thresholds: Mapping[str, Any],
+    dataset_hash: bytes | None = None,
+    now: datetime | None = None,
+) -> ThresholdDeclaration:
+    """Refuse a declaration that is not the current, complete one (B3-01, B3-06, EVAL-12).
+
+    Current means: schema 2, the grader files and grader hash of this build, a dataset hash, the hash of
+    `thresholds`, and a declaration time that is not in the future."""
+    if declaration.schema_version != SCHEMA_VERSION:
+        raise ThresholdDeclarationError(
+            f"declaration schema {declaration.schema_version} is superseded: its grader hash does not cover "
+            "the verdict code"
+        )
+    if declaration.threshold_hash != threshold_hash(thresholds).hex():
+        raise ThresholdDeclarationError("the thresholds differ from the declared threshold hash (EVAL-12)")
+    current_files = tuple(sorted(GRADER_FILES))
+    if declaration.grader_hash != grader_hash().hex() or declaration.grader_files != current_files:
+        raise ThresholdDeclarationError("the grader differs from the declared grader files and hash")
+    if declaration.dataset_hash is None:
+        raise ThresholdDeclarationError("the declaration names no dataset hash")
+    if dataset_hash is not None and declaration.dataset_hash != dataset_hash.hex():
+        raise ThresholdDeclarationError("the dataset differs from the declared dataset hash")
+    if declared_instant(declaration.declared_at) > (now or datetime.now(UTC)):
+        raise ThresholdDeclarationError("the thresholds are declared in the future")
     return declaration

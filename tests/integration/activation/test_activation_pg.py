@@ -24,7 +24,6 @@ from evaldb import (
     prepare_world,
     register,
     run_eval,
-    shipped_thresholds,
 )
 
 from relayforge.application.activation import (
@@ -59,7 +58,9 @@ class World:
 
     @functools.cached_property
     def blocked_run(self):  # type: ignore[no-untyped-def]
-        return run_eval(self.env, self.t, self.ds, thresholds=shipped_thresholds(), splits=(SPLIT_HOLDOUT,))[0]
+        """No external measurements: the verdict is INCONCLUSIVE (EVAL-35)."""
+        return run_eval(self.env, self.t, self.ds, thresholds=declared_thresholds(), splits=(SPLIT_HOLDOUT,),
+                        external={})[0]
 
     def publish(self, run=None, ctx=None, expires=None):  # type: ignore[no-untyped-def]
         return self.api.publish(ctx or self.ctx, PublishRequest(self.t.contract_rev, run or self.run_id,
@@ -119,7 +120,7 @@ def test_live_mode_without_an_activation_is_refused(world):  # type: ignore[no-u
 
 @pytest.mark.parametrize("which,reason", [
     ("dev_run", "NO_HOLDOUT_EVIDENCE"),          # a development run never feeds an activation
-    ("blocked_run", "VERDICT_BLOCKED_THRESHOLD_UNDEFINED"),  # undefined thresholds, so no pass
+    ("blocked_run", "VERDICT_INCONCLUSIVE"),  # unmeasured gates, so no pass
 ])
 def test_evidence_that_is_not_a_passing_holdout_run_is_rejected(world, which, reason):  # type: ignore[no-untyped-def]
     with pytest.raises(EvidenceNotEligible) as err:
@@ -336,3 +337,26 @@ def test_effective_status_reports_the_domain_status(world):  # type: ignore[no-u
                 (world.t.tenant,))
     status, changed = world.api.effective_status(world.ctx, pub.activation_id)
     assert status is ActivationStatus.STALE and changed
+
+
+def test_a_holdout_result_older_than_the_declaration_is_refused(world):  # type: ignore[no-untyped-def]
+    """B3-02: any holdout result of the dataset that predates the declaration voids the evidence."""
+    done = world.admin("UPDATE eval_results SET created_at = '2019-06-01T00:00:00Z' WHERE tenant_id = %s AND id = "
+                       "(SELECT id FROM eval_results WHERE tenant_id = %s AND eval_run_id = %s LIMIT 1) RETURNING id",
+                       (world.t.tenant, world.t.tenant, world.run_id))
+    assert len(done) == 1
+    with pytest.raises(EvidenceNotEligible) as err:
+        world.publish()
+    assert "HOLDOUT_RUN_BEFORE_DECLARATION" in err.value.reasons
+
+
+def test_a_dataset_without_a_recorded_independent_review_cannot_back_an_activation(env, fresh):  # type: ignore[no-untyped-def]
+    """B3-08, EVAL-04: the committed dataset records no reviewer, so activation stays blocked."""
+    t = prepare_world(env, fresh)
+    api, _ = activation_stores(env)
+    ds = register(env, t, reviewed=False)
+    run_id, report = run_eval(env, t, ds, thresholds=declared_thresholds(), splits=(SPLIT_HOLDOUT,), reviewed=False)
+    assert report["decision_inputs"]["verdict"] == "PASS"  # every measured and attested gate passes
+    with pytest.raises(EvidenceNotEligible) as err:
+        api.publish(ctx_of(t, t.checker), PublishRequest(t.contract_rev, run_id, in_future()))
+    assert err.value.reasons == ("NO_INDEPENDENT_REVIEWER",)

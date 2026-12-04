@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from relayforge.application.evaluation.dataset import dataset_content_hash
+from relayforge.application.evaluation.declaration import ThresholdDeclarationError, parse, require_current
 from relayforge.application.evaluation.grading import GRADER_VERSION, grade_case, grader_hash
 from relayforge.application.evaluation.model import (
     EXECUTOR_EXTERNAL,
@@ -77,6 +78,7 @@ def declared_environment(
     external_measurements: Mapping[str, Any] | None = None,
     runtime_version: str,
     threshold_declaration: Mapping[str, Any] | None = None,
+    measurement_attestation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The document stored in `eval_runs.environment` when the run is created. Nothing roles can
     update later."""
@@ -97,6 +99,9 @@ def declared_environment(
     }
     if threshold_declaration is not None:
         env["threshold_declaration"] = dict(threshold_declaration)
+    if measurement_attestation is not None:
+        # The verified measurement set the external metrics came from: hashes, commit, cleanliness (B3-04).
+        env["measurement_attestation"] = dict(measurement_attestation)
     return env
 
 
@@ -111,14 +116,13 @@ def _verify(header: RunHeader, dataset_hash: bytes, stored_hash: bytes) -> None:
     if header.grader_hash != grader_hash():
         raise EvalIntegrityError("grader differs from the grader hash declared for the run")
     declaration = env.get("threshold_declaration")
-    if declaration is not None:
-        # The run was declared against a threshold declaration: every declared hash must still hold.
-        if declaration["threshold_hash"] != env["threshold_hash"]:
-            raise EvalIntegrityError("thresholds differ from the declared threshold hash (EVAL-12)")
-        if declaration.get("grader_hash") not in (None, header.grader_hash.hex()):
-            raise EvalIntegrityError("grader differs from the declared configuration")
-        if declaration.get("dataset_hash") not in (None, header.dataset_hash.hex()):
-            raise EvalIntegrityError("dataset differs from the declared configuration")
+    if declaration is None:
+        raise EvalIntegrityError("the run has no threshold declaration (EVAL-12)")
+    try:
+        # Every declared hash must still hold, and only the current schema 2 declaration is accepted.
+        require_current(parse(declaration), thresholds=env["thresholds"], dataset_hash=header.dataset_hash)
+    except ThresholdDeclarationError as exc:
+        raise EvalIntegrityError(str(exc)) from exc
     if dataset_hash != header.dataset_hash or stored_hash != header.dataset_hash:
         raise EvalIntegrityError("dataset content differs from the declared version (EVAL-03)")
 

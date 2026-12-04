@@ -358,6 +358,28 @@ def verify_directory(directory: Path) -> dict[str, dict[str, Any]]:
     return dict(engine)
 
 
+def commit_matches(commit: str, version: str) -> bool:
+    """True when the application version names the measured commit (a full SHA or an unambiguous prefix)."""
+    version, commit = version.strip().lower(), commit.strip().lower()
+    return len(version) >= 7 and bool(commit) and (commit.startswith(version) or version.startswith(commit))
+
+
+def load_measurement_set(
+    directory: Path, *, app_version: str
+) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """Verify a measurement directory and return (engine map, attestation) for an evaluation run (B3-04).
+
+    `verify_directory` re-derives every value from the stored JUnit and report files, so an edited number or
+    artifact is refused. When the application version is known it must name the measured commit."""
+    engine = verify_directory(directory)
+    attestation = attestation_of(directory)
+    known = app_version.strip().lower() not in ("", "unknown")
+    if known and not commit_matches(attestation["commit_sha"], app_version):
+        raise ValueError("the measurements were collected on another commit than the running application")
+    attestation["commit_bound"] = known
+    return engine, attestation
+
+
 def attestation_of(directory: Path) -> dict[str, Any]:
     """What an evaluation run records about the verified set: file hashes, commit and cleanliness."""
     doc = json.loads((directory / "measurements.json").read_text())

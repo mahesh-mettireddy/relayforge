@@ -24,6 +24,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from relayforge.application.evaluation.dataset import DatasetBundle
+from relayforge.application.evaluation.declaration import ThresholdDeclarationError, parse, require_current
 from relayforge.application.evaluation.grading import grader_hash
 from relayforge.application.evaluation.model import (
     CaseGrade,
@@ -37,6 +38,7 @@ from relayforge.application.evaluation.ports import (
     StoredResult,
 )
 from relayforge.application.evaluation.service import config_hash_of, declared_environment
+from relayforge.application.evaluation.verdict import ThresholdError, validate_thresholds
 from relayforge.domain.errors import NotFound, RevisionConflict, StateConflict
 from relayforge.domain.ids import TenantContext
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
@@ -146,14 +148,24 @@ class PgEvalAdmin:
         splits: tuple[str, ...],
         candidate_config: Mapping[str, Any],
         runtime_version: str,
+        threshold_declaration: Mapping[str, Any],
         external_measurements: Mapping[str, Any] | None = None,
+        measurement_attestation: Mapping[str, Any] | None = None,
         now: datetime | None = None,
-        threshold_declaration: Mapping[str, Any] | None = None,
     ) -> UUID:
         """Declare a run. Thresholds, splits, grader and configuration are frozen in the row before it starts
-        (EVAL-12): no role holds UPDATE on `environment`, `config_hash` or `grader_hash`."""
+        (EVAL-12): no role holds UPDATE on `environment`, `config_hash` or `grader_hash`.
+
+        A run is refused unless a current (schema 2) declaration matches the thresholds, the grader files and
+        the content hash of the registered dataset, and the thresholds waive no mandatory gate (B3-01,
+        B3-06)."""
         run_id = uuid4()
         declared_at = (now or datetime.now(UTC)).isoformat()
+        try:
+            validate_thresholds(thresholds)
+            declaration = parse(threshold_declaration)
+        except ThresholdError as exc:
+            raise ThresholdDeclarationError(str(exc)) from exc
         env = declared_environment(
             thresholds=thresholds,
             splits=splits,
@@ -162,6 +174,7 @@ class PgEvalAdmin:
             external_measurements=external_measurements,
             runtime_version=runtime_version,
             threshold_declaration=threshold_declaration,
+            measurement_attestation=measurement_attestation,
         )
         with self._connect() as conn, tenant_transaction(conn, ctx.tenant_id):
             row = conn.execute(
@@ -170,6 +183,7 @@ class PgEvalAdmin:
             ).fetchone()
             if row is None:
                 raise NotFound("dataset not found")
+            require_current(declaration, thresholds=thresholds, dataset_hash=bytes(row[0]), now=now)
             conn.execute(
                 "INSERT INTO eval_runs (tenant_id, id, dataset_id, contract_revision_id, kind, state, "
                 "dataset_hash, "

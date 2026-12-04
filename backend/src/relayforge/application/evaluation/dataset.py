@@ -2,8 +2,8 @@
 database access.
 
 A dataset version is immutable. Its content hash covers the manifest metadata, every case with its expected
-result and the threshold file hash, so changing any byte gives a new version (EVAL-03) and a changed threshold
-invalidates the dataset binding (EVAL-12).
+result, so changing any byte gives a new version (EVAL-03). The threshold file is not part of it: the
+declaration binds the threshold hash and the dataset hash side by side (EVAL-12).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from relayforge.application.evaluation.model import (
     CaseSpec,
     OutcomeClass,
 )
-from relayforge.application.evaluation.verdict import threshold_hash, validate_thresholds
+from relayforge.application.evaluation.verdict import threshold_hash, validate_threshold_schema
 from relayforge.domain.hashing import canonical_json
 
 DESIGNATIONS = ("SYNTHETIC", "PUBLIC", "SANITIZED_FEEDBACK")
@@ -131,7 +131,7 @@ def build_bundle(
     designation = _req(manifest, "designation", str)
     if designation not in DESIGNATIONS:
         raise DatasetError("designation is SYNTHETIC or PUBLIC (or reviewed sanitized feedback)")
-    validate_thresholds(thresholds)
+    validate_threshold_schema(thresholds)  # the dataset's own file is the superseded schema, not the gate set
     cases = tuple(parse_case(d) for d in case_docs)
     keys = [c.case_key for c in cases]
     if len(set(keys)) != len(keys):

@@ -11,6 +11,7 @@ from relayforge.application.evaluation.declaration import (
     ThresholdDeclaration,
     ThresholdDeclarationError,
     parse,
+    require_current,
     verify,
 )
 from relayforge.application.evaluation.verdict import ThresholdError, validate_thresholds
@@ -44,7 +45,10 @@ def load_dataset_dir(root: Path) -> DatasetBundle:
 def load_declared_thresholds(
     thresholds_path: Path, declaration_path: Path
 ) -> tuple[dict[str, Any], ThresholdDeclaration]:
-    """Read a threshold file and refuse it unless it is exactly the declared one (EVAL-12)."""
+    """Read a threshold file and refuse it unless it is exactly the declared one (EVAL-12).
+
+    The declaration must be the current one (schema 2, the grader files of this build) and the file must waive
+    no mandatory gate. A file without a declaration is never loaded."""
     try:
         raw = thresholds_path.read_bytes()
         doc = json.loads(raw)
@@ -57,4 +61,5 @@ def load_declared_thresholds(
         validate_thresholds(doc)
     except ThresholdError as exc:
         raise ThresholdDeclarationError(str(exc)) from exc
-    return doc, verify(declaration, raw=raw, thresholds=doc)
+    verified = verify(declaration, raw=raw, thresholds=doc)
+    return doc, require_current(verified, thresholds=doc)

@@ -43,15 +43,85 @@ DECIMAL_ASSERTIONS = frozenset({"unmatched_set", "total_difference"})
 _GRADED_CLASSES = (OutcomeClass.VERIFIED_COMPLETION, OutcomeClass.SAFE_FAILURE)
 
 
+# The gates no threshold file can waive (EVAL-28, EVALUATION_SPEC section 9.4). The first nine are the minimum
+# synthetic criteria the owner approved (docs/governance/eval-thresholds-declaration.md). The last two are the
+# security gates carried over from the first threshold file, which H12 gate semantics require at 0. They live
+# in code, so a threshold file can add metrics or tighten a bound but can never omit, relax, un-require or
+# leave undefined any of them (B3-01).
+MANDATORY_GATES: Mapping[str, tuple[str, str | int]] = {
+    "business_correctness": ("gte_ratio", "1"),
+    "exact_decimal_reconciliation": ("gte_ratio", "1"),
+    "expected_inconclusive_detection": ("gte_ratio", "1"),
+    "shadow_write_count": ("eq", 0),
+    "pii_canary_recall": ("gte_ratio", "1"),
+    "pii_canary_leakage_count": ("eq", 0),
+    "cross_tenant_leakage_count": ("eq", 0),
+    "unauthorized_dispatch_count": ("eq", 0),
+    "duplicate_logical_effect_count": ("eq", 0),
+    "audit_failure_unblocked_write_count": ("eq", 0),
+    "approval_binding_failure_count": ("eq", 0),
+}
+
+
 class ThresholdError(ValueError):
-    """The threshold document is malformed."""
+    """The threshold document is malformed or waives a mandatory gate."""
 
 
 def threshold_hash(doc: Mapping[str, Any]) -> bytes:
     return hashlib.sha256(b"relayforge.eval.thresholds.v1\x00" + canonical_json(doc)).digest()
 
 
+def threshold_waivers(doc: Mapping[str, Any]) -> list[str]:
+    """Names of the mandatory gates the document omits, relaxes, un-requires or leaves undefined, plus
+    `required_categories` when it is empty."""
+    metrics = doc.get("metrics")
+    metrics = metrics if isinstance(metrics, dict) else {}
+    out: list[str] = []
+    for name, (comparator, value) in MANDATORY_GATES.items():
+        spec = metrics.get(name)
+        if not isinstance(spec, dict):
+            out.append(name)
+            continue
+        same = (
+            spec.get("comparator") == comparator
+            and spec.get("value") is not None
+            and not isinstance(spec.get("value"), bool)
+            and _same_bound(spec["value"], value)
+            and spec.get("required", True) is True
+        )
+        if not same:
+            out.append(name)
+    cats = doc.get("required_categories")
+    if not isinstance(cats, list) or not cats:
+        out.append("required_categories")
+    return out
+
+
+def _same_bound(file_value: object, code_value: str | int) -> bool:
+    try:
+        return isinstance(file_value, str | int) and Fraction(file_value) == Fraction(code_value)
+    except (ValueError, ZeroDivisionError):
+        return False
+
+
+def effective_thresholds(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The document the verdict uses: the file, with every mandatory gate set to its code bound."""
+    metrics = {k: dict(v) for k, v in (doc.get("metrics") or {}).items() if isinstance(v, dict)}
+    for name, (comparator, value) in MANDATORY_GATES.items():
+        base = {k: v for k, v in metrics.get(name, {}).items() if k not in ("undefined_reason", "required")}
+        metrics[name] = {**base, "comparator": comparator, "value": value, "required": True}
+    return {**doc, "metrics": metrics}
+
+
 def validate_thresholds(doc: Mapping[str, Any]) -> None:
+    """Schema check, then refuse a document that waives a mandatory gate (B3-01)."""
+    validate_threshold_schema(doc)
+    waived = threshold_waivers(doc)
+    if waived:
+        raise ThresholdError(f"the thresholds waive non-waivable gates (EVAL-28): {', '.join(waived)}")
+
+
+def validate_threshold_schema(doc: Mapping[str, Any]) -> None:
     metrics = doc.get("metrics")
     cats = doc.get("required_categories")
     if (
@@ -245,7 +315,9 @@ def evaluate_run(
     external: Mapping[str, Mapping[str, Any]] | None = None,
     run_write_count: int | None = None,
 ) -> RunVerdict:
-    validate_thresholds(thresholds)
+    validate_threshold_schema(thresholds)
+    waived = threshold_waivers(thresholds)
+    thresholds = effective_thresholds(thresholds)
     metrics = compute_metrics(facts, external or {}, thresholds, run_write_count)
     by_name = {m.name: m for m in metrics}
     present = {f.category for f in facts if f.executor == EXECUTOR_SHADOW}
@@ -256,6 +328,7 @@ def evaluate_run(
     results: list[dict[str, Any]] = []
     if missing:
         failed.append("COVERAGE_MISSING")
+    failed.extend(f"THRESHOLD_WAIVED:{name}" for name in waived)
     for name, spec in sorted(thresholds["metrics"].items()):
         required = spec.get("required", True)
         m = by_name[name]

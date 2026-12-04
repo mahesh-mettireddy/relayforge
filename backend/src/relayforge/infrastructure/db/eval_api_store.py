@@ -61,6 +61,9 @@ class EvalSettings:
     app_version: str
     # The verified declaration of the threshold file (EVAL-12). It is frozen into each run's environment.
     threshold_declaration: Mapping[str, Any] | None = None
+    # Measurements of the external metrics, attached only after `load_measurement_set` verified them (B3-04).
+    external_measurements: Mapping[str, Any] | None = None
+    measurement_attestation: Mapping[str, Any] | None = None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -305,8 +308,10 @@ class EvalApiStore:
                         "NOT_SUPPORTED",
                         "Baseline comparison and replay snapshots are not available yet.",
                     )
-            if self._settings.thresholds is None:
-                raise StoreError("SERVICE_UNAVAILABLE", "The evaluation thresholds are not configured.")
+            if self._settings.thresholds is None or self._settings.threshold_declaration is None:
+                raise StoreError(
+                    "SERVICE_UNAVAILABLE", "The evaluation thresholds and their declaration are not configured."
+                )
             dataset = conn.execute(
                 "SELECT 1 FROM eval_datasets WHERE tenant_id = %s AND id = %s", (tenant, body["dataset_id"])
             ).fetchone()
@@ -342,6 +347,8 @@ class EvalApiStore:
                     },
                     runtime_version=self._settings.runtime_version,
                     threshold_declaration=self._settings.threshold_declaration,
+                    external_measurements=self._settings.external_measurements,
+                    measurement_attestation=self._settings.measurement_attestation,
                 )
             except NotFound as exc:
                 raise StoreError("NOT_FOUND", "The dataset was not found.") from exc
