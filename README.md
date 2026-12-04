@@ -46,7 +46,8 @@ Code: `backend/` (API, relay, worker, migrations), `reasoning-worker/` (model ga
 
 ## Quickstart (Linux Docker host)
 
-Requirements: Linux on x86_64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
+Requirements: Linux on x86_64 or ARM64, Docker Engine with the Compose v2 plugin, `python3` and `curl`.
+For Oracle ARM64, use the [private bootstrap and mobile operations guide](docs/runbooks/OCI_MOBILE_OPERATIONS.md).
 
 ```
 git clone --branch integration/relayforge-candidate https://github.com/mahesh-mettireddy/relayforge.git

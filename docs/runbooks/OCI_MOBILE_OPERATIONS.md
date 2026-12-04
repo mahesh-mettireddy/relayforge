@@ -6,6 +6,11 @@ ARM64 demo job establishes build and runtime compatibility at its tested SHA.
 Public hosting also requires the applicable security and release checks.
 Keep ports 80 and 443 closed while a HIGH finding remains unresolved.
 
+Native ARM64 CI first passed on `d958272` and covered build, workspace
+initialization, completed Shadow execution, authenticated health checks, backup
+image build and reset. Use the corresponding native check for the exact SHA
+you plan to deploy. [Native ARM64 CI](https://github.com/mahesh-mettireddy/relayforge/actions/runs/47331579610)
+
 ## Create and connect
 
 In OCI, select an Always Free eligible `VM.Standard.A1.Flex` in an eligible
