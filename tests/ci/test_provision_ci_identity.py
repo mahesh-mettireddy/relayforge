@@ -9,6 +9,7 @@ import unittest
 import uuid
 from contextlib import redirect_stdout
 from io import StringIO
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -180,7 +181,7 @@ class FakeApi:
         if path == "/v1/runs":
             self.runs += 1
             return 202, {"run_id": str(uuid.uuid4())}
-        if body and body.get("type") == "RESUME" and self.resume_conflict and body["expected_control_revision"] == 3:
+        if body and body.get("type") == "RESUME" and self.resume_conflict and body["expected_control_revision"] == 0:
             return 409, {"code": "CONTROL_REVISION_CONFLICT", "details": {"current_control_revision": 5}}
         return 202, {}
 
@@ -209,7 +210,24 @@ class SeedL1FixturesTest(unittest.TestCase):
         api = FakeApi(resume_conflict=True)
         self.seed(api)
         resumes = [c[2]["expected_control_revision"] for c in api.calls if c[2] and c[2].get("type") == "RESUME"]
-        self.assertEqual(resumes, [3, 5])
+        self.assertEqual(resumes, [0, 5])
+
+    def test_resume_waits_until_the_run_is_paused(self):
+        api = FakeApi(resume_conflict=True)
+        states = iter(["PAUSING", "PAUSING", "PAUSED"])
+        call = api.call
+
+        def call_with_states(method, path, body=None):
+            code, answer = call(method, path, body)
+            if method == "GET" and path.count("/") == 3 and not answer.get("status") == "x":
+                answer = {**answer, "status": next(states, "PAUSED")}
+            return code, answer
+
+        api.call = call_with_states
+        with mock.patch.object(prov.time, "sleep"):
+            prov.pause_then_resume(api, self.RUN)
+        kinds = [c[2].get("type") if c[2] else c[0] for c in api.calls]
+        self.assertEqual(kinds, ["PAUSE", "GET", "GET", "GET", "RESUME", "RESUME"])
 
     def test_a_refusal_stops_the_seed_instead_of_inventing_a_state(self):
         with self.assertRaises(SystemExit) as raised:

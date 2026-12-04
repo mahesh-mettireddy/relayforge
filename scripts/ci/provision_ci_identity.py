@@ -248,6 +248,35 @@ def expect_status(label: str, got: tuple[int, dict], *accepted: int) -> dict:
     return body
 
 
+def pause_then_resume(operator: Api, run_id: str, *, timeout: float = 120.0, poll: float = 1.0) -> None:
+    """PAUSE, wait until the worker has applied it, then RESUME with the control revision of that moment (api_043).
+
+    The control revision changes when the worker applies the PAUSE. A RESUME that carries the revision read before
+    that is accepted by the API and then REJECTED by the worker as STALE_REVISION, which leaves the run PAUSED."""
+    expect_status("pause the run (api_043)", operator.call(
+        "POST", f"/v1/runs/{run_id}/commands", {"type": "PAUSE", "payload": {"reason": "CI steering check"}}), 202)
+    deadline = time.monotonic() + timeout
+    while True:
+        run = expect_status("read the run", operator.call("GET", f"/v1/runs/{run_id}"), 200)
+        if run.get("status") == "PAUSED" or run.get("status") in TERMINAL:
+            break
+        if time.monotonic() >= deadline:
+            raise SystemExit(f"the run is still {run.get('status')} and not PAUSED after {timeout:.0f} seconds")
+        time.sleep(poll)
+    # The run does not show its control revision. A stale one makes the server state the current one (409).
+    status, answer = operator.call(
+        "POST", f"/v1/runs/{run_id}/commands",
+        {"type": "RESUME", "expected_control_revision": 0, "payload": {}})
+    if status == 409:
+        current = (answer.get("details") or {}).get("current_control_revision")
+        if not isinstance(current, int):
+            raise SystemExit("resume the run (api_043): HTTP 409 without a current control revision")
+        status, answer = operator.call(
+            "POST", f"/v1/runs/{run_id}/commands",
+            {"type": "RESUME", "expected_control_revision": current, "payload": {}})
+    expect_status("resume the run (api_043)", (status, answer), 202)
+
+
 def seed_l1_fixtures(
     operator: Api, shadow_run_id: str, wait: Callable[[str], dict], *, author_connector_body: dict | None = None,
 ) -> dict[str, str]:
@@ -262,20 +291,7 @@ def seed_l1_fixtures(
 
     # 1. Steering: pause, then resume, on a disposable deterministic shadow run (api_043).
     steer = admit("steering")
-    expect_status("pause the steering run (api_043)", operator.call(
-        "POST", f"/v1/runs/{steer}/commands", {"type": "PAUSE", "payload": {"reason": "CI steering check"}}), 202)
-    revision = expect_status("read the steering run", operator.call("GET", f"/v1/runs/{steer}"), 200).get("revision", 1)
-    status, answer = operator.call(
-        "POST", f"/v1/runs/{steer}/commands",
-        {"type": "RESUME", "expected_control_revision": revision, "payload": {}})
-    if status == 409:  # the server states the current control revision, use it once
-        current = (answer.get("details") or {}).get("current_control_revision")
-        if not isinstance(current, int):
-            raise SystemExit("resume the steering run (api_043): HTTP 409 without a current control revision")
-        status, answer = operator.call(
-            "POST", f"/v1/runs/{steer}/commands",
-            {"type": "RESUME", "expected_control_revision": current, "payload": {}})
-    expect_status("resume the steering run (api_043)", (status, answer), 202)
+    pause_then_resume(operator, steer)
     final = wait(steer)
     print(f"steering run {steer}: {final.get('status')}")
 
