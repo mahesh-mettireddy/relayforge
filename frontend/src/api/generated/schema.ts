@@ -1634,6 +1634,37 @@ export interface components {
             destination: string;
             max_data_class: components["schemas"]["Classification"];
         };
+        DeterministicBaselineFormat: {
+            category_map: {
+                [key: string]: string;
+            };
+            key_field?: string;
+            exceptions_field?: string;
+            category_field?: string;
+            difference_field?: string;
+            inputs_field?: string;
+            left_input?: string;
+            right_input?: string;
+            matched_category?: string;
+        };
+        DeterministicBlock: {
+            capabilities: components["schemas"]["DeterministicCapabilities"];
+            query: string;
+            baseline_format: components["schemas"]["DeterministicBaselineFormat"];
+            digest_fields: string[];
+            key_field?: string;
+            amount_field?: string;
+            currency_field?: string;
+            tolerance?: string;
+            max_rows?: number;
+            explain?: boolean;
+            exact_fields?: string[];
+        };
+        DeterministicCapabilities: {
+            file: string;
+            query: string;
+            match: string;
+        };
         ErrorEnvelope: {
             /** @enum {string} */
             code: "AUTH_REQUIRED" | "AUTH_INVALID" | "AUTH_EXPIRED" | "SESSION_REVOKED" | "CSRF_FAILED" | "ORIGIN_NOT_ALLOWED" | "FORBIDDEN" | "NOT_FOUND" | "SELF_APPROVAL_FORBIDDEN" | "WORKSPACE_NOT_PERMITTED" | "SERVICE_AUTH_FAILED" | "VALIDATION_FAILED" | "BAD_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "PAYLOAD_TOO_LARGE" | "IDEMPOTENCY_KEY_REQUIRED" | "CURSOR_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "REVISION_CONFLICT" | "PRECONDITION_FAILED" | "PRECONDITION_REQUIRED" | "STATE_CONFLICT" | "RUN_TERMINAL" | "RESOURCE_CONFLICT" | "DUPLICATE_NAME" | "BUDGET_EXHAUSTED" | "BUDGET_CEILING_EXCEEDED" | "QUOTA_EXCEEDED" | "POLICY_DENIED" | "PRIVACY_BLOCKED" | "CAPABILITY_NOT_ALLOWED" | "MODE_FORBIDS_WRITE" | "APPROVAL_STALE" | "APPROVAL_EXPIRED" | "APPROVAL_NOT_PENDING" | "APPROVAL_HASH_MISMATCH" | "ACTIVATION_STALE" | "ACTIVATION_REQUIRED" | "ACTIVATION_EXPIRED" | "EVIDENCE_INCOMPLETE" | "MODEL_UNSUPPORTED" | "MODEL_UNAVAILABLE" | "MODEL_OUTPUT_INVALID" | "MODEL_TIMEOUT" | "CONTEXT_BUDGET_EXCEEDED" | "CONNECTOR_UNAVAILABLE" | "CONNECTOR_NOT_VALIDATED" | "CAPABILITY_VERSION_MISMATCH" | "OUTCOME_UNKNOWN" | "RECONCILIATION_NOT_ALLOWED" | "RATE_LIMITED" | "OVERLOADED" | "SERVICE_UNAVAILABLE" | "SELF_ATTESTATION_FORBIDDEN" | "AUDIT_UNAVAILABLE" | "STREAM_CURSOR_EXPIRED" | "STREAM_CURSOR_AHEAD" | "STREAM_LIMIT_EXCEEDED" | "INTERNAL_ERROR" | "NOT_IMPLEMENTED";
@@ -2391,6 +2422,9 @@ export interface components {
         StepGraph: {
             steps?: components["schemas"]["StepNode"][];
             context?: components["schemas"]["StepGraphContext"];
+            /** @enum {string} */
+            execution_mode?: "planner" | "deterministic";
+            deterministic?: components["schemas"]["DeterministicBlock"];
         };
         StepGraphContext: {
             field_allowlist?: {

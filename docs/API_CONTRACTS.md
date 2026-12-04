@@ -277,7 +277,11 @@ ApprovalPolicy         { minimum_risk_class?: "LOW"|"MEDIUM"|"HIGH", expires_in_
 EvaluationRequirements { required_kinds?: EvalKind[], min_cases?: int(>=1), min_pass_rate?: Dec }
 StepNode               { step_key: string(1..100), title: string(1..200), capability_ids: Id[], depends_on: string[] }
 StepGraphContext       { field_allowlist?: map<string, string[]>, constraints?: string[] }   // read by the context engine (default deny)
-StepGraph              { steps?: StepNode[], context?: StepGraphContext }
+DeterministicCapabilities { file: string(1..255), query: string(1..255), match: string(1..255) }   // capability keys of the file read, the named-query read and compute.match_records (ADR-29)
+DeterministicBaselineFormat { category_map: map<string, string>(1..100), key_field?: string(1..255), exceptions_field?: string(1..255), category_field?: string(1..255), difference_field?: string(1..255), inputs_field?: string(1..255), left_input?: string(1..255), right_input?: string(1..255), matched_category?: string(1..255) }
+DeterministicBlock     { capabilities: DeterministicCapabilities, query: string(pattern ^[A-Za-z][A-Za-z0-9_.-]{0,99}$), baseline_format: DeterministicBaselineFormat, digest_fields: string(1..255)[](1..100, unique),
+                         key_field?: string(1..255), amount_field?: string(1..255), currency_field?: string(1..255), tolerance?: Dec, max_rows?: int(1..50000), explain?: bool, exact_fields?: string(1..255)[](..100, unique) }   // parsed again by application/shadow/plan.py at run time, a malformed block fails the run closed
+StepGraph              { steps?: StepNode[], context?: StepGraphContext, execution_mode?: "planner"|"deterministic", deterministic?: DeterministicBlock }   // execution_mode "deterministic" requires the block (ADR-29)
 ContractDraft          { input_schema: JsonDocument, output_schema: JsonDocument, business_assertions: map<string, BusinessAssertion>,
                          budgets: map<RunBudget.kind, number(>=0)>, default_mode: RunMode, approval_policy: ApprovalPolicy,
                          evaluation_requirements: EvaluationRequirements, step_graph: StepGraph, capability_ids: Id[],

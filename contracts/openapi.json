@@ -18922,6 +18922,159 @@
           "max_data_class"
         ]
       },
+      "DeterministicBaselineFormat": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category_map": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 100,
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "key_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "exceptions_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "category_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "difference_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "inputs_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "left_input": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "right_input": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "matched_category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "category_map"
+        ]
+      },
+      "DeterministicBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/DeterministicCapabilities"
+          },
+          "query": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,99}$"
+          },
+          "baseline_format": {
+            "$ref": "#/components/schemas/DeterministicBaselineFormat"
+          },
+          "digest_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "key_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "amount_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "currency_field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "tolerance": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50000
+          },
+          "explain": {
+            "type": "boolean"
+          },
+          "exact_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "capabilities",
+          "query",
+          "baseline_format",
+          "digest_fields"
+        ]
+      },
+      "DeterministicCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "match": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "file",
+          "query",
+          "match"
+        ]
+      },
       "ErrorEnvelope": {
         "type": "object",
         "additionalProperties": false,
@@ -22687,6 +22840,16 @@
           },
           "context": {
             "$ref": "#/components/schemas/StepGraphContext"
+          },
+          "execution_mode": {
+            "type": "string",
+            "enum": [
+              "planner",
+              "deterministic"
+            ]
+          },
+          "deterministic": {
+            "$ref": "#/components/schemas/DeterministicBlock"
           }
         }
       },
@@ -23295,7 +23458,7 @@
   },
   "x-relayforge-source": {
     "file": "docs/API_CONTRACTS.md",
-    "sha256": "527a691b966272c9e048e693435f9df31b26e63c3f2a5c812a93126a874bdcd7"
+    "sha256": "64d9aac0666015515f4f2c23d66c3b18c934e95082e7176151c8a31a6ea489a8"
   },
   "x-relayforge-error-catalogue": [
     {

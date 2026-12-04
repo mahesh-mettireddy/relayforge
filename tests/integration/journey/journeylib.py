@@ -14,15 +14,14 @@ from typing import Any
 import httpx
 import psycopg
 from api_helpers import create_run, idem, make_world
-from psycopg.types.json import Jsonb
-from shadowutil import EXAMPLE_FORMAT
 from temporalio import activity
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from relayforge.application.connectors.capabilities import CapabilityService
+from relayforge.application.provisioning import settlement_workflow as flow
 from relayforge.infrastructure.credentials import FileSecretResolver
-from relayforge.infrastructure.db.contract_store import ContractStore
-from relayforge.infrastructure.db.mutations import Caller, StoreError
+from relayforge.infrastructure.db.capability_store import PgCapabilityStore
 from relayforge.infrastructure.outbox.gateway import TemporalGateway
 from relayforge.infrastructure.outbox.relay import OutboxRelay, RelayConfig
 from relayforge.worker.activities.deterministic import (
@@ -44,21 +43,8 @@ PERMS = (
     "contract:read", "contract:write", "contract:publish", "policy:read", "policy:write", "artifact:read",
     "audit:read",
 )  # fmt: skip
-ROOT_NAME = "example-exports"
-BUSINESS_DATE_FILES = {
-    "baseline_file": "baseline_result.json",
-    "left_file": "settlement_2026-12-01.csv",
-    "right_snapshot_file": "ledger_2026-12-01.csv",
-}
-LEDGER_SQL = (
-    "SELECT trade_ref, account_id, business_date, amount, currency, revision FROM settlement_ledger_v"
-    " ORDER BY trade_ref, revision, amount"
-)
-DIGEST_FIELDS = ["trade_ref", "account_id", "business_date", "amount", "currency", "revision"]
-BUDGETS = {
-    "TOKENS": 1000, "WALL_TIME_MS": 600_000, "STEPS": 20, "MODEL_CALLS": 2, "TOOL_CALLS": 20,
-    "RETRIES": 2, "OUTPUT_BYTES": 20_000_000,
-}  # fmt: skip
+ROOT_NAME = flow.ROOT_NAME
+BUSINESS_DATE_FILES = flow.BUSINESS_DATE_FILES
 
 
 class CountingPlanner:
@@ -74,71 +60,14 @@ class CountingPlanner:
 
 
 def connector_bodies(example: SimpleNamespace) -> dict[str, dict[str, Any]]:
-    return {
-        "ledger": {
-            "name": "legacy-ledger",
-            "protocol": "SQL",
-            "config": {
-                "endpoint": {"host": example.host, "port": example.port, "dbname": example.dbname,
-                             "user": example.reader, "sslmode": "prefer"},
-                "queries": [{"name": "ledger_snapshot", "sql": LEDGER_SQL, "params": {}}],
-                "capability": {"key": "ledger.read_snapshot", "adapter_id": "sql.example-ledger",
-                               "destination": "sql:example-ledger", "data_classification": "INTERNAL",
-                               "resource_resolver": "none"},
-                "validation": {"query": "ledger_snapshot", "params": {},
-                               "expected_fields": ["trade_ref", "amount", "currency"]},
-                "timeout_ms": 3000,
-            },
-            "read_secret_ref": {"provider": "file", "ref": "example-reader-password"},
-            "network_scopes": [f"{example.host}:{example.port}"],
-        },
-        "files": {
-            "name": "settlement-exports",
-            "protocol": "FILE",
-            "config": {
-                "root": ROOT_NAME, "allowed_suffixes": [".csv", ".psv", ".json"], "timeout_ms": 3000,
-                "capability": {"key": "files.read", "adapter_id": "file.exports", "destination": "file:example-exports",
-                               "data_classification": "INTERNAL", "resource_resolver": "path"},
-                "validation": {"path": "settlement_2026-12-01.csv", "expected_fields": ["trade_ref", "amount", "currency"]},
-            },
-            "read_secret_ref": {"provider": "none"},
-            "network_scopes": [],
-        },
-        "compute": {
-            "name": "platform-compute",
-            "protocol": "BUILTIN",
-            "config": {
-                "timeout_ms": 3000,
-                "capability": {"key": "compute.match_records", "adapter_id": "compute", "destination": "compute:builtin",
-                               "data_classification": "CONFIDENTIAL", "resource_resolver": "none"},
-                "validation": {
-                    "left": [{"trade_ref": "P-1", "amount": "10.10", "currency": "USD"},
-                             {"trade_ref": "P-2", "amount": "5.00", "currency": "USD"}],
-                    "right": [{"trade_ref": "P-1", "amount": "10.10", "currency": "USD"}],
-                    "expected_fields": ["key", "category"],
-                },
-            },
-            "read_secret_ref": {"provider": "none"},
-            "network_scopes": [],
-        },
-    }  # fmt: skip
+    """The demo workflow's connector bodies, pointed at the journey's example database and secret."""
+    endpoint = {"host": example.host, "port": example.port, "dbname": example.dbname, "user": example.reader,
+                "sslmode": "prefer"}  # fmt: skip
+    return flow.connector_bodies(endpoint=endpoint, secret_ref={"provider": "file", "ref": "example-reader-password"})
 
 
 def step_graph() -> dict[str, Any]:
-    return {
-        "execution_mode": "deterministic",
-        "deterministic": {
-            "capabilities": {"file": "files.read", "query": "ledger.read_snapshot", "match": "compute.match_records"},
-            "query": "ledger_snapshot",
-            "baseline_format": {"category_map": dict(EXAMPLE_FORMAT.category_map)},
-            "digest_fields": DIGEST_FIELDS,
-            "key_field": "trade_ref", "amount_field": "amount", "currency_field": "currency",
-            "tolerance": "0", "max_rows": 1000, "explain": False,
-            # identifiers, amounts and dates of the synthetic ledger and settlement records, and the baseline output
-            "exact_fields": ["entry_id", "trade_ref", "account_id", "business_date", "settle_date", "amount",
-                             "currency", "revision", "rows", "baseline", "baseline_version", "counts", "exceptions", "inputs", "rules", "synthetic"],
-        },
-    }  # fmt: skip
+    return flow.step_graph()
 
 
 def admin_rows(env: SimpleNamespace, query: str, params: Any = None) -> list[tuple[Any, ...]]:
@@ -191,9 +120,9 @@ async def register_and_validate(
     http: httpx.Client, client: Client, env: SimpleNamespace, w: SimpleNamespace, example: SimpleNamespace,
     secret_dir: Path, file_root: Path, privacy: Any,
 ) -> SimpleNamespace:  # fmt: skip
-    """Register the three connectors through the API, give each its capability, validate through the real
-    ValidationWorkflow. The capability rows are inserted as rf_admin: no service creates them yet (see
-    docs/interface-requests/fin-runtime.md)."""
+    """Register the three connectors through the API, bind one READ capability to each revision with
+    `CapabilityService` (the service that provisioning uses: no API route writes capabilities and no SQL of this
+    test does), then validate each through the real ValidationWorkflow, which checks the stored capability."""
     out = SimpleNamespace(connector={}, revision={}, capability={}, report={})
     queue = "rf-journey-val-" + uuid.uuid4().hex[:8]
     for name, body in connector_bodies(example).items():
@@ -202,18 +131,9 @@ async def register_and_validate(
         out.connector[name] = uuid.UUID(r.json()["id"])
         out.revision[name] = admin_rows(env, "SELECT id FROM connector_revisions WHERE connector_id = %s",
                                         (out.connector[name],))[0][0]
-        cap = uuid.uuid4()
-        declared = body["config"]["capability"]
-        with psycopg.connect(env.dsn["rf_admin"]) as c:
-            c.execute(
-                "INSERT INTO capabilities (tenant_id, id, connector_revision_id, capability_key, capability_version,"
-                " descriptor, descriptor_hash, effect_class, risk_class, idempotency_support, reconcile_support,"
-                " external_fencing, credential_class) VALUES (%s, %s, %s, %s, 1, %s, %s, 'READ', 'LOW', 'NONE',"
-                " 'NONE', 'NONE', 'READ')",
-                (w.tenant, cap, out.revision[name], declared["key"], Jsonb(declared), uuid.uuid4().bytes * 2),
-            )
-            c.commit()
-        out.capability[name] = cap
+    service = CapabilityService(PgCapabilityStore(lambda: psycopg.connect(env.dsn["rf_admin"])))
+    for name, rev in out.revision.items():
+        out.capability[name] = service.register_read(w.tenant, rev, w.principal).capability_id
     async with worker(client, env, secret_dir, file_root, privacy, queue, CountingPlanner()):
         for name, cid in out.connector.items():
             r = http.post(  # noqa: ASYNC212
@@ -265,36 +185,41 @@ def grant_reads(http: httpx.Client, w: SimpleNamespace, registered: SimpleNamesp
     return ids
 
 
+def draft_contract(
+    http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
+    name: str = "settlement-reconciliation",
+) -> tuple[dict[str, Any], str]:  # fmt: skip
+    """POST /v1/contracts (API-021). Returns the contract and the content hash of its draft."""
+    s = w.seed
+    draft = flow.contract_draft(list(registered.capability.values()), prompt=s.prompt, profile=s.profile,
+                                policy=policy, privacy=s.privacy)
+    draft["step_graph"] = graph
+    r = http.post("/v1/contracts", json={"name": name, "draft": draft}, headers={**w.headers, **idem()})
+    assert r.status_code == 201, r.text
+    contract = r.json()
+    rev = http.get(f"/v1/contracts/{contract['id']}/revisions/{contract['draft_revision_id']}", headers=w.headers)
+    assert rev.status_code == 200, rev.text
+    return contract, rev.json()["content_hash"]
+
+
+def publish_request(http: httpx.Client, w: SimpleNamespace, contract: dict[str, Any], content_hash: str) -> httpx.Response:
+    """POST /v1/contracts/{id}/publish (API-026)."""
+    return http.post(
+        f"/v1/contracts/{contract['id']}/publish",
+        json={"draft_revision_id": contract["draft_revision_id"], "expected_content_hash": content_hash},
+        headers={**w.headers, **idem(), "If-Match": f'"{contract["revision"]}"'},
+    )
+
+
 def publish_contract(
-    env: SimpleNamespace, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
+    http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
     name: str = "settlement-reconciliation",
 ) -> uuid.UUID:  # fmt: skip
-    """The contract goes through ContractStore (the service behind the API): the API schema `StepGraph` does not
-    carry `execution_mode` yet (interface request in docs/interface-requests/fin-runtime.md)."""
-    store = ContractStore(lambda: psycopg.connect(env.dsn["rf_api"]))
-    caller = Caller(w.tenant, w.principal, "journey")
-    s = w.seed
-    draft = {
-        "input_schema": {"type": "object", "required": list(BUSINESS_DATE_FILES), "additionalProperties": False,
-                         "properties": {k: {"type": "string", "maxLength": 255} for k in BUSINESS_DATE_FILES}},
-        "output_schema": {"type": "object"}, "business_assertions": {}, "budgets": BUDGETS, "default_mode": "shadow",
-        "approval_policy": {}, "evaluation_requirements": {}, "step_graph": graph,
-        "capability_ids": [str(c) for c in registered.capability.values()],
-        "prompt_version_id": str(s.prompt), "model_profile_id": str(s.profile),
-        "policy_version_id": str(policy), "privacy_version_id": str(s.privacy),
-    }  # fmt: skip
-    created = store.create_contract(caller, "journey-" + uuid.uuid4().hex, name, draft)
-    contract_id = uuid.UUID(created.body["id"])
-    draft_id = uuid.UUID(created.body["draft_revision_id"])
-    revision = store.get_revision(caller, contract_id, draft_id)
-    contract_row = admin_rows(env, "SELECT revision FROM contracts WHERE id = %s", (contract_id,))[0][0]
-    try:
-        published = store.publish(caller, contract_id, "journey-" + uuid.uuid4().hex, int(contract_row), draft_id,
-                                  revision["content_hash"])
-    except StoreError as exc:
-        raise AssertionError(f"publication refused: {exc.field_errors}") from exc
-    assert published.status == 201, published.body
-    return draft_id
+    """Draft and publish a contract over HTTP. The draft revision id is the published revision id."""
+    contract, content_hash = draft_contract(http, w, registered, policy, graph, name)
+    published = publish_request(http, w, contract, content_hash)
+    assert published.status_code == 201, published.text
+    return uuid.UUID(contract["draft_revision_id"])
 
 
 async def start_run(

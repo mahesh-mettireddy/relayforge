@@ -313,35 +313,47 @@ def test_activator_publishes_only_for_its_contract(env) -> None:  # type: ignore
 # ---- demo workspace through the application commands ------------------------------------------------------
 def demo_argv(slug, operator, reviewer, engineer=None):  # type: ignore[no-untyped-def]
     out = ["ensure-demo-workspace", "--profile", "demo", "--issuer", ISSUER, "--workspace", slug,
-           "--operator-dex-user-id", operator, "--reviewer-dex-user-id", reviewer]
+           "--operator-dex-user-id", operator, "--reviewer-dex-user-id", reviewer,
+           "--validation-wait-seconds", "0"]  # no worker runs in this test: report the real state at once
     return out + ["--engineer-dex-user-id", engineer] if engineer else out
 
 
-def test_demo_workspace_registers_the_connector_and_requests_validation_through_the_store(env) -> None:  # type: ignore[no-untyped-def]
+def test_demo_workspace_registers_connectors_and_capabilities_through_the_stores(env) -> None:  # type: ignore[no-untyped-def]
     slug, e = f"ws-{uuid.uuid4().hex[:12]}", environ(env, profile="demo")
     ids = [str(uuid.uuid4()) for _ in range(3)]
     out = cli.run(demo_argv(slug, *ids), e)
     assert out["engineer"]["role_key"] == "integration_engineer"
     steps = out["steps"]
-    assert steps["connector_instance"]["status"] == "REGISTERED" and steps["validation"]["status"] == "REQUESTED"
-    assert steps["contract_draft"]["status"] == "NOT_AVAILABLE"
+    assert steps["connector_instance"]["status"] == "REGISTERED" and len(steps["connector_instance"]["connector_ids"]) == 3
+    assert steps["capabilities"]["status"] == "REGISTERED" and len(steps["capabilities"]["capability_ids"]) == 3
+    # no worker validated the revisions: the report says so and nothing downstream is invented
+    assert steps["validation"]["status"] == "PENDING" and set(steps["validation"]["states"].values()) == {"VALIDATING"}
+    assert steps["contract_draft"]["status"] == "NOT_AVAILABLE" and "not finished" in steps["contract_draft"]["reason"]
+    assert steps["contract_publish"]["status"] == "NOT_AVAILABLE"
+    assert steps["reconciliation_records"]["status"] == "NOT_REQUESTED"
+    assert steps["versions"]["status"] == "APPROVED"
     with psycopg.connect(env.dsn["rf_admin"]) as c:
         tenant = out["workspace_id"]
-        connector = c.execute("SELECT created_by, protocol FROM connector_instances WHERE tenant_id = %s",
+        connector = c.execute("SELECT created_by, protocol FROM connector_instances WHERE tenant_id = %s ORDER BY name",
                               (tenant,)).fetchall()
-        assert connector == [(uuid.UUID(out["engineer"]["principal_id"]), "SQL")]
-        assert c.execute("SELECT lifecycle_state FROM connector_revisions WHERE tenant_id = %s",
-                         (tenant,)).fetchone()[0] == "VALIDATING"
+        who = uuid.UUID(out["engineer"]["principal_id"])
+        assert sorted(connector) == sorted([(who, "BUILTIN"), (who, "SQL"), (who, "FILE")])
         assert c.execute("SELECT count(*) FROM outbox WHERE tenant_id = %s AND kind = 'START_VALIDATION'",
-                         (tenant,)).fetchone()[0] == 1
+                         (tenant,)).fetchone()[0] == 3
+        assert c.execute("SELECT count(*) FROM capabilities WHERE tenant_id = %s AND effect_class = 'READ'",
+                         (tenant,)).fetchone()[0] == 3
         events = {r[0] for r in c.execute("SELECT event_type FROM audit_events WHERE tenant_id = %s", (tenant,))}
-    assert {"connector.registered", "connector.validation_requested"} <= events
+        assert c.execute("SELECT count(*) FROM contracts WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 0
+    assert {"connector.registered", "connector.validation_requested", "capability.registered"} <= events
     again = cli.run(demo_argv(slug, *ids), e)  # idempotent: nothing is created twice
-    assert again["steps"]["connector_instance"] == steps["connector_instance"]
-    assert again["steps"]["validation"]["validation_id"] == steps["validation"]["validation_id"]
+    assert again["steps"]["connector_instance"]["status"] == "EXISTS"
+    first = {k: v["validation_id"] for k, v in steps["validation"]["requested"].items()}
+    assert {k: v["validation_id"] for k, v in again["steps"]["validation"]["requested"].items()} == first
+    assert again["steps"]["capabilities"]["capability_ids"] == steps["capabilities"]["capability_ids"]
     with psycopg.connect(env.dsn["rf_admin"]) as c:
-        assert c.execute("SELECT count(*) FROM connector_instances WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 1
-        assert c.execute("SELECT count(*) FROM validation_reports WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 1
+        assert c.execute("SELECT count(*) FROM connector_instances WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 3
+        assert c.execute("SELECT count(*) FROM validation_reports WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 3
+        assert c.execute("SELECT count(*) FROM capabilities WHERE tenant_id = %s", (tenant,)).fetchone()[0] == 3
 
 
 def test_demo_engineer_must_differ_from_maker_and_checker(env) -> None:  # type: ignore[no-untyped-def]

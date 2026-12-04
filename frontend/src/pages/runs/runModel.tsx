@@ -147,7 +147,7 @@ export function toSafeArtifact(raw: unknown): SafeArtifact | undefined {
   };
   const id = pick("id", "artifact_id");
   if (typeof id !== "string") return undefined;
-  const name = pick("name", "filename", "display_name");
+  const name = pick("original_name", "name", "filename", "display_name");
   const mediaType = pick("media_type", "content_type", "mime_type");
   const size = pick("size_bytes", "size");
   const checksum = pick("checksum", "sha256");

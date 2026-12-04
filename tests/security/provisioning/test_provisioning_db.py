@@ -285,12 +285,22 @@ def test_demo_workspace_has_distinct_maker_and_checker(env) -> None:  # type: ig
 def test_demo_reports_unavailable_steps_and_writes_no_connector_rows(env) -> None:  # type: ignore[no-untyped-def]
     out = cli.run(demo_argv(slug_of(), str(uuid.uuid4()), str(uuid.uuid4())), environ(env, profile="demo"))
     steps = out["steps"]
-    assert set(steps) == {"connector_instance", "connector_revision", "contract_draft", "reconciliation_records"}
-    assert all(s["status"] == "NOT_AVAILABLE" and s["reason"] for s in steps.values())
-    assert steps["connector_revision"]["read_secret_ref_names"] == ["example_pg_reader"]
+    assert set(steps) == {"connector_instance", "connector_revision", "capabilities", "contract_draft",
+                          "contract_publish", "reconciliation_records"}
+    # no engineer: every step that needs one is reported with its reason, and nothing is written
+    for name in ("connector_instance", "connector_revision", "capabilities", "contract_draft", "contract_publish"):
+        assert steps[name]["status"] == "NOT_AVAILABLE" and steps[name]["reason"], name
+    assert steps["reconciliation_records"]["status"] == "NOT_REQUESTED"  # --start-shadow-run was not passed
     with psycopg.connect(env.dsn["rf_admin"]) as c:
-        for table in ("connector_instances", "connector_revisions", "contracts"):
+        for table in ("connector_instances", "connector_revisions", "contracts", "capabilities", "runs"):
             assert c.execute(f"SELECT count(*) FROM {table} WHERE tenant_id = %s", (out["workspace_id"],)).fetchone()[0] == 0
+
+
+def test_demo_start_shadow_run_without_an_engineer_is_reported_not_available(env) -> None:  # type: ignore[no-untyped-def]
+    out = cli.run([*demo_argv(slug_of(), str(uuid.uuid4()), str(uuid.uuid4())), "--start-shadow-run"],
+                  environ(env, profile="demo"))
+    assert out["steps"]["reconciliation_records"]["status"] == "NOT_AVAILABLE"
+    assert "shadow_run_id" not in out
 
 
 def test_same_identity_cannot_be_maker_and_checker(env) -> None:  # type: ignore[no-untyped-def]

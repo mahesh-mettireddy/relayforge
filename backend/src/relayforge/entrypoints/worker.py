@@ -20,7 +20,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from relayforge.application.dispatch import DispatchExecutor
-from relayforge.application.ports.types import PolicyDecision, PolicyRequest, WriteCall
+from relayforge.application.ports.types import WriteCall
 from relayforge.application.shadow import BaselineFormat
 from relayforge.domain.ids import TenantContext
 from relayforge.forge.write_gate import GateResult, require_open
@@ -35,6 +35,7 @@ from relayforge.infrastructure.db.dsn import (
     service_dsn,
 )
 from relayforge.infrastructure.evaluation import PgGradingStore, PgRunLifecycle
+from relayforge.infrastructure.policy import PgPolicyEvaluator
 from relayforge.infrastructure.privacy.errors import PrivacyFilterError
 from relayforge.infrastructure.privacy.presidio_filter import PresidioPrivacyFilter
 from relayforge.worker.activities.activation_sweep import ActivationSweepActivities
@@ -121,11 +122,6 @@ class _NoWriteAdapter:
         raise ConfigError("the write capability is not registered")
 
 
-class _NoPolicy:
-    async def evaluate(self, ctx: TenantContext, request: PolicyRequest) -> PolicyDecision:
-        raise ConfigError("no dispatch policy evaluator is bound")
-
-
 def resolve_write_gate(env: Mapping[str, str]) -> GateResult | None:
     """None keeps `dispatch.action` unregistered (the default). A deployment that asks for the write
     capability
@@ -178,7 +174,7 @@ def build_action_activities(dsn: str) -> DispatchActivities:
     executor = DispatchExecutor(
         PgDispatchStore(dsn),
         _NoWriteAdapter(),
-        _NoPolicy(),
+        PgPolicyEvaluator(sync_connect(dsn)),
         worker_id=f"{socket.gethostname()}-{os.getpid()}",
     )
     return DispatchActivities(executor)
