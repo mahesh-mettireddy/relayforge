@@ -123,6 +123,7 @@ run_provisioning() {
     -e RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals -e RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v1.json \
     --entrypoint /bin/sh migrate -ec \
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
+     export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api password=$(cat /run/secrets/pg_api)"
      exec python -m relayforge.entrypoints.provisioning "$@"' provisioning "$@"
 }
 help_text="$(run_provisioning ensure-demo-workspace --help)"

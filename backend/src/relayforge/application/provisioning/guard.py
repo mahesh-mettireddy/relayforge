@@ -1,8 +1,9 @@
 """Who may run provisioning, and for which issuers (SEC-02, SEC-06).
 
 Three independent gates: the command line profile must equal RELAYFORGE_PROVISIONING_PROFILE (set by the
-operator of the deployment, not derivable from the request), RELAYFORGE_ENV must not be production, and the
-issuer must be in an explicit allowlist. Nothing here has a default that allows.
+operator of the deployment, not derivable from the request), RELAYFORGE_ENV must be set to a named
+non-production environment (an unset or unknown value refuses), and the issuer must be in an explicit
+allowlist. Nothing here has a default that allows.
 """
 
 from collections.abc import Iterable, Mapping
@@ -15,13 +16,19 @@ ENVIRONMENT_ENV = "RELAYFORGE_ENV"
 ISSUERS_ENV = "RELAYFORGE_PROVISIONING_ISSUERS"
 ISSUERS_FILE_ENV = "RELAYFORGE_PROVISIONING_ISSUERS_FILE"
 _PRODUCTION = frozenset({"production", "prod"})
+ALLOWED_ENVIRONMENTS = frozenset({"dev", "ci", "demo"})
 
 
 def require_profile(profile: str, environ: Mapping[str, str]) -> None:
     if profile not in PROFILES:
         raise ProvisioningRefused("PROFILE_INVALID", f"profile must be one of {list(PROFILES)}")
-    if environ.get(ENVIRONMENT_ENV, "").strip().lower() in _PRODUCTION:
+    environment = environ.get(ENVIRONMENT_ENV, "").strip().lower()
+    if environment in _PRODUCTION:
         raise ProvisioningRefused("PRODUCTION_REFUSED", "provisioning never runs in a production environment")
+    if environment not in ALLOWED_ENVIRONMENTS:
+        raise ProvisioningRefused(
+            "ENV_NOT_ALLOWED", f"{ENVIRONMENT_ENV} must be set to one of {sorted(ALLOWED_ENVIRONMENTS)}"
+        )
     if environ.get(PROFILE_ENV, "") != profile:
         raise ProvisioningRefused("PROFILE_NOT_ENABLED", f"{PROFILE_ENV} must equal the requested profile")
 

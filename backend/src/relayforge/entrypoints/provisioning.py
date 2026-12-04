@@ -4,10 +4,11 @@
         --workspace ... --role operator
     python -m relayforge.entrypoints.provisioning ensure-demo-workspace --profile demo ...
 
-Connects as rf_admin through RELAYFORGE_MIGRATE_DSN. Refuses unless RELAYFORGE_PROVISIONING_PROFILE equals
-`--profile`, RELAYFORGE_ENV is not production and the issuer is in RELAYFORGE_PROVISIONING_ISSUERS (comma
-separated) or the file named by RELAYFORGE_PROVISIONING_ISSUERS_FILE. Prints one JSON object with IDs and
-flags on stdout. Exit codes: 0 done, 2 refused or invalid, 1 unexpected failure.
+Connects as rf_admin through RELAYFORGE_MIGRATE_DSN for identities. The demo steps connect as rf_api through
+RELAYFORGE_API_DSN. Refuses unless RELAYFORGE_PROVISIONING_PROFILE equals `--profile`, RELAYFORGE_ENV is
+one of dev, ci or demo (unset refuses) and the issuer is in RELAYFORGE_PROVISIONING_ISSUERS (comma separated) or the
+file named by RELAYFORGE_PROVISIONING_ISSUERS_FILE. Prints one JSON object with IDs and flags on stdout.
+Exit codes: 0 done, 2 refused or invalid, 1 unexpected failure.
 """
 
 import argparse
@@ -178,6 +179,14 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
         return _identity(args, prefix) if given else None
 
     engineer = optional("engineer")
+    steps = None
+    if engineer is not None:
+        # The application stores run as rf_api, so membership, RLS, audit and revision checks execute as in
+        # production (B2-07). rf_admin only writes the identities above.
+        api_dsn = environ.get("RELAYFORGE_API_DSN")
+        if not api_dsn:
+            raise ProvisioningRefused("DSN_MISSING", "RELAYFORGE_API_DSN is not set")
+        steps = PgDemoSteps(lambda: psycopg.connect(api_dsn), evaluation=_eval_config(environ))
     return {
         "profile": args.profile,
         **service.ensure_demo_workspace(
@@ -188,10 +197,7 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             publisher=optional("publisher"),
             evaluator=optional("evaluator"),
             activator=optional("activator"),
-            steps=(
-                PgDemoSteps(lambda: psycopg.connect(dsn), evaluation=_eval_config(environ))
-                if engineer is not None else None
-            ),
+            steps=steps,
             start_shadow_run=args.start_shadow_run,
             validation_wait_seconds=args.validation_wait_seconds,
         ),

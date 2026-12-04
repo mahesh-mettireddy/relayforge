@@ -121,6 +121,15 @@ def test_concurrent_distinct_members_of_a_new_workspace(env) -> None:  # type: i
     assert c["principals"] == 3 and c["memberships"] == 2  # two identities, each requested three times, + provisioner
 
 
+def test_an_unset_environment_name_refuses_and_writes_nothing(env) -> None:  # type: ignore[no-untyped-def]
+    slug, tenants = slug_of(), tenant_count(env)
+    settings = {k: v for k, v in environ(env).items() if k != "RELAYFORGE_ENV"}
+    with pytest.raises(ProvisioningRefused) as err:
+        cli.run(member_argv(slug, profile="ci"), settings)
+    assert err.value.code == "ENV_NOT_ALLOWED"
+    assert tenant_count(env) == tenants
+
+
 @pytest.mark.parametrize(
     ("overrides", "profile", "code"),
     [
@@ -128,6 +137,9 @@ def test_concurrent_distinct_members_of_a_new_workspace(env) -> None:  # type: i
         ({"RELAYFORGE_PROVISIONING_PROFILE": ""}, "ci", "PROFILE_NOT_ENABLED"),
         ({"RELAYFORGE_ENV": "production"}, "ci", "PRODUCTION_REFUSED"),
         ({"RELAYFORGE_ENV": "Production"}, "ci", "PRODUCTION_REFUSED"),
+        ({"RELAYFORGE_ENV": ""}, "ci", "ENV_NOT_ALLOWED"),  # B2-05: the refusal fails closed
+        ({"RELAYFORGE_ENV": "staging"}, "ci", "ENV_NOT_ALLOWED"),
+        ({"RELAYFORGE_ENV": "live"}, "ci", "ENV_NOT_ALLOWED"),
         ({"RELAYFORGE_PROVISIONING_ISSUERS": ""}, "ci", "ISSUER_ALLOWLIST_EMPTY"),
         ({"RELAYFORGE_PROVISIONING_ISSUERS": "http://other.test/dex"}, "ci", "ISSUER_NOT_ALLOWED"),
     ],
