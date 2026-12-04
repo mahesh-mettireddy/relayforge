@@ -38,13 +38,24 @@ DEFAULT_ISSUER = "http://localhost:8080/dex"
 EMAIL = "ci-user@example.test"
 WORKSPACE = "ci-workspace"
 ROLE = "operator"
-WRAPPER = (
+_ADMIN_DSN = (
+    'test -r /run/secrets/pg_admin || { echo "provisioning: secret pg_admin is not mounted in this service" >&2; exit 1; }\n'
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin '
     'password=$(cat /run/secrets/pg_admin)"\n'
+)
+_API_DSN = (
+    'test -r /run/secrets/pg_api || { echo "provisioning: secret pg_api is not mounted in this service '
+    '(run with examples/compose.demo.yml)" >&2; exit 1; }\n'
     'export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api '
     'password=$(cat /run/secrets/pg_api)"\n'
-    'exec python -m relayforge.entrypoints.provisioning "$@"'
 )
+_EXEC = 'exec python -m relayforge.entrypoints.provisioning "$@"'
+# Identity commands only need the admin DSN. The demo steps connect as rf_api (B2-07), so the demo seed needs the
+# pg_api secret too, which only the demo overlay mounts in `migrate`. Both fail fast with an explicit message.
+WRAPPER = _ADMIN_DSN + _EXEC
+SEED_WRAPPER = _ADMIN_DSN + _API_DSN + _EXEC
+# Compose files the seed runs against (relative to the repository root, where the workflows run it).
+SEED_COMPOSE_FILES = ("deploy/compose/compose.yml", "examples/compose.demo.yml")
 
 
 def user_id(env: Mapping[str, str], key: str = "E2E_DEX_USER_ID") -> str:
@@ -131,7 +142,8 @@ def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> li
     for role, dex_id in ids.items():
         args += [f"--{role}-dex-user-id", dex_id, f"--{role}-email", f"ci-{role}@example.test"]
     return [
-        "docker", "compose", "run", "--rm", "--no-deps",
+        "docker", "compose", *(x for f in SEED_COMPOSE_FILES for x in ("-f", f)),
+        "run", "--rm", "--no-deps",
         "-e", "RELAYFORGE_PROVISIONING_PROFILE=ci",
         "-e", f"RELAYFORGE_PROVISIONING_ISSUERS={issuer}",
         "-e", "RELAYFORGE_ENV=ci",
@@ -141,7 +153,7 @@ def build_seed_command(env: Mapping[str, str], *, wait_seconds: int = 300) -> li
         "-e", "RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v2.json",
         "--entrypoint", "/bin/sh",
         "migrate",
-        "-ec", WRAPPER, "provisioning", *args,
+        "-ec", SEED_WRAPPER, "provisioning", *args,
     ]
 
 
