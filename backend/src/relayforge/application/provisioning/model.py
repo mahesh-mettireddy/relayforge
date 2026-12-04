@@ -10,9 +10,8 @@ from relayforge.domain.ids import PrincipalId, TenantId
 
 PROFILES = ("dev", "ci", "demo")
 # Profiles that may mint the resource-scoped publisher, evaluator and activator (B2-06). The owner approved
-# same roles as an extension that still needs the owner decision
-# same roles as an extension that still needs the owner's decision
-# (docs/governance/demo-provisioning-decisions.md). `dev` mints none.
+# them for disposable CI (docs/operations/OWNER_ACTIONS.md item 11). The local demo uses the same roles as an
+# extension that still needs an owner decision (docs/governance/demo-provisioning-decisions.md). `dev` mints none.
 SCOPED_PROFILES = ("ci", "demo")
 SLUG = re.compile(r"^[a-z0-9-]{3,63}$")  # tenants.slug CHECK
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
