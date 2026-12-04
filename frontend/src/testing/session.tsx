@@ -17,6 +17,7 @@ export interface FakeBackendOptions {
   routes?: Record<string, (req: Request) => Response | Promise<Response>>;
   /** Make /v1/me fail with this status. */
   meStatus?: number;
+  releaseProfile?: "standard" | "l1-shadow";
   /**
    * How the caller authenticates, as the real API distinguishes it.
    * "bearer" (default): no server session; POST /v1/session/workspace answers 400 and X-Workspace selects.
@@ -43,6 +44,7 @@ export function createFakeBackend(opts: FakeBackendOptions = {}) {
       workspace_id: ws,
       roles: ["operator"],
       permissions: opts.permissions ?? ["identity:read", "run:read"],
+      release_profile: opts.releaseProfile,
     });
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(input, init);

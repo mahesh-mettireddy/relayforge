@@ -15,6 +15,7 @@ export interface Me {
   workspace_id: string;
   roles: string[];
   permissions: string[];
+  release_profile?: "standard" | "l1-shadow";
 }
 export interface Workspace {
   id: string;
@@ -35,6 +36,7 @@ export function parseMe(raw: components["schemas"]["Me"]): Me {
     workspace_id: raw.workspace_id,
     roles: raw.roles,
     permissions: raw.permissions,
+    release_profile: raw.release_profile,
   };
 }
 

@@ -276,7 +276,7 @@ def create_app(
     install_error_handlers(app)
     app.include_router(build_health_router(ready))
     app.include_router(
-        build_router(auth),
+        build_router(auth, release_profile=settings.release_profile.value),
         dependencies=[Depends(request_id_header)],
         responses={
             code: {"description": "Error envelope", "content": {"application/json": {}}}

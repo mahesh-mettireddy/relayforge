@@ -108,7 +108,7 @@ function Compare({ id, revisions }: { id: string; revisions: Rec[] }) {
 }
 
 function RunEligibility({ id, published }: { id: string; published: Rec | undefined }) {
-  const { can } = useSession();
+  const { can, me } = useSession();
   const navigate = useNavigate();
   const acts = useListQuery("/v1/activations", { extra: { contract_id: id }, enabled: can("activation:read"), limit: 100 });
   const [mode, setMode] = useState<"dry_run" | "shadow" | "live" | null>(null);
@@ -133,7 +133,9 @@ function RunEligibility({ id, published }: { id: string; published: Rec | undefi
   const capsQ = useListQuery("/v1/capabilities", { enabled: can("capability:read") && can("activation:read") && hasCaps, limit: 100 });
   const capabilities = capsQ.q.data && capsQ.q.data.next_cursor === null ? parseCapabilities(capsQ.q.data.items) : undefined;
   const gate = (m: RunMode, at: number) =>
-    evaluateRunGate(m, {
+    m === "live" && me?.release_profile === "l1-shadow"
+      ? { reason: "Live runs are unavailable in L1 Shadow.", notes: [] }
+      : evaluateRunGate(m, {
       published,
       canCreateRun: can("run:create"),
       canReadActivations: can("activation:read"),
