@@ -170,24 +170,58 @@ test("Context Inspector: API-047 metadata and unavailable token states render ac
 });
 
 test("SSE: the stream connects, replays from Last-Event-ID and resyncs when the server asks", async ({ page }) => {
-  const run = await requireRun(page, "seed a non-terminal run");
-  await requireRunOp(page, "api_042", run.id);
-  // Read only the response head of api_045, then abort, so the probe does not hold the stream open.
-  const status = await page.evaluate(async (id) => {
-    const ctrl = new AbortController();
-    const res = await fetch(`/v1/runs/${encodeURIComponent(id)}/events`, { headers: { Accept: "text/event-stream" }, credentials: "same-origin", signal: ctrl.signal });
-    ctrl.abort();
-    return res.status;
-  }, run.id);
-  test.skip([404, 405, 501].includes(status), `api_045 (GET /v1/runs/{id}/events) is not served (HTTP ${status})`);
-  expect(status, "api_045 must open for a signed-in reader").toBe(200);
+  const run = await requireRun(page, "seed a run with durable events");
+  const detail = await (await requireRunOp(page, "api_042", run.id)).json() as components["schemas"]["Run"];
+  expect(detail.last_event_sequence).toBeGreaterThan(0);
+  const path = `/v1/runs/${encodeURIComponent(run.id)}/events`;
+  const replay = await page.evaluate(async ({ path, sequence }) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetch(path, {
+        headers: { Accept: "text/event-stream", "Last-Event-ID": String(sequence - 1) },
+        signal: controller.signal,
+      });
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let chunk = "";
+      while (reader && chunk.length < 64_000) {
+        const frame = await reader.read();
+        if (frame.done) break;
+        chunk += decoder.decode(frame.value, { stream: true });
+        const id = /^id: (\d+)$/m.exec(chunk)?.[1];
+        if (id) return { status: res.status, sequence: Number(id) };
+      }
+      return { status: res.status, sequence: null };
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+    }
+  }, { path, sequence: detail.last_event_sequence });
+  expect(replay).toEqual({ status: 200, sequence: detail.last_event_sequence });
+
+  // Send one deliberately stale client cursor. The second request uses the real snapshot cursor.
+  let forced = false;
+  const requestedCursors: string[] = [];
+  await page.route(`**${path}`, async (route) => {
+    const headers = route.request().headers();
+    requestedCursors.push(headers["last-event-id"] ?? "");
+    if (!forced) {
+      forced = true;
+      await route.continue({ headers: { ...headers, "last-event-id": String(detail.last_event_sequence + 10_000) } });
+    } else {
+      await route.continue();
+    }
+  });
+  const response = page.waitForResponse((res) => new URL(res.url()).pathname === path && res.status() === 409);
   await page.goto(`/runs/${encodeURIComponent(run.id)}/mission`);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Connected|Closed|Stale/);
-  // Drop the network. The UI must say it is not live, then reconnect when the network returns.
-  await page.context().setOffline(true);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Reconnecting|Stale, disconnected|Closed/, { timeout: 30_000 });
-  await page.context().setOffline(false);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Connected|Closed/, { timeout: 60_000 });
+  expect((await response).status()).toBe(409);
+  await expect(page.getByRole("status").filter({ hasText: "The view was resynchronised from a new snapshot." }))
+    .toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("stream-state")).toHaveText("Connected");
+  expect(requestedCursors.length).toBeGreaterThanOrEqual(2);
+  expect(Number(requestedCursors[1])).toBeGreaterThanOrEqual(detail.last_event_sequence);
+
 });
 
 test("commands: the Commands tab separates applied from pending (api_049)", async ({ page }) => {
@@ -221,14 +255,21 @@ test("failure and reconciliation: a run needing reconciliation offers reconcile 
   await expect(page.getByRole("button", { name: /Reconcile/ }).or(page.getByText(/permission/i)).first()).toBeVisible();
 });
 
-test("audit: api_090 holds events for the run and the Run Explorer Audit tab is reachable", async ({ page }) => {
-  const run = await requireRun(page, "seed any run");
-  const items = await requireItems(page, "api_090", "audit has no events. Any prior action by the seeded user writes one");
-  expect(items[0]!.id).toBeTruthy();
-  await page.goto(`/runs/${encodeURIComponent(run.id)}`);
+test("audit: api_090 decisions render for the exact persisted Shadow run", async ({ page }) => {
+  const id = process.env.E2E_SHADOW_RUN_ID;
+  expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
+  const response = await get(page, `/v1/audit?run_id=${encodeURIComponent(id!)}&limit=25`);
+  expect(response.status()).toBe(200);
+  const { items } = await response.json() as components["schemas"]["Page_AuditEvent"];
+  expect(items.length).toBeGreaterThan(0);
+  expect(items.every((event) => event.run_id === id)).toBe(true);
+  const admitted = items.find((event) => event.event_type === "run.admitted");
+  expect(admitted).toMatchObject({ decision: "ALLOW", actor_kind: "HUMAN" });
+  await page.goto(`/runs/${encodeURIComponent(id!)}`);
   await page.getByRole("tab", { name: "Audit" }).click();
-  await expect(page.getByRole("tabpanel", { name: "Audit" })).toBeVisible();
-  await expect(page.getByTestId("not-connected")).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Audit events for this run" });
+  const row = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "run.admitted", exact: true }) });
+  await expect(row.getByRole("cell", { name: "ALLOW", exact: true })).toBeVisible();
 });
 
 test("evaluation evidence: Evaluation Lab lists eval runs from api_063", async ({ page }) => {
