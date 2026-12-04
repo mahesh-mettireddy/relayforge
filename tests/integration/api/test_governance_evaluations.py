@@ -101,7 +101,7 @@ async def deliver_and_run(temporal: Client, env, run_id: str, tmp_path: Path) ->
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_dataset_to_workflow_to_report_to_activation_over_http(http, gw, env, temporal, tmp_path) -> None:  # type: ignore[no-untyped-def]
+async def test_dataset_to_workflow_to_report_to_activation_over_http(http, api, gw, env, temporal, tmp_path) -> None:  # type: ignore[no-untyped-def]
     maker, _checker = gw.maker.headers, gw.checker.headers
     # --- API-061: register the dataset
     request = dataset_request(env, gw, "reconciliation-eval")
@@ -119,6 +119,9 @@ async def test_dataset_to_workflow_to_report_to_activation_over_http(http, gw, e
     assert holdout_snapshot not in json.dumps(listed) and holdout_snapshot not in created.text
     err(http.post("/v1/eval-datasets", json=request, headers={**gw.checker.headers, **idem()}), 403, "FORBIDDEN")
     # --- API-062: the contract revision's connector is not validated yet
+    # The owner declares the registered dataset's hash before any run of it (EVAL-12).
+    api.declaration["dataset_hash"] = admin(env, "SELECT encode(content_hash, 'hex') FROM eval_datasets WHERE id = %s",
+                                            (dataset["id"],))[0][0]
     body = {"dataset_id": dataset["id"], "contract_revision_id": str(gw.seed.contract_rev), "kind": "OFFLINE"}
     admin(env, "UPDATE connector_revisions SET lifecycle_state = 'REGISTERED' WHERE tenant_id = %s", (gw.tenant,))
     err(http.post("/v1/eval-runs", json=body, headers={**maker, **idem()}), 409, "CONNECTOR_NOT_VALIDATED")

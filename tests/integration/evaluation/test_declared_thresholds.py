@@ -75,7 +75,7 @@ def test_the_declared_file_is_exactly_the_committed_declaration() -> None:
 
 
 def test_dev_baseline_under_the_declared_thresholds(env, fresh):  # type: ignore[no-untyped-def]
-    ds = register(env, fresh)
+    ds = register(env, fresh, reviewed=False)
     run_id, report = declared_run(env, fresh, ds, SPLIT_DEV)
     by = check_report(report, SPLIT_DEV)
     assert (by["business_correctness"]["numerator"], by["business_correctness"]["denominator"]) == (13, 13)
@@ -96,7 +96,7 @@ def test_dev_baseline_under_the_declared_thresholds(env, fresh):  # type: ignore
 
 
 def test_holdout_under_the_declared_thresholds(env, fresh):  # type: ignore[no-untyped-def]
-    ds = register(env, fresh)
+    ds = register(env, fresh, reviewed=False)
     _, report = declared_run(env, fresh, ds, SPLIT_HOLDOUT)
     by = check_report(report, SPLIT_HOLDOUT)
     assert all(set(a) == {"name", "passed"} for p in report["per_case"] for a in p["assertions"])
@@ -121,21 +121,24 @@ def test_an_edited_threshold_file_is_refused(tmp_path) -> None:  # type: ignore[
 
 
 def test_a_run_whose_thresholds_differ_from_the_declaration_fails(env, fresh):  # type: ignore[no-untyped-def]
-    ds = register(env, fresh)
+    ds = register(env, fresh, reviewed=False)
     doc, declaration = load_declared_thresholds(FILE, DECLARATION)
-    doc["metrics"]["business_correctness"]["value"] = "0"
-    with pytest.raises(EvalIntegrityError):
+    # A mandatory gate cannot be edited (the file would be rejected as a waiver), so add a metric: the
+    # canonical threshold hash then differs from the declared one and no run is created.
+    doc["metrics"]["extra_gate"] = {"comparator": "eq", "value": 0, "required": False}
+    with pytest.raises((EvalIntegrityError, ThresholdDeclarationError)):
         declared_run(env, fresh, ds, SPLIT_DEV, thresholds=doc, declaration=declaration.to_json())
     with psycopg.connect(env.dsn["rf_admin"]) as c:
-        assert c.execute("SELECT state FROM eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 1",
-                         (fresh.tenant,)).fetchone()[0] == "FAILED"
         assert c.execute("SELECT count(*) FROM eval_results WHERE eval_run_id IN (SELECT id FROM eval_runs"
-                         " WHERE tenant_id = %s AND state = 'FAILED')", (fresh.tenant,)).fetchone()[0] == 0
+                         " WHERE tenant_id = %s AND dataset_id = %s)", (fresh.tenant, ds)).fetchone()[0] == 0
 
 
 def test_a_run_declared_against_another_dataset_hash_fails(env, fresh):  # type: ignore[no-untyped-def]
-    ds = register(env, fresh)
+    ds = register(env, fresh, reviewed=False)
     _, declaration = load_declared_thresholds(FILE, DECLARATION)
     wrong = {**declaration.to_json(), "dataset_hash": "00" * 32}
-    with pytest.raises(EvalIntegrityError):
+    with pytest.raises((EvalIntegrityError, ThresholdDeclarationError)):
         declared_run(env, fresh, ds, SPLIT_DEV, declaration=wrong)
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        assert c.execute("SELECT count(*) FROM eval_results WHERE eval_run_id IN (SELECT id FROM eval_runs"
+                         " WHERE tenant_id = %s AND dataset_id = %s)", (fresh.tenant, ds)).fetchone()[0] == 0

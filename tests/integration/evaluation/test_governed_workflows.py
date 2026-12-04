@@ -22,14 +22,14 @@ from evaldb import (
     register,
     run_eval,
 )
-from evalharness import EXAMPLE, EXAMPLE_FORMAT
+from evalharness import EVALS, EXAMPLE, EXAMPLE_FORMAT
 from temporalio.client import Client, WorkflowFailureError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from relayforge.entrypoints.worker import build_eval_activities
 from relayforge.infrastructure.activation import PublishRequest
-from relayforge.infrastructure.evaluation import PgEvalAdmin
+from relayforge.infrastructure.evaluation import PgEvalAdmin, load_declared_thresholds
 from relayforge.infrastructure.outbox.relay import START_KINDS
 from relayforge.worker.activities.activation_sweep import (
     ActivationSweepActivities,
@@ -71,13 +71,15 @@ async def test_the_relay_start_kind_runs_an_evaluation_through_the_workflow_to_s
     env, fresh, client: Client, tmp_path: Path  # type: ignore[no-untyped-def]
 ) -> None:
     tenant = prepare_world(env, fresh)
-    dataset = register(env, tenant)
+    dataset = register(env, tenant, reviewed=False)
+    declared, declaration = load_declared_thresholds(EVALS / "thresholds.v2.json",
+                                                     EVALS / "thresholds.v2.declaration.json")
     # API-062: the API declares the run and writes the outbox row. The relay starts the workflow by type name.
     eval_run = PgEvalAdmin(connector(env, "rf_api")).create_run(
         ctx_of(tenant, tenant.maker), dataset_id=dataset, contract_revision_id=tenant.contract_rev,
-        requested_by=tenant.maker, thresholds=declared_thresholds(), splits=(SPLIT_HOLDOUT,),
+        requested_by=tenant.maker, thresholds=declared, splits=(SPLIT_HOLDOUT,),
         candidate_config={"mode": "deterministic-shadow-path"}, runtime_version="python-3.11-test",
-        external_measurements=None)
+        threshold_declaration=declaration.to_json(), external_measurements=None)
     activities = build_eval_activities(env.dsn["rf_worker"], env.dsn["rf_grader"], baseline_env(tmp_path))
     queue = "eval-" + uuid.uuid4().hex[:8]
     async with Worker(client, task_queue=queue, workflows=[EvalRunWorkflow], activities=eval_activity_functions(activities)):

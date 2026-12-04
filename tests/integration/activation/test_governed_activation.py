@@ -67,7 +67,7 @@ def connect_api(env):  # type: ignore[no-untyped-def]
 
 def test_a_holdout_run_under_the_declared_thresholds_cannot_activate_a_write_contract(env) -> None:  # type: ignore[no-untyped-def]
     slug, e, seed = provisioned_world(env)
-    dataset = register(env, seed)
+    dataset = register(env, seed, reviewed=False)
     doc, declaration = load_declared_thresholds(EVALS / "thresholds.v2.json",
                                                 EVALS / "thresholds.v2.declaration.json")
     ctx = ctx_of(seed, seed.maker)

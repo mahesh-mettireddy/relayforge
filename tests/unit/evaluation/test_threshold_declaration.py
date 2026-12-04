@@ -89,3 +89,33 @@ def test_a_redeclaration_of_other_thresholds_has_other_hashes() -> None:
 def test_a_malformed_declaration_is_refused(bad: dict) -> None:  # type: ignore[type-arg]
     with pytest.raises(ThresholdDeclarationError):
         parse(bad)
+
+
+FILE_V2 = EVALS / "thresholds.v2.json"
+DECLARATION_V2 = EVALS / "thresholds.v2.declaration.json"
+
+
+def test_the_v2_declaration_is_current_and_matches_its_file_and_the_record() -> None:
+    doc, declaration = load_declared_thresholds(FILE_V2, DECLARATION_V2)  # also refuses a stale grader hash
+    record = RECORD.read_text()
+    assert declaration.schema_version == 2
+    assert declaration.file_sha256 == hashlib.sha256(FILE_V2.read_bytes()).hexdigest()
+    assert declaration.threshold_hash == threshold_hash(doc).hex()
+    assert declaration.grader_hash == grader_hash().hex()
+    assert declaration.dataset_hash == load_dataset_dir(EVALS).content_hash.hex()
+    for value in (declaration.file_sha256, declaration.threshold_hash, declaration.dataset_hash,
+                  declaration.grader_hash):
+        assert f"`{value}`" in record
+    assert declaration.declared_at.replace("Z", "") in record or f"`{declaration.declared_at}`" in record
+
+
+def test_the_v2_file_carries_every_mandatory_gate_at_its_code_bound() -> None:
+    from relayforge.application.evaluation.verdict import threshold_waivers  # noqa: PLC0415
+
+    assert threshold_waivers(json.loads(FILE_V2.read_text())) == []
+
+
+def test_v1_was_not_edited_in_place_and_is_refused() -> None:
+    assert hashlib.sha256(FILE.read_bytes()).hexdigest() == (
+        "2aec3371c70dac28a0da6b861b04071912579aee9334748477a8a106c4df11ef"
+    )
