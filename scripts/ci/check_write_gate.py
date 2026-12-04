@@ -1,8 +1,10 @@
 """ADR-22 write-capability registration gate (TASK-41), CI check.
 
 Fails when a deployment profile enables the write capability (RELAYFORGE_ENABLE_WRITE_CAPABILITY set to a truthy
-value under deploy/) while any of T09, T12, T13, T14, T16, T17 or T22 is not VERIFIED with a GitHub Actions run URL
-in docs/evidence/status_overrides.csv. The decision itself is `relayforge.forge.write_gate`, loaded from its file
+value, or passed through from the host environment, in any file under deploy/, examples/, scripts/ or .demo/)
+while any of T09, T12, T13, T14, T16, T17 or T22 is not VERIFIED in docs/evidence/status_overrides.csv with
+run-url|commit-sha|job|tests evidence (B2-08). The check reads a committed file. It does not call GitHub, so it
+cannot prove a run exists; an open gate is a claim to verify in CI, not a proof. The decision itself is `relayforge.forge.write_gate`, loaded from its file
 so that this script needs no installed dependencies. Without a profile that enables writes it reports the gate
 state and passes.
 
@@ -14,7 +16,16 @@ import pathlib
 import re
 import sys
 
-ENABLE = re.compile(r"RELAYFORGE_ENABLE_WRITE_CAPABILITY\s*[:=]\s*[\"']?(1|true|yes|on)\b", re.IGNORECASE)
+NAME = "RELAYFORGE_ENABLE_WRITE_CAPABILITY"
+ENABLE = re.compile(NAME + r"\s*[:=]\s*[\"']?(1|true|yes|on)\b", re.IGNORECASE)
+# The value comes from the host or a variable at run time: `docker run -e NAME`, a bare list item `- NAME`, or
+# `NAME: ${NAME...}`. The scan cannot know the value, so it counts as enabling.
+INHERITED = re.compile(
+    r"(?:-e\s+|--env\s+)[\"']?" + NAME + r"(?![=\w])|^\s*-\s+[\"']?" + NAME + r"[\"']?\s*$|"
+    + NAME + r"\s*[:=]\s*[\"']?\$\{?",
+    re.IGNORECASE | re.MULTILINE,
+)
+SCAN_DIRS = ("deploy", "examples", "scripts", ".demo")
 SCANNED = (".yml", ".yaml", ".env", ".json", ".sh", ".tpl", ".tmpl", ".example")
 
 
@@ -29,13 +40,19 @@ def load_gate(root: pathlib.Path):
 
 def profiles_enabling_writes(root: pathlib.Path) -> list[str]:
     found = []
-    for path in sorted((root / "deploy").rglob("*")) if (root / "deploy").is_dir() else []:
-        if path.is_file() and (path.suffix in SCANNED or path.name.startswith(".env")):
+    this = pathlib.Path(__file__).resolve()
+    for name in SCAN_DIRS:
+        base = root / name
+        for path in sorted(base.rglob("*")) if base.is_dir() else []:
+            if path.resolve() == this or not path.is_file():
+                continue
+            if not (path.suffix in SCANNED or path.name.startswith(".env") or path.name == "runtime.env"):
+                continue
             try:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if ENABLE.search(text):
+            if ENABLE.search(text) or INHERITED.search(text):
                 found.append(str(path.relative_to(root)))
     return found
 
