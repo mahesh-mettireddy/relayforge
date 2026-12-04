@@ -127,7 +127,7 @@ run_provisioning() {
   docker compose run --rm --no-deps -T \
     -e RELAYFORGE_PROVISIONING_PROFILE=demo -e "RELAYFORGE_PROVISIONING_ISSUERS=$DEX_ISSUER" -e RELAYFORGE_ENV=demo \
     -v "$ROOT/evals/financial-reconciliation:/srv/demo/evals:ro" \
-    -e RELAYFORGE_RELEASE_PROFILE \
+    -e RELAYFORGE_RELEASE_PROFILE -e RELAYFORGE_DEMO_MAX_CONCURRENT_RUNS \
     -e RELAYFORGE_EVAL_DATASET_DIR=/srv/demo/evals -e RELAYFORGE_EVAL_THRESHOLDS_FILE=/srv/demo/evals/thresholds.v2.json \
     --entrypoint /bin/sh migrate -ec \
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin password=$(cat /run/secrets/pg_admin)"
@@ -206,7 +206,7 @@ if [ -n "$shadow" ]; then
   shadow_rc=0
   shadow_lines="$(E2E_USER="$(user_field operator 2)" E2E_PASSWORD="$(user_field operator 4)" \
     python3 "$ROOT/scripts/demo/wait_shadow_run.py" --provisioning "$DEMO_DIR/provisioning.json" \
-      --base-url "$DEMO_PUBLIC_URL" --timeout 300)" || shadow_rc=$?
+      --base-url "$DEMO_PUBLIC_URL" --timeout 300 --result "$DEMO_DIR/shadow-run.json")" || shadow_rc=$?
   [ "$shadow_rc" -eq 0 ] || status=3
 fi
 

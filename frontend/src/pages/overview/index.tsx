@@ -6,6 +6,7 @@ import { DataTable } from "../../components/DataTable";
 import { PageHeader } from "../../components/PageHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { UnavailableState } from "../../components/UnavailableState";
+import GuidedJourney from "./GuidedJourney";
 import { QueryBoundary, type Run, RunStatusBadge, runPath, Time, toArray, toRecord } from "../runs/runModel";
 
 /** Overview polls because no tenant-wide event stream exists (OI-UI-03). */
@@ -164,6 +165,8 @@ export default function OverviewPage() {
       <p className="mb-4 text-sm text-muted">
         Data age: {updated > 0 ? <>last updated <time dateTime={new Date(updated).toISOString()}>{new Date(updated).toISOString()}</time>, refreshed every {POLL_MS / 1000} seconds</> : "UNKNOWN, nothing has loaded yet"}
       </p>
+
+      <GuidedJourney />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Summary">
         <Tile to="/operations" label="Runtime health">

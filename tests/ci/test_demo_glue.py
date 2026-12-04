@@ -133,6 +133,10 @@ class ShadowRunWaiter(unittest.TestCase):
 
     def test_no_id_or_a_bad_id_is_none(self):
         self.assertIsNone(wait_shadow.find_run_id({"workspace_id": self.RUN}))
+
+    def test_latency_comes_from_the_servers_timestamps(self):
+        self.assertEqual(wait_shadow.latency_seconds("2026-12-01T10:00:00Z", "2026-12-01T10:00:12.5+00:00"), 12.5)
+        self.assertIsNone(wait_shadow.latency_seconds("2026-12-01T10:00:00Z", None))
         self.assertIsNone(wait_shadow.find_run_id({"run_id": "not-a-uuid"}))
 
     def test_terminal_states_match_the_run_status_enum(self):

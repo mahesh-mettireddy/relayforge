@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { components } from "../../src/api/generated/schema";
-import { get, OPS, requireItems, requireGet, send, signIn } from "./auth.support";
+import { gateL2, get, OPS, requireItems, requireGet, send, signIn } from "./auth.support";
 
 // Connector registration and validation, workflow revisions and publication, activation validity. Real stack.
 // Mutating tests need E2E_ALLOW_MUTATION=1 and inputs from the environment, so a shared stack is never changed
@@ -33,6 +33,11 @@ test("connectors: register through the API, then validate, and the registry show
   test.skip(!mutate, "mutating test: set E2E_ALLOW_MUTATION=1 and E2E_CONNECTOR_JSON (a valid api_011 request body for a disposable connector)");
   const raw = process.env.E2E_CONNECTOR_JSON;
   test.skip(!raw, "E2E_CONNECTOR_JSON is required: the request body of api_011 is not invented by the tests");
+  // connector:write belongs to the integration engineer, not the operator (SEC-27). Sign in as the CI author.
+  const author = process.env.E2E_AUTHOR_USER;
+  expect(author && process.env.E2E_AUTHOR_PASSWORD, "the stack must provide the separate CI author").toBeTruthy();
+  await page.context().clearCookies();
+  await signIn(page, author, process.env.E2E_AUTHOR_PASSWORD);
   const fixture = JSON.parse(raw!) as components["schemas"]["ConnectorCreate"];
   const body = { ...fixture, name: `${fixture.name.slice(0, 83)}-${crypto.randomUUID()}` };
   const origin = { Origin: new URL(page.url()).origin };
@@ -93,6 +98,7 @@ test("workflows: publish a contract revision (api_026) only with a current draft
 });
 
 test("activations: Governance shows api_070 records and never invents a validity", async ({ page }) => {
+  gateL2("TASK-37 activation");
   const res = await get(page, OPS.api_070.path);
   expect(res.status(), "api_070 must serve the typed activation list").toBe(200);
   const { items } = (await res.json()) as components["schemas"]["Page_Activation"];

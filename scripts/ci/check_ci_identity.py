@@ -111,13 +111,10 @@ def login_and_me(base: str, user: str, password: str) -> tuple[int, str]:
         return err.code, ""
 
 
-def register_example_connector(user: str, password: str) -> tuple[str, str]:
-    opener, jar = login(CI_BASE, user, password, local_dex=True)
-    csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
-    if not csrf:
-        raise SystemExit("connector registration failed: no CSRF cookie was issued")
-    body = {
-        "name": "CI example ledger",
+def example_connector_body(name: str = "CI example ledger") -> dict:
+    """The api_011 request body of the disposable synthetic SQL connector (secret reference only, no secret)."""
+    return {
+        "name": name,
         "protocol": "SQL",
         "config": json.loads((
             Path(__file__).resolve().parents[2]
@@ -126,6 +123,14 @@ def register_example_connector(user: str, password: str) -> tuple[str, str]:
         "read_secret_ref": {"provider": "file", "ref": "example_pg_reader"},
         "network_scopes": ["example-postgres:5432"],
     }
+
+
+def register_example_connector(user: str, password: str) -> tuple[str, str]:
+    opener, jar = login(CI_BASE, user, password, local_dex=True)
+    csrf = next((c.value for c in jar if c.name == "__Host-rf_csrf"), None)
+    if not csrf:
+        raise SystemExit("connector registration failed: no CSRF cookie was issued")
+    body = example_connector_body()
     request = urllib.request.Request(  # noqa: S310 (fixed loopback endpoint)
         f"{CI_BASE}/v1/connectors", data=json.dumps(body).encode(), headers={
             "Content-Type": "application/json",

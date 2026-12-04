@@ -164,6 +164,64 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual((ns.profile, ns.role, ns.workspace, ns.member_dex_user_id), ("ci", "operator", "ci-workspace", UID))
 
 
+class FakeApi:
+    """Records the calls of the L1 seed and answers like the API contract (api_040, api_043, api_044)."""
+
+    def __init__(self, resume_conflict=False, refuse=None):
+        self.calls, self.resume_conflict, self.refuse = [], resume_conflict, refuse
+        self.runs = 0
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if self.refuse and self.refuse in path:
+            return 403, {"code": "FORBIDDEN"}
+        if method == "GET" and path.count("/") == 3:
+            return 200, {"contract_revision_id": str(uuid.uuid4()), "revision": 3, "status": "COMPLETED"}
+        if path == "/v1/runs":
+            self.runs += 1
+            return 202, {"run_id": str(uuid.uuid4())}
+        if body and body.get("type") == "RESUME" and self.resume_conflict and body["expected_control_revision"] == 3:
+            return 409, {"code": "CONTROL_REVISION_CONFLICT", "details": {"current_control_revision": 5}}
+        return 202, {}
+
+
+class SeedL1FixturesTest(unittest.TestCase):
+    RUN = str(uuid.uuid4())
+
+    def seed(self, api, **kw):
+        return prov.seed_l1_fixtures(api, self.RUN, lambda rid: {"status": "COMPLETED"}, **kw)
+
+    def test_two_disposable_shadow_runs_are_admitted_and_steered_through_the_api(self):
+        api = FakeApi()
+        out = self.seed(api, author_connector_body={"name": "n"})
+        admitted = [c for c in api.calls if c[1] == "/v1/runs"]
+        self.assertEqual(len(admitted), 2)
+        self.assertTrue(all(c[2]["mode"] == "shadow" for c in admitted), "L1 only: never a live run")
+        commands = [c[2]["type"] for c in api.calls if c[1].endswith("/commands")]
+        self.assertEqual(commands, ["PAUSE", "RESUME"])
+        self.assertTrue(any(c[1].endswith("/cancel") for c in api.calls))
+        self.assertEqual(out["E2E_ALLOW_MUTATION"], "1")
+        self.assertNotEqual(out["E2E_COMMAND_RUN_ID"], out["E2E_CANCEL_RUN_ID"])
+        self.assertEqual(out["E2E_CONNECTOR_JSON"], '{"name":"n"}')
+        uuid.UUID(out["E2E_COMMAND_RUN_ID"])
+
+    def test_resume_retries_once_with_the_control_revision_the_server_names(self):
+        api = FakeApi(resume_conflict=True)
+        self.seed(api)
+        resumes = [c[2]["expected_control_revision"] for c in api.calls if c[2] and c[2].get("type") == "RESUME"]
+        self.assertEqual(resumes, [3, 5])
+
+    def test_a_refusal_stops_the_seed_instead_of_inventing_a_state(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.seed(FakeApi(refuse="/cancel"))
+        self.assertIn("api_044", str(raised.exception))
+
+    def test_no_l2_fixture_is_seeded(self):
+        api = FakeApi()
+        self.seed(api)
+        self.assertFalse([c for c in api.calls if "approval" in c[1] or "activation" in c[1]])
+
+
 class MakeDexIdentityTest(unittest.TestCase):
     def test_writes_user_id_equal_to_rendered_config_and_never_prints_password(self):
         with tempfile.TemporaryDirectory() as d:

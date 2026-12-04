@@ -40,6 +40,11 @@ Demo-only wiring is in `examples/compose.demo.yml`, not in the base file: the wo
 
 - Run `scripts/demo/up.sh` again: secrets, users and data are kept. `scripts/demo/down.sh` stops the demo and keeps the data. Full reset: [DEMO_RESET.md](DEMO_RESET.md).
 
+## Capacity profile
+
+- `deploy/demo/.env.example` documents the capacity keys: one concurrent run per workspace, a small API connection pool (1 to 4), bounded event streams. They are demo starting values. Production keeps the application defaults. The measured baseline and what is still unmeasured are in [RESOURCE_MEASUREMENTS.md](../operations/RESOURCE_MEASUREMENTS.md).
+- A run admitted while the workspace is at its limit is refused with HTTP 429 `QUOTA_EXCEEDED` and a `Retry-After` header. Nothing is queued without bound.
+
 ## Known limitations
 
 - Steps that `ensure-demo-workspace` reports as `NOT_AVAILABLE` are listed by `up.sh` and must be created through the application.

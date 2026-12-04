@@ -416,6 +416,12 @@ Common conventions for all sections:
 - Owner: Frontend/UX engineer.
 - Evidence: Playwright traces, accessibility reports, screenshot diffs, storage dump.
 
+**Tier-aware live guard (browser, real stack).** The `stack-auth` Playwright project runs against the Compose stack and is judged by `frontend/e2e/support/liveGuard.ts` and `scripts/ci/check_playwright_junit.py`. Each spec has a tier from `docs/TASKS.md`. A spec without a mark is L1. A spec that depends on an L2 task calls `gateL2(task)` first, which adds a `tier` annotation (`L2 TASK-n`).
+- L1 specs (Connect, Validate, Shadow, steering commands, cancellation, Mission Control, Context Inspector, audit, evaluation evidence) must run and pass. The CI seed (`scripts/ci/provision_ci_identity.py --seed-demo-workspace`) creates their preconditions through the public API: a deterministic shadow run that is paused and resumed (`E2E_COMMAND_RUN_ID`), a second one that is cancelled (`E2E_CANCEL_RUN_ID`) and the body of a disposable connector (`E2E_CONNECTOR_JSON`, `E2E_ALLOW_MUTATION=1`). An L1 skip fails the run unless it is a named entry of `KNOWN_L1_GAPS`, which the job summary lists on every run. Declared minimum pass counts per file (`MIN_PASSES`) count L1 specs only.
+- L2 specs (activation TASK-37, approvals TASK-32 and TASK-38, governed execution TASK-34, verification and reconciliation TASK-35 and TASK-53, the full journey through Activate, Approve and Execute) are reported as **GATED, not passed** while the write gate is CLOSED. The gate state comes from `scripts/ci/check_write_gate.py` (`relayforge.forge.write_gate` over `docs/evidence/status_overrides.csv`, ADR-22), never from an environment switch. When T09, T12, T13, T14, T16, T17 and T22 are VERIFIED the gate opens, `gateL2` stops gating, and any L2 skip, GATED mark or failure fails the run. An unreadable gate counts as not closed.
+- The JUnit gate accepts a skipped test only if the guard manifest (`test-results/live-guard.json`) names it and its own read of the gate is CLOSED. The job summary lists every GATED spec with its reason, and every GATED spec stays out of the pass count.
+- Unit tests: `frontend/src/e2e-support/liveGuard.test.ts` (open gate fails GATED and L2 skips, unreadable gate fails) and `tests/ci/test_stack_gates.py` (the JUnit side, including an open-gate fixture).
+
 ### T28 Supply chain, least privilege, licences
 - Scenario: supply-chain scans, least privilege, locked versions, no credentials in Git history or `.kiro`, correct licence and disclosure.
 - Requirements: RF-09; INV-11; TS-18, TS-23.

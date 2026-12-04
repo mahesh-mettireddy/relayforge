@@ -169,6 +169,7 @@ jobs:
           python3 scripts/ci/check_playwright_junit.py frontend/test-results/junit.xml \
             --require-project stack --require-project stack-auth \
             --scrub-env E2E_PASSWORD --scrub-env E2E_AUTHOR_PASSWORD --scrub-env E2E_AUDITOR_PASSWORD \
+            --guard-manifest frontend/test-results/live-guard.json \
             --out browser-evidence/browser-junit.xml
       - name: Collect sanitized logs on failure
         if: failure()
