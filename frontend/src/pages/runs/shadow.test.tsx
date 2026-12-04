@@ -110,6 +110,30 @@ describe("Run Explorer shadow comparison", () => {
     expect(within(screen.getByTestId("shadow-comparison")).getByText("DISAGREEMENT")).toBeInTheDocument();
   });
 
+  it("labels both sides, flags currency mismatches in text, and states the ledger is unchanged only from the report", async () => {
+    renderRuntime(<RunsPage />, {
+      path: `/runs/${RUN_ID}`, route: "/runs/:id",
+      backend: { routes: routes([artifact(REPORT_ID, "comparison.report.json")]) },
+    });
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Shadow comparison" }));
+    const panel = await screen.findByTestId("shadow-comparison");
+    expect(within(panel).getAllByText("Legacy baseline (existing process)").length).toBeGreaterThan(0);
+    expect(within(panel).getAllByText("RelayForge candidate").length).toBeGreaterThan(0);
+    expect(within(panel).getByTestId("currency-alert")).toHaveTextContent("1 record has a currency mismatch");
+    expect(within(panel).getAllByText("Currency mismatch").length).toBeGreaterThan(0);
+    expect(await within(panel).findByText("Original ledger unchanged: shadow mode, 0 writes")).toBeInTheDocument();
+  });
+
+  it("makes no ledger claim when the report does not say zero writes", async () => {
+    const noWrites = { report: { ...report.report, write_capabilities_registered: 2 } };
+    const r = routes([artifact(REPORT_ID, "comparison.report.json")]);
+    r[`GET /v1/artifacts/${REPORT_ID}`] = () => new Response(JSON.stringify(noWrites), { status: 200, headers: { "content-type": "application/json" } });
+    renderRuntime(<RunsPage />, { path: `/runs/${RUN_ID}`, route: "/runs/:id", backend: { routes: r } });
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Shadow comparison" }));
+    await screen.findByTestId("shadow-comparison");
+    expect(screen.queryByTestId("ledger-unchanged")).toBeNull();
+  });
+
   it("says plainly when the run persisted no report", async () => {
     renderRuntime(<RunsPage />, { path: `/runs/${RUN_ID}`, route: "/runs/:id", backend: { routes: routes([]) } });
     await userEvent.setup().click(await screen.findByRole("tab", { name: "Shadow comparison" }));

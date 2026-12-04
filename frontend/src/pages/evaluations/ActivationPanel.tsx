@@ -1,3 +1,4 @@
+import { GatedL2 } from "../../components/GatedL2";
 import { secureContextText } from "../../api/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -73,6 +74,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
         Activation
       </h3>
       <p className="text-sm text-muted">Activation is never automatic. Publishing needs complete, current evidence and no failed or unknown critical check.</p>
+      {me?.release_profile === "l1-shadow" ? <GatedL2 feature="Activation publish" /> : null}
       {blocked ? (
         <ul id="act-blockers" className="my-2 ml-5 list-disc text-waiting">
           {blockers.map((b) => (

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
+import { GatedL2, L2_GATED_TEXT, useL2Gated } from "../../components/GatedL2";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
 import { PageHeader } from "../../components/PageHeader";
@@ -136,6 +137,7 @@ type Intent = { kind: "APPROVE" | "REJECT" | "REVOKE" };
 /** The review panel for one approval (UI-79, UI-100..105). Nothing is shown as decided until the server read-back says so. */
 function ApprovalReview({ id }: { id: string }) {
   const { can, scope } = useSession();
+  const l2Gated = useL2Gated();
   const invalidate = useInvalidate();
   const q = useApiQuery<ApprovalView>({
     key: ["GET", "/v1/approvals/{id}", { id }],
@@ -233,7 +235,8 @@ function ApprovalReview({ id }: { id: string }) {
         const safe = material !== null && typeof material === "object";
         const pending = status === "PENDING" && !stale;
         let decisionBlock: string | null = null;
-        if (status !== "PENDING") decisionBlock = `This approval is ${status}. No decision can be made.`;
+        if (l2Gated) decisionBlock = `Gated: ${L2_GATED_TEXT}.`;
+        else if (status !== "PENDING") decisionBlock = `This approval is ${status}. No decision can be made.`;
         else if (stale) decisionBlock = `This approval is stale${a.stale_reason ? ` (${a.stale_reason})` : ""}. It must be requested again.`;
         else if (isMaker) decisionBlock = "You requested this action. A different reviewer must decide it (maker/checker). The server enforces this rule.";
         else if (!can("approval:decide")) decisionBlock = "Your role does not include approval:decide.";
@@ -324,6 +327,7 @@ function ApprovalReview({ id }: { id: string }) {
 
             <h4 className="mt-4 font-semibold">Decide</h4>
             <p className="text-sm text-muted">Approving records your decision only. It does not dispatch the action.</p>
+            {l2Gated ? <GatedL2 feature="Approval decisions" /> : null}
             {pending && decisionBlock === null ? (
               <>
                 <Field id="approval-reason" label="Reason (required)" hint="1 to 2000 characters.">
@@ -339,7 +343,7 @@ function ApprovalReview({ id }: { id: string }) {
                 </div>
               </>
             ) : (
-              <DisabledReason>{decisionBlock}</DisabledReason>
+              l2Gated ? null : <DisabledReason>{decisionBlock}</DisabledReason>
             )}
             {canRevoke ? (
               <div className="mt-3">

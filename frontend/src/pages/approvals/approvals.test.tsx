@@ -47,7 +47,7 @@ describe("Approval Inbox list", () => {
   });
 });
 
-function setup(opts: { principalId?: string; permissions?: string[]; views: unknown[]; decision?: (req: Request) => Response | Promise<Response>; revoke?: (req: Request) => Response }) {
+function setup(opts: { releaseProfile?: "l1-shadow"; principalId?: string; permissions?: string[]; views: unknown[]; decision?: (req: Request) => Response | Promise<Response>; revoke?: (req: Request) => Response }) {
   let i = 0;
   const bodies: { headers: Headers; body: unknown }[] = [];
   const view = renderPage(<ApprovalsPage />, {
@@ -55,6 +55,7 @@ function setup(opts: { principalId?: string; permissions?: string[]; views: unkn
     route: "/approvals/:id",
     backend: {
       permissions: opts.permissions ?? CHECKER,
+      ...(opts.releaseProfile ? { releaseProfile: opts.releaseProfile } : {}),
       ...(opts.principalId ? { principalId: opts.principalId } : {}),
       routes: {
         "GET /v1/approvals": () => json(page([])),
@@ -76,6 +77,13 @@ function setup(opts: { principalId?: string; permissions?: string[]; views: unkn
 const drawer = () => screen.findByRole("dialog", { name: "Approval review" });
 
 describe("Approval review panel", () => {
+  it("labels decisions as gated and offers no decide controls under the L1 Shadow profile", async () => {
+    setup({ views: [makeApproval()], releaseProfile: "l1-shadow" });
+    const d = await drawer();
+    expect(await within(d).findByText(/Gated: L2 governed writes are disabled in this release \(ADR-22\)/)).toBeInTheDocument();
+    expect(within(d).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
   it("shows exact material fields, hash, versions and evidence, and never secret-looking values", async () => {
     setup({ views: [makeApproval()] });
     const d = await drawer();

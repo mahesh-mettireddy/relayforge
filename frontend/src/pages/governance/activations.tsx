@@ -5,6 +5,7 @@ import { useApiMutation } from "../../api/hooks";
 import type { BodyOf } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
+import { GatedL2 } from "../../components/GatedL2";
 import { Drawer } from "../../components/Drawer";
 import { KeyValue } from "../../components/KeyValue";
 import { ForbiddenState } from "../../components/PageState";
@@ -114,7 +115,7 @@ export function ActivationPanel() {
                 Publish activation
               </button>
             ) : (
-              <span className="mb-3 text-xs text-muted">{l1Shadow ? "Activation publication is unavailable in L1 Shadow." : "Publishing needs activation:publish."}</span>
+              l1Shadow ? <div className="mb-3"><p className="text-xs text-muted">Activation publication is unavailable in L1 Shadow.</p><GatedL2 feature="Activation publish" /></div> : <span className="mb-3 text-xs text-muted">Publishing needs activation:publish.</span>
             )}
           </div>
           <p className="mb-3 text-sm text-muted">A material change to a dependency turns an activation STALE. A stale, expired or revoked activation cannot authorize a run.</p>

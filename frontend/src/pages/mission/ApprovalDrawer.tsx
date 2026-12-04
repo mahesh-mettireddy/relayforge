@@ -5,6 +5,7 @@ import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { scopedKey } from "../../api/queryKeys";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Drawer } from "../../components/Drawer";
+import { GatedL2, useL2Gated } from "../../components/GatedL2";
 import { KeyValue } from "../../components/KeyValue";
 import { useSession } from "../../session/SessionProvider";
 import { scalar } from "../context/contextModel";
@@ -34,6 +35,7 @@ export function ApprovalDrawer({ runId, actionId, open, onOpenChange }: { runId:
   const [confirm, setConfirm] = useState<"APPROVE" | "REJECT" | null>(null);
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const l2Gated = useL2Gated();
   const decide = useApiMutation({
     mutator: (client, v: { decision: "APPROVE" | "REJECT"; revision: number; hash: string }) =>
       client.POST("/v1/approvals/{id}/decision", {
@@ -71,8 +73,8 @@ export function ApprovalDrawer({ runId, actionId, open, onOpenChange }: { runId:
             const status = ap.effective_status;
             const pending = isPending(status);
             const isRequester = makerId !== undefined && makerId === me?.principal.id;
-            const allowed = can("approval:decide") && !isRequester && pending;
-            const why = !pending ? `This approval is ${status}. No decision can be made.` : isRequester ? "You requested this action. A different reviewer must decide (maker/checker)." : !can("approval:decide") ? "You need the approval:decide permission." : undefined;
+            const allowed = !l2Gated && can("approval:decide") && !isRequester && pending;
+            const why = l2Gated ? undefined : !pending ? `This approval is ${status}. No decision can be made.` : isRequester ? "You requested this action. A different reviewer must decide (maker/checker)." : !can("approval:decide") ? "You need the approval:decide permission." : undefined;
             const args = Object.entries(review.material_arguments ?? {}).flatMap(([k, v]) => {
               const s = scalar(v);
               return s === undefined ? [{ label: k, value: "Not shown (structured value)" }] : [{ label: k, value: s }];
@@ -106,6 +108,7 @@ export function ApprovalDrawer({ runId, actionId, open, onOpenChange }: { runId:
                   <button type="button" disabled={!allowed} onClick={() => setConfirm("APPROVE")} className="min-h-8 rounded-md border border-line px-3 disabled:opacity-50">Approve</button>
                   <button type="button" disabled={!allowed} onClick={() => setConfirm("REJECT")} className="min-h-8 rounded-md border border-line px-3 disabled:opacity-50">Reject</button>
                 </div>
+                {l2Gated ? <GatedL2 feature="Approval decisions" /> : null}
                 {why ? <p className="mt-2 text-sm text-muted" data-testid="approval-why">{why}</p> : null}
                 <ConfirmDialog
                   open={confirm !== null}
