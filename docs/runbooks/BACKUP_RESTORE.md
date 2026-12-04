@@ -17,6 +17,10 @@ python scripts/ops/restore.py --print-checks
 ```
 Use `--help` for the current flag set, then follow DEP-RB-03 in `docs/DEPLOYMENT.md` for the quiesce and order of steps. The restore step list and the reconcile-only rules are in [RESTORE_RECONCILE_ONLY.md](RESTORE_RECONCILE_ONLY.md). The drill plan is [T25_RECOVERY_DRILL.md](../operations/T25_RECOVERY_DRILL.md).
 
+## Compose `backup` profile (demo and single-host installs)
+
+`docker compose --profile backup run --rm backup --quiesce-attested` runs `scripts/ops/backup.py` as the one-shot `backup` service. It mounts only the `pg_backup` and `backup_key` secrets (no application service mounts either, enforced by `deploy/compose/check_config.py`), joins the `data` network only and writes the encrypted set to the named volume `backup-data` (`/backups`). Run it with the same Compose files and `SECRETS_DIR` as the install (for the demo, `.demo/runtime.env` has them). `--quiesce-attested` is your statement that writers are stopped. The set is `--partial` (application database only) because the Temporal read-only role does not exist yet. List sets with `docker compose --profile backup run --rm --no-deps --entrypoint ls backup /backups`. Restore uses `scripts/ops/restore.py` from a host that holds the key and the manifest digest, as described above; copy a set out with `docker cp` from a container that mounts `backup-data`. Retention in the demo defaults to 7 days (`BACKUP_RETENTION_DAYS`), a demo value and not RET-08.
+
 ## Expected
 
 - Backup writes an encrypted dump per database plus a manifest with checksums, versions and per-tenant row counts. Restore refuses a non-empty or same-name target (exit 2) and reports row count or RLS differences (exit 3).

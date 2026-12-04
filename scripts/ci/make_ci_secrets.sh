@@ -10,7 +10,7 @@ esac
 umask 077
 d=.ci-secrets
 mkdir -p "$d"
-for n in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema \
+for n in pg_admin pg_api pg_worker pg_relay pg_grader pg_backup pg_temporal pg_temporal_schema backup_key \
          gateway_hs256 session_signing dex_operator dex_reviewer dex_admin; do
   head -c 32 /dev/urandom | base64 | tr -d '\n=+/' >"$d/$n"
 done

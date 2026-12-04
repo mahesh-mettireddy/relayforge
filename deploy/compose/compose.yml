@@ -41,6 +41,7 @@ networks:
 
 volumes:
   pg-data: {}
+  backup-data: {}           # encrypted logical backups, written only by the `backup` one-shot
 
 secrets:
   pg_admin: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_admin" }
@@ -48,6 +49,7 @@ secrets:
   pg_worker: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_worker" }
   pg_relay: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_relay" }
   pg_grader: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_grader" }
+  backup_key: { file: "${SECRETS_DIR:-../../.ci-secrets}/backup_key" }
   pg_backup: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_backup" }
   pg_temporal: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal" }
   pg_temporal_schema: { file: "${SECRETS_DIR:-../../.ci-secrets}/pg_temporal_schema" }
@@ -371,3 +373,45 @@ services:
       temporal-namespace: { condition: service_completed_successfully }
     mem_limit: 768m
     cpus: 1.0
+
+  # ---- backup role (profile `backup`, TASK-47) ----
+  # One-shot. The only application-side holder of the pg_backup secret (role rf_backup: read-only, BYPASSRLS) and of
+  # the backup encryption key; postgres mounts pg_backup only to create the role. No other service mounts either
+  # (deploy/compose/check_config.py). It joins `data` only and publishes nothing. Not started by `up`. Run
+  #   docker compose --profile backup run --rm backup --quiesce-attested
+  # Extra arguments go to scripts/ops/backup.py. Dumps are staged in the tmpfs /tmp, so memory bounds the database
+  # size this job handles. The Temporal databases need a read-only role the bootstrap does not create yet, so the
+  # set is --partial (application database only) and the manifest says so. See docs/runbooks/BACKUP_RESTORE.md.
+  backup:
+    <<: *oneshot
+    image: relayforge-backup
+    build:
+      context: ../..
+      dockerfile: deploy/docker/backup.Dockerfile
+    profiles: [backup]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        printf 'postgres:5432:*:rf_backup:%s\n' "$$(cat /run/secrets/pg_backup)" >/cred/pgpass
+        cp /run/secrets/backup_key /cred/backup.key
+        exec python /app/scripts/ops/backup.py --out-dir /backups --key-file /cred/backup.key \
+          --database app=relayforge --host postgres --port 5432 --user rf_backup --pgpassfile /cred/pgpass \
+          --sslmode disable --retention-days "$$BACKUP_RETENTION_DAYS" --app-version "$$RELAYFORGE_APP_VERSION" \
+          --temporal-version 1.26.2 --partial "$$@"
+      - backup
+    command: []
+    environment:
+      BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"   # demo value; production takes RET-08
+      RELAYFORGE_APP_VERSION: "${RELAYFORGE_APP_VERSION:-unversioned}"
+      TMPDIR: /tmp
+    secrets: [pg_backup, backup_key]
+    volumes:
+      - backup-data:/backups
+    tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700,size=256m", "/cred:uid=10001,gid=10001,mode=0700,size=1m"]
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 512m
+    cpus: 0.5

@@ -1,0 +1,9 @@
+{
+  "category_map": {
+    "amount_mismatch": "amount_mismatch",
+    "missing_in_ledger": "missing_in_right",
+    "missing_in_settlement": "missing_in_left",
+    "duplicate_in_settlement": "duplicate_in_left",
+    "duplicate_in_ledger": "duplicate_in_right"
+  }
+}

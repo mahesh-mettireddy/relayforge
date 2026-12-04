@@ -57,7 +57,8 @@ scripts/demo/up.sh
 `up.sh` generates every secret and one login per demo role under `.demo/` (gitignored), builds and starts the
 Compose stack with the synthetic legacy systems (a ledger database with a read-only role, a ticket REST service, an
 MCP server), runs the database migrations, checks that Caddy on `127.0.0.1:8080` is the only published port, waits
-for the health checks and provisions the demo workspace. It then prints the URL (`http://localhost:8080`) and the
+for the health checks and provisions the demo workspace (starting and waiting for the shadow run when the
+provisioning entry point supports it). It then prints the URL (`http://localhost:8080`) and the
 users; their passwords are only in `.demo/demo-users.txt` (mode 0600). If the provisioning entry point in your
 checkout reports a step as `NOT_AVAILABLE`, `up.sh` lists it and exits with code 3 while the stack keeps running.
 
@@ -67,6 +68,7 @@ checkout reports a step as `NOT_AVAILABLE`, `up.sh` lists it and exits with code
 | `scripts/demo/check.sh` | Health checks and a real login of the demo operator. |
 | `scripts/demo/down.sh` | Stop the demo and keep its data. `up.sh` resumes it. |
 | `scripts/demo/reset.sh --yes` | Delete the demo containers, volumes, secrets and users. |
+| `docker compose --profile backup run --rm backup --quiesce-attested` | Encrypted backup of the application database to the `backup-data` volume ([runbook](docs/runbooks/BACKUP_RESTORE.md)). Run with the Compose settings in `.demo/runtime.env`. |
 
 Settings (bind address, public URL, workspace slug) are in [deploy/demo/.env.example](deploy/demo/.env.example).
 On a remote host keep the default bind address and use an SSH tunnel:
