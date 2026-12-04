@@ -108,23 +108,75 @@ class PlaywrightJunitTest(unittest.TestCase):
         self.assertTrue(any(f.startswith("failed") for f in out))
         self.assertIn("required Playwright project 'stack' executed no tests", out)
 
+    GATED_FILE = "auth.config.spec.ts"
+    GATED_TITLE = "activations: Governance shows api_070 records and never invents a validity"
+
+    def manifest(self, **over):
+        base = {"gate": "CLOSED", "gated": [{"file": self.GATED_FILE, "title": self.GATED_TITLE}], "gaps": [], "flaky": []}
+        base.update(over)
+        return base
+
     def test_gated_skip_is_accepted_only_while_the_gate_is_closed(self):
-        root = junit(("[stack-auth] › auth.config.spec.ts", "activations: Governance shows api_070", "<skipped/>"),
+        root = junit((f"[stack-auth] › {self.GATED_FILE}", self.GATED_TITLE, "<skipped/>"),
                      ("[stack] › a.spec.ts", "x", ""), ("[stack-auth] › auth.session.spec.ts", "y", ""))
-        manifest = {"gate": "CLOSED", "gated": [{"title": "activations: Governance shows api_070"}], "gaps": []}
+        manifest = self.manifest()
         closed = pw_junit.accepted_skips(manifest, True)
         self.assertEqual(pw_junit.evaluate(root, self.REQ, closed), [])
         opened = pw_junit.accepted_skips(manifest, False)
         self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, opened)))
 
     def test_a_manifest_that_says_closed_cannot_overrule_the_evidence(self):
-        manifest = {"gate": "OPEN", "gated": [{"title": "t"}], "gaps": []}
-        self.assertEqual(pw_junit.accepted_skips(manifest, True), [])
+        self.assertEqual(pw_junit.accepted_skips(self.manifest(gate="OPEN"), True), [])
 
     def test_an_unexplained_skip_still_fails(self):
         root = junit(("[stack-auth] › b", "other test", "<skipped/>"), ("[stack] › a", "x", ""))
-        allowed = pw_junit.accepted_skips({"gate": "CLOSED", "gated": [{"title": "t"}], "gaps": []}, True)
+        allowed = pw_junit.accepted_skips(self.manifest(), True)
         self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, allowed)))
+
+    def test_n01_a_gated_entry_outside_the_registry_is_a_finding_and_excuses_no_skip(self):
+        hidden = {"file": "auth.a11y.spec.ts", "title": "mission control has no axe violations"}
+        manifest = self.manifest(gated=[hidden])
+        self.assertEqual(pw_junit.accepted_skips(manifest, True), [])
+        self.assertTrue(any("not registered" in f for f in pw_junit.manifest_findings(manifest)))
+        root = junit(("[stack-auth] › auth.a11y.spec.ts", hidden["title"], "<skipped/>"), ("[stack] › a", "x", ""))
+        self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, [])))
+
+    def test_n01_a_registered_title_in_a_different_file_is_not_excused(self):
+        root = junit(("[stack-auth] › auth.a11y.spec.ts", self.GATED_TITLE, "<skipped/>"), ("[stack] › a", "x", ""))
+        allowed = pw_junit.accepted_skips(self.manifest(), True)
+        self.assertTrue(any(f.startswith("skipped") for f in pw_junit.evaluate(root, self.REQ, allowed)))
+        wrong_file = self.manifest(gated=[{"file": "auth.a11y.spec.ts", "title": self.GATED_TITLE}])
+        self.assertTrue(pw_junit.manifest_findings(wrong_file))
+
+    def test_n01_the_committed_manifest_shape_is_accepted(self):
+        self.assertEqual(pw_junit.manifest_findings(self.manifest()), [])
+
+    def test_n01_every_registered_task_is_l2_in_tasks_md_and_every_title_exists(self):
+        import re
+        registry = json.loads((ROOT / "frontend/e2e/support/tiers.json").read_text())["gated"]
+        tiers = dict(re.findall(r"^\| (TASK-\d+) \|.*?\| (L[123]) \|", (ROOT / "docs/TASKS.md").read_text(), re.M))
+        self.assertTrue(registry)
+        for entry in registry:
+            self.assertTrue(entry["tasks"], entry)
+            for task in entry["tasks"]:
+                self.assertEqual(tiers.get(task), "L2", f"{task} for {entry['title']} is not an L2 task in docs/TASKS.md")
+            source = (ROOT / "frontend/e2e/stack" / entry["file"]).read_text()
+            self.assertIn(json.dumps(entry["title"], ensure_ascii=False), source)
+
+    def test_n01_every_gateL2_call_sits_in_a_registered_spec(self):
+        import re
+        registry = {(g["file"], g["title"]) for g in json.loads((ROOT / "frontend/e2e/support/tiers.json").read_text())["gated"]}
+        found = set()
+        for path in (ROOT / "frontend/e2e/stack").glob("*.spec.ts"):
+            for m in re.finditer(r'test\((".*?"),\s*async[^\n]*\n\s*gateL2\(', path.read_text()):
+                found.add((path.name, json.loads(m.group(1))))
+            self.assertEqual(path.read_text().count("gateL2("), sum(1 for f, _ in found if f == path.name), path.name)
+        self.assertEqual(found, registry)
+
+    def test_n02_a_flaky_test_is_a_finding(self):
+        findings = pw_junit.manifest_findings(self.manifest(flaky=[{"file": "auth.a11y.spec.ts", "title": "t", "tier": "L1"}]))
+        self.assertEqual(len(findings), 1)
+        self.assertIn("flaky", findings[0])
 
     def test_gate_reader_reports_the_committed_closed_gate_and_an_open_one(self):
         self.assertTrue(pw_junit.write_gate_closed(str(ROOT)))

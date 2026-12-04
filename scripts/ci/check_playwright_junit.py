@@ -28,6 +28,19 @@ def project_of(classname: str, name: str) -> str | None:
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TIERS = os.path.join(ROOT, "frontend", "e2e", "support", "tiers.json")
+
+
+def gated_registry(path: str = TIERS) -> set[str]:
+    """`file::title` of the only specs that may be GATED L2 (frontend/e2e/support/tiers.json)."""
+    with open(path, encoding="utf-8") as fh:
+        return {f"{g['file']}::{g['title']}" for g in json.load(fh)["gated"]}
+
+
+def spec_key(classname: str, name: str) -> str:
+    """`file::title` of a JUnit testcase: the file is the last path segment of the classname."""
+    file = (classname or "").split(" › ")[-1].strip().split("/")[-1]
+    return f"{file}::{(name or '').split(' › ')[-1].strip()}"
 
 
 def write_gate_closed(root: str = ROOT) -> bool:
@@ -43,14 +56,32 @@ def write_gate_closed(root: str = ROOT) -> bool:
         return False
 
 
-def accepted_skips(manifest: dict | None, gate_closed: bool) -> list[str]:
-    """Titles of skipped tests that the live guard explained. GATED titles count only while the gate is closed."""
+def _key(entry: object) -> str | None:
+    if isinstance(entry, dict) and entry.get("title") and entry.get("file"):
+        return f"{entry['file']}::{entry['title']}"
+    return None
+
+
+def manifest_findings(manifest: dict | None, registry: set[str] | None = None) -> list[str]:
+    """A GATED entry outside the registry, or any flaky test, is a finding whatever the gate says."""
     if not manifest:
         return []
-    titles = [g["title"] for g in manifest.get("gaps", []) if isinstance(g, dict) and g.get("title")]
+    registry = gated_registry() if registry is None else registry
+    out = [f"gated but not registered in tiers.json: {_key(g) or g}" for g in manifest.get("gated", []) if _key(g) not in registry]
+    out += [f"flaky (failed then passed on retry): {_key(f) or f}" for f in manifest.get("flaky", [])]
+    return out
+
+
+def accepted_skips(manifest: dict | None, gate_closed: bool, registry: set[str] | None = None) -> list[str]:
+    """`file::title` of skipped tests that the live guard explained. GATED entries count only while the gate is
+    closed and only when the spec is in the tiers.json registry, matched on file and title."""
+    if not manifest:
+        return []
+    registry = gated_registry() if registry is None else registry
+    keys = [k for g in manifest.get("gaps", []) if (k := _key(g))]
     if gate_closed and manifest.get("gate") == "CLOSED":
-        titles += [g["title"] for g in manifest.get("gated", []) if isinstance(g, dict) and g.get("title")]
-    return titles
+        keys += [k for g in manifest.get("gated", []) if (k := _key(g)) and k in registry]
+    return keys
 
 
 def evaluate(root: ET.Element, required: list[str], allowed_skips: list[str] | None = None) -> list[str]:
@@ -71,7 +102,7 @@ def evaluate(root: ET.Element, required: list[str], allowed_skips: list[str] | N
         project = projects.get(tc) or project_of(tc.get("classname", ""), tc.get("name", "")) or ""
         label = f"{tc.get('classname', '')}::{tc.get('name', '')}"
         if tc.find("skipped") is not None:
-            if (tc.get("name") or "").split(" › ")[-1].strip() in (allowed_skips or []):
+            if spec_key(tc.get("classname", ""), tc.get("name", "")) in (allowed_skips or []):
                 print(f"explained skip (GATED or named L1 gap, not a pass): {label}")
             else:
                 findings.append(f"skipped: {label}")
@@ -106,6 +137,7 @@ def main() -> int:
         with open(os.path.join(os.path.dirname(args.out) or ".", "live-guard.json"), "w", encoding="utf-8") as fh:
             json.dump(manifest, fh, indent=2)
     findings = evaluate(ET.fromstring(sanitized), args.require_project, accepted_skips(manifest, write_gate_closed()))  # noqa: S314 (sanitized CI XML)
+    findings += manifest_findings(manifest)
     for f in findings:
         print(f"::error::{f}")
     if findings:

@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { GATED_REGISTRY } from "../support/liveGuard";
 import { gateReason, readWriteGate } from "../support/writeGate";
 
 // Shared helpers for the live stack-auth specs. Nothing here intercepts or fabricates a response: every call goes
@@ -140,6 +141,8 @@ export async function requireRun(page: Page, seedHint: string, status?: string):
  */
 export function gateL2(task: string): void {
   const info = test.info();
+  const key = `${info.file.split("/").pop()}::${info.title}`;
+  if (!GATED_REGISTRY.has(key)) throw new Error(`${key} calls gateL2 but is not registered in e2e/support/tiers.json. Only registered L2 specs may be gated.`);
   info.annotations.push({ type: "tier", description: `L2 ${task}` });
   const gate = readWriteGate();
   if (gate.open !== false) return;

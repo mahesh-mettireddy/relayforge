@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from relayforge.application.evaluation.grading import GRADER_FILES, grader_hash
@@ -121,12 +121,34 @@ def declared_instant(declared_at: str) -> datetime:
     return instant if instant.tzinfo else instant.replace(tzinfo=UTC)
 
 
+CLOCK_SKEW = timedelta(minutes=5)
+
+
+def dataset_created_at(provenance: Mapping[str, Any], registered_at: datetime | None = None) -> datetime:
+    """The time from which thresholds can be declared for a dataset (B3-02).
+
+    The creation time the dataset records in its provenance (`created`, a date or an RFC 3339 instant) when
+    it has one: the provenance is part of the content hash that the declaration pins, so a committed dataset
+    keeps its authored time in every environment it is registered in. Otherwise its registration time.
+    Raises ThresholdDeclarationError when neither is known or `created` cannot be read."""
+    raw = provenance.get("created") if isinstance(provenance, Mapping) else None
+    if raw:
+        try:
+            return declared_instant(str(raw))
+        except ValueError as exc:
+            raise ThresholdDeclarationError("the dataset provenance has an unreadable creation time") from exc
+    if registered_at is None:
+        raise ThresholdDeclarationError("the dataset records no creation or registration time")
+    return registered_at if registered_at.tzinfo else registered_at.replace(tzinfo=UTC)
+
+
 def require_current(
     declaration: ThresholdDeclaration,
     *,
     thresholds: Mapping[str, Any],
     dataset_hash: bytes | None = None,
     now: datetime | None = None,
+    dataset_created: datetime | None = None,
 ) -> ThresholdDeclaration:
     """Refuse a declaration that is not the current, complete one (B3-01, B3-06, EVAL-12).
 
@@ -146,6 +168,12 @@ def require_current(
         raise ThresholdDeclarationError("the declaration names no dataset hash")
     if dataset_hash is not None and declaration.dataset_hash != dataset_hash.hex():
         raise ThresholdDeclarationError("the dataset differs from the declared dataset hash")
-    if declared_instant(declaration.declared_at) > (now or datetime.now(UTC)):
+    declared = declared_instant(declaration.declared_at)
+    if declared > (now or datetime.now(UTC)) + CLOCK_SKEW:
         raise ThresholdDeclarationError("the thresholds are declared in the future")
+    # Declarations carry whole seconds (scripts/eval/declare_thresholds.py), so compare at that resolution.
+    if dataset_created is not None and declared < dataset_created.replace(microsecond=0):
+        raise ThresholdDeclarationError(
+            "the thresholds are declared before the dataset was created (backdated)"
+        )
     return declaration

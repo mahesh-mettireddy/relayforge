@@ -119,3 +119,37 @@ def test_v1_was_not_edited_in_place_and_is_refused() -> None:
     assert hashlib.sha256(FILE.read_bytes()).hexdigest() == (
         "2aec3371c70dac28a0da6b861b04071912579aee9334748477a8a106c4df11ef"
     )
+
+
+def test_b3_02_a_declaration_dated_before_the_dataset_or_beyond_the_skew_is_not_current() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from relayforge.application.evaluation.declaration import (
+        CLOCK_SKEW,
+        dataset_created_at,
+        require_current,
+    )
+
+    doc = json.loads((EVALS / "thresholds.v2.json").read_text())
+    dataset = load_dataset_dir(EVALS)
+    created = dataset_created_at(dataset.provenance)
+    assert created == datetime(2026, 12, 1, tzinfo=UTC)
+
+    def at(instant: datetime):  # type: ignore[no-untyped-def]
+        return parse(declare(thresholds_file="thresholds.v2.json", raw=json.dumps(doc).encode(), thresholds=doc,
+                             declared_at=instant.strftime("%Y-%m-%dT%H:%M:%SZ"), dataset_hash=dataset.content_hash,
+                             grader_hash=grader_hash()).to_json())
+
+    now = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    kw = {"thresholds": doc, "dataset_hash": dataset.content_hash, "now": now, "dataset_created": created}
+    with pytest.raises(ThresholdDeclarationError, match="backdated"):
+        require_current(at(created - timedelta(seconds=1)), **kw)
+    with pytest.raises(ThresholdDeclarationError, match="future"):
+        require_current(at(now + CLOCK_SKEW + timedelta(seconds=1)), **kw)
+    for ok in (created, now, now + CLOCK_SKEW - timedelta(seconds=1)):
+        require_current(at(ok), **kw)
+    with pytest.raises(ThresholdDeclarationError, match="no creation or registration time"):
+        dataset_created_at({"author": "x"})
+    registered = datetime(2026, 12, 4, 9, tzinfo=UTC)  # a dataset registered over the API records no `created`
+    assert dataset_created_at({"source": "api"}, registered) == registered
+    assert dataset_created_at(dataset.provenance, registered) == created

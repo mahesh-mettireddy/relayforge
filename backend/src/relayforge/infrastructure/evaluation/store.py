@@ -24,7 +24,12 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from relayforge.application.evaluation.dataset import DatasetBundle
-from relayforge.application.evaluation.declaration import ThresholdDeclarationError, parse, require_current
+from relayforge.application.evaluation.declaration import (
+    ThresholdDeclarationError,
+    dataset_created_at,
+    parse,
+    require_current,
+)
 from relayforge.application.evaluation.grading import grader_hash
 from relayforge.application.evaluation.model import (
     CaseGrade,
@@ -158,7 +163,9 @@ class PgEvalAdmin:
 
         A run is refused unless a current (schema 2) declaration matches the thresholds, the grader files and
         the content hash of the registered dataset, and the thresholds waive no mandatory gate (B3-01,
-        B3-06)."""
+        B3-06). A declaration dated before the dataset's creation time (its provenance `created`, else its
+        registration time), or more than the clock skew
+        after now, is refused as backdated or future-dated (B3-02)."""
         run_id = uuid4()
         declared_at = (now or datetime.now(UTC)).isoformat()
         try:
@@ -178,12 +185,19 @@ class PgEvalAdmin:
         )
         with self._connect() as conn, tenant_transaction(conn, ctx.tenant_id):
             row = conn.execute(
-                "SELECT content_hash FROM eval_datasets WHERE tenant_id = %s AND id = %s",
+                "SELECT content_hash, provenance, created_at FROM eval_datasets"
+                " WHERE tenant_id = %s AND id = %s",
                 (ctx.tenant_id, dataset_id),
             ).fetchone()
             if row is None:
                 raise NotFound("dataset not found")
-            require_current(declaration, thresholds=thresholds, dataset_hash=bytes(row[0]), now=now)
+            require_current(
+                declaration,
+                thresholds=thresholds,
+                dataset_hash=bytes(row[0]),
+                now=now,
+                dataset_created=dataset_created_at(row[1], row[2]),
+            )
             conn.execute(
                 "INSERT INTO eval_runs (tenant_id, id, dataset_id, contract_revision_id, kind, state, "
                 "dataset_hash, "

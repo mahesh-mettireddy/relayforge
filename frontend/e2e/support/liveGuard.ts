@@ -1,4 +1,6 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { FullResult, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 import { readWriteGate, type WriteGateState } from "./writeGate";
 
@@ -11,6 +13,8 @@ export interface LiveTally {
   skipped: { title: string; reason: string; tier?: Tier }[];
   /** L2 specs that stopped at the closed write gate (see gateL2 in auth.support.ts). They are not passes. */
   gated?: { title: string; reason: string }[];
+  /** L1 or L2 tests that failed and then passed on a retry. A flaky test is not a pass. */
+  flaky?: { title: string; tier: Tier }[];
   /** Tests that failed or timed out, with their tier. */
   failed?: { title: string; tier: Tier }[];
   total: number;
@@ -29,6 +33,17 @@ export const MIN_PASSES: Record<string, number> = {
  * must name what is missing. An unlisted L1 skip fails the run. Remove an entry when its precondition is seeded.
  */
 export const KNOWN_L1_GAPS: Record<string, string> = {};
+
+/**
+ * The one registry of specs that may be GATED L2 (e2e/support/tiers.json), as `file::title`. A test body cannot make
+ * itself L2: a GATED mark on a test outside this registry fails the run, whatever the gate state.
+ */
+export function loadGatedRegistry(): Set<string> {
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "tiers.json");
+  const doc = JSON.parse(readFileSync(file, "utf8")) as { gated: { file: string; title: string }[] };
+  return new Set(doc.gated.map((g) => `${g.file}::${g.title}`));
+}
+export const GATED_REGISTRY: Set<string> = loadGatedRegistry();
 
 // Only emit checked-in step names. Assertion errors can contain authenticated page data.
 const SAFE_FAILURE_STEPS = new Set([
@@ -49,6 +64,7 @@ export function liveGuardFailures(
   minPasses: Record<string, number> = MIN_PASSES,
   gate: WriteGateState = { open: false, reasons: [] },
   gaps: Record<string, string> = KNOWN_L1_GAPS,
+  registry: Set<string> = GATED_REGISTRY,
 ): string[] {
   const out: string[] = [];
   if (tallies.reduce((n, t) => n + t.passed, 0) === 0) out.push("zero stack-auth tests passed. Skips are not acceptance evidence.");
@@ -65,7 +81,11 @@ export function liveGuardFailures(
       }
     }
     for (const g of t.gated ?? []) {
+      if (!registry.has(`${t.file}::${g.title}`)) out.push(`${t.file}: "${g.title}" is marked GATED but is not in e2e/support/tiers.json. Only registered L2 specs may be gated. An L1 test cannot be skipped this way.`);
       if (gate.open !== false) out.push(`${t.file}: "${g.title}" is GATED but the write gate is ${gate.open === true ? "OPEN" : "unreadable"}. An open gate means L2 specs must run and pass.`);
+    }
+    for (const f of t.flaky ?? []) {
+      out.push(`${t.file}: ${f.tier} spec "${f.title}" failed and then passed on retry (FLAKY). A retried failure is not a pass.`);
     }
     for (const f of t.failed ?? []) {
       if (f.tier === "L2" && gate.open === true) out.push(`${t.file}: L2 spec "${f.title}" failed with the write gate OPEN.`);
@@ -87,10 +107,11 @@ export default class LiveGuard implements Reporter {
       if (step) console.log(`::warning::Browser check failed during ${step.title}`);
     }
     const file = test.location.file.split("/").pop() ?? test.location.file;
-    const t = this.tallies.get(file) ?? { file, passed: 0, skipped: [], gated: [], failed: [], total: 0 };
+    const t = this.tallies.get(file) ?? { file, passed: 0, skipped: [], gated: [], failed: [], flaky: [], total: 0 };
     t.total += 1;
     if (result.status === "passed") t.passed += 1;
     if (["failed", "timedOut"].includes(result.status) && result.retry === test.retries) t.failed?.push({ title: test.title, tier: tierOf(test) });
+    if (result.status === "passed" && result.retry > 0 && test.outcome() === "flaky") t.flaky?.push({ title: test.title, tier: tierOf(test) });
     if (result.status === "skipped") {
       const gated = test.annotations.find((a) => a.type === "gated");
       if (gated) t.gated?.push({ title: test.title, reason: gated.description ?? "" });
@@ -105,6 +126,7 @@ export default class LiveGuard implements Reporter {
     const gate = readWriteGate();
     for (const t of tallies) {
       for (const s of t.skipped) console.log(`[live-guard] SKIPPED ${s.tier ?? "L1"} ${t.file}: ${s.title}: ${s.reason || "(no reason)"}`);
+      for (const f of t.flaky ?? []) console.log(`[live-guard] FLAKY ${f.tier} ${t.file}: ${f.title}`);
       for (const g of t.gated ?? []) console.log(`[live-guard] GATED ${t.file}: ${g.title}: ${g.reason}`);
       console.log(`[live-guard] ${t.file}: ${t.passed} passed, ${t.skipped.length} skipped, ${(t.gated ?? []).length} gated of ${t.total}`);
     }
@@ -118,13 +140,14 @@ export default class LiveGuard implements Reporter {
   // the write gate is CLOSED. The summary lists every GATED spec and every known L1 gap with its reason.
   private writeEvidence(tallies: LiveTally[], gate: WriteGateState, failures: string[]): void {
     const gated = tallies.flatMap((t) => (t.gated ?? []).map((g) => ({ file: t.file, ...g })));
+    const flaky = tallies.flatMap((t) => (t.flaky ?? []).map((f) => ({ file: t.file, ...f })));
     const gaps = tallies.flatMap((t) => t.skipped
       .filter((s) => `${t.file}::${s.title}` in KNOWN_L1_GAPS)
       .map((s) => ({ file: t.file, title: s.title, reason: KNOWN_L1_GAPS[`${t.file}::${s.title}`] ?? "" })));
     const dir = process.env.E2E_GUARD_DIR ?? "test-results";
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(`${dir}/live-guard.json`, JSON.stringify({ gate: gate.open === null ? "UNKNOWN" : gate.open ? "OPEN" : "CLOSED", gated, gaps, failures }, null, 2));
+      writeFileSync(`${dir}/live-guard.json`, JSON.stringify({ gate: gate.open === null ? "UNKNOWN" : gate.open ? "OPEN" : "CLOSED", gated, gaps, flaky, failures }, null, 2));
     } catch { /* evidence is best effort, the verdict above does not depend on it */ }
     const summary = process.env.GITHUB_STEP_SUMMARY;
     if (!summary) return;

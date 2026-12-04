@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KNOWN_L1_GAPS, liveGuardFailures, MIN_PASSES, type LiveTally } from "../../e2e/support/liveGuard";
+import { GATED_REGISTRY, KNOWN_L1_GAPS, liveGuardFailures, MIN_PASSES, type LiveTally } from "../../e2e/support/liveGuard";
 import { gateReason, parseGateOutput, type WriteGateState } from "../../e2e/support/writeGate";
 
 const CLOSED: WriteGateState = { open: false, reasons: ["T09: no evidence row"] };
@@ -16,6 +16,7 @@ const t = (
   ...extra,
 });
 const gated = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `l2-${i}`, reason: "GATED (TASK-37, L2)" }));
+const REG = new Set(["a.spec.ts::l2-0", "a.spec.ts::l2-1", "auth.config.spec.ts::l2-0"]);
 
 describe("liveGuardFailures", () => {
   it("passes when every spec file has a pass and nothing skipped", () => {
@@ -60,16 +61,16 @@ describe("liveGuardFailures", () => {
 describe("tier-aware gating (ADR-22)", () => {
   it("accepts GATED L2 specs while the gate is closed and they are not counted as passes", () => {
     const tally = t("auth.config.spec.ts", 5, [], { gated: gated(1) });
-    expect(liveGuardFailures([tally], MIN_PASSES, CLOSED, {})).toEqual([]);
-    expect(liveGuardFailures([{ ...tally, passed: 4 }], MIN_PASSES, CLOSED, {}).join()).toContain("declared minimum is 5");
+    expect(liveGuardFailures([tally], MIN_PASSES, CLOSED, {}, REG)).toEqual([]);
+    expect(liveGuardFailures([{ ...tally, passed: 4 }], MIN_PASSES, CLOSED, {}, REG).join()).toContain("declared minimum is 5");
   });
   it("FAILS GATED L2 specs when the gate is open", () => {
-    const f = liveGuardFailures([t("auth.config.spec.ts", 5, [], { gated: gated(1) })], MIN_PASSES, OPEN, {});
+    const f = liveGuardFailures([t("auth.config.spec.ts", 5, [], { gated: gated(1) })], MIN_PASSES, OPEN, {}, REG);
     expect(f).toHaveLength(1);
     expect(f[0]).toContain("GATED but the write gate is OPEN");
   });
   it("FAILS GATED L2 specs when the gate state cannot be read", () => {
-    const f = liveGuardFailures([t("a.spec.ts", 4, [], { gated: gated(2) })], {}, UNKNOWN, {});
+    const f = liveGuardFailures([t("a.spec.ts", 4, [], { gated: gated(2) })], {}, UNKNOWN, {}, REG);
     expect(f).toHaveLength(2);
     expect(f[0]).toContain("unreadable");
   });
@@ -82,6 +83,23 @@ describe("tier-aware gating (ADR-22)", () => {
     const failed = t("a.spec.ts", 3, [], { failed: [{ title: "activations", tier: "L2" }] });
     expect(liveGuardFailures([failed], {}, OPEN, {}).join()).toContain("failed with the write gate OPEN");
     expect(liveGuardFailures([failed], {}, CLOSED, {})).toEqual([]);
+  });
+  it("N-01: a GATED mark on a test outside the registry fails with the gate closed", () => {
+    const hidden = t("auth.a11y.spec.ts", 1, [], { gated: [{ title: "mission control has no axe violations", reason: "GATED (TASK-x, L2)" }] });
+    const f = liveGuardFailures([hidden], {}, CLOSED, {}, REG);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toContain("not in e2e/support/tiers.json");
+  });
+  it("N-01: the committed registry names exactly the seven L2 specs, by file and title", () => {
+    expect(GATED_REGISTRY.size).toBe(7);
+    expect(GATED_REGISTRY.has("auth.config.spec.ts::activations: Governance shows api_070 records and never invents a validity")).toBe(true);
+    expect([...GATED_REGISTRY].some((k) => k.startsWith("auth.a11y.spec.ts"))).toBe(false);
+  });
+  it("N-02: a flaky test (failed, then passed on retry) fails the run, L1 or L2", () => {
+    const flaky = t("a.spec.ts", 3, [], { flaky: [{ title: "x", tier: "L1" }] });
+    const f = liveGuardFailures([flaky], {}, CLOSED, {}, REG);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toContain("FLAKY");
   });
   it("does not soften an L1 failure by tier", () => {
     const failed = t("a.spec.ts", 3, [], { failed: [{ title: "x", tier: "L1" }] });

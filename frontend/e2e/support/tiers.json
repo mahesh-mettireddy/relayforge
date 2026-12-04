@@ -1,0 +1,12 @@
+{
+  "description": "The only browser specs that may stop as GATED L2 while the write gate is closed. Each entry names the spec file, the exact test title and the TASK ids (docs/TASKS.md) that make it L2. tests/ci/test_stack_gates.py checks every TASK id is tier L2 there and every title exists in its file. A gated mark on any other test fails the run.",
+  "gated": [
+    { "file": "auth.runs.spec.ts", "title": "approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", "tasks": ["TASK-32", "TASK-38"] },
+    { "file": "auth.runs.spec.ts", "title": "approvals: deciding shows the server outcome, not a client guess (api_052)", "tasks": ["TASK-32", "TASK-38"] },
+    { "file": "auth.runs.spec.ts", "title": "governed execution: a completed live run has actions with attempts and receipts (api_046)", "tasks": ["TASK-34"] },
+    { "file": "auth.runs.spec.ts", "title": "independent verification: the run exposes a verifying or terminal state backed by api_042", "tasks": ["TASK-35"] },
+    { "file": "auth.runs.spec.ts", "title": "failure and reconciliation: a run needing reconciliation offers reconcile only to a permitted user (api_055)", "tasks": ["TASK-35", "TASK-53"] },
+    { "file": "auth.runs.spec.ts", "title": "full journey: Connect > Validate > Shadow > Evaluate > Activate > Approve > Execute > Verify > Evaluate outcomes", "tasks": ["TASK-37", "TASK-38", "TASK-34", "TASK-35"] },
+    { "file": "auth.config.spec.ts", "title": "activations: Governance shows api_070 records and never invents a validity", "tasks": ["TASK-37"] }
+  ]
+}

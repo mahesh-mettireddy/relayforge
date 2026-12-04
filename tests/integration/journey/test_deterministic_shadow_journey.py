@@ -524,3 +524,155 @@ async def test_tool_calls_are_charged_per_read_and_the_budget_stops_the_fourth( 
     assert status == "FAILED"
     assert admin_rows(env, "SELECT status_reason FROM runs WHERE id = %s", (run,)) == [("BUDGET_EXHAUSTED",)]
     assert admin_rows(env, "SELECT count(*) FROM artifacts WHERE source_run_id = %s", (run,)) == [(0,)]
+
+
+# --------------------------------------------------------------------------------------------- N-04 (Round B)
+def _write_capability(env, journey) -> uuid.UUID:  # type: ignore[no-untyped-def]
+    """A WRITE capability row on the ledger revision. No product path registers one (the write gate is closed),
+    so the row is inserted as an older release or a hand edit would leave it: the guards must still refuse it."""
+    w, reg = journey.w, journey.registered
+    read_cap = reg.capability["ledger"]
+    cap = uuid.uuid4()
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        c.execute("SELECT set_config('app.tenant_id', %s, true)", (str(w.tenant),))
+        c.execute(
+            "INSERT INTO capabilities (tenant_id, id, connector_revision_id, capability_key, capability_version,"
+            " descriptor, descriptor_hash, effect_class, risk_class, idempotency_support, reconcile_support,"
+            " external_fencing, credential_class, verification_capability_id)"
+            " SELECT tenant_id, %s, connector_revision_id, 'ledger.write', 1, descriptor, descriptor_hash, 'WRITE',"
+            " 'HIGH', 'KEY', 'LOOKUP_BY_IDEMPOTENCY_KEY', 'NONE', 'WRITE', id"
+            " FROM capabilities WHERE tenant_id = %s AND id = %s",
+            (cap, w.tenant, read_cap),
+        )
+        c.commit()
+    return cap
+
+
+async def test_b1_01_a_deterministic_contract_with_a_write_capability_is_refused_at_publication_and_run(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    """B1-01: a deterministic contract that lists any non-READ capability is refused when it is published, and a
+    revision that holds one anyway (published before the check existed) fails at binding with no input read."""
+    w, reg, policy = journey.w, journey.registered, journey.policy
+    write_cap = _write_capability(env, journey)
+    s = w.seed
+    draft = flow.contract_draft([*reg.capability.values(), write_cap], prompt=s.prompt, profile=s.profile,
+                                policy=policy, privacy=s.privacy)
+    draft["step_graph"] = step_graph()
+    created = http.post("/v1/contracts", json={"name": "deterministic-with-write", "draft": draft},
+                        headers={**w.headers, **idem()})
+    assert created.status_code == 201, created.text  # a draft is stored, publication must refuse it
+    contract = created.json()
+    rev = http.get(f"/v1/contracts/{contract['id']}/revisions/{contract['draft_revision_id']}", headers=w.headers)
+    r = publish_request(http, w, contract, rev.json()["content_hash"])
+    assert r.status_code == 422, r.text
+    errors = r.json()["field_errors"]
+    assert any(e["code"] == "DETERMINISTIC_PLAN_INVALID" and "not READ" in e["message"] for e in errors), errors
+    assert admin_rows(env, "SELECT state FROM contract_revisions WHERE id = %s",
+                      (contract["draft_revision_id"],)) == [("DRAFT",)]
+
+    rev_no = 100 + int(uuid.uuid4().int % 100000)
+    revision = add_revision(env, w, step_graph=step_graph(), input_schema={}, default_mode="shadow",
+                            budgets=flow.BUDGETS, policy_version_id=policy, revision_no=rev_no)
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        c.execute("SELECT set_config('app.tenant_id', %s, true)", (str(w.tenant),))
+        for cap in (*reg.capability.values(), write_cap):
+            c.execute("INSERT INTO contract_revision_capabilities (tenant_id, contract_revision_id, capability_id)"
+                      " VALUES (%s, %s, %s)", (w.tenant, revision, cap))
+        c.commit()
+    planner = CountingPlanner()
+    run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": revision}),
+                             secret_dir, file_root, privacy, planner)
+    assert status == "FAILED" and planner.calls == 0
+    reason = admin_rows(env, "SELECT status_reason FROM runs WHERE id = %s", (run,))[0][0]
+    assert reason == "CAPABILITY_NOT_READ", (reason, _states(env, run))
+    assert admin_rows(env, "SELECT count(*) FROM artifacts WHERE source_run_id = %s", (run,)) == [(0,)]
+
+
+async def test_b1_03_a_cancel_sent_while_a_step_keeps_failing_ends_the_run(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    """B1-03: COMPUTE raises on every attempt (a retryable fault). A CANCEL sent during the retries is applied
+    at the loop top after the bounded retry, the run ends CANCELLED and COMPARE never runs."""
+
+    class Failing(DeterministicStepExecutor):
+        def __init__(self, *a: Any, **k: Any) -> None:
+            super().__init__(*a, **k)
+            self.attempts = 0
+            self.failed = asyncio.Event()
+
+        async def execute(self, tenant_id, run_id, step_id, role):  # type: ignore[no-untyped-def]
+            if role == "COMPUTE":
+                self.attempts += 1
+                self.failed.set()
+                raise RuntimeError("transient fault injected by the test")
+            return await super().execute(tenant_id, run_id, step_id, role)
+
+    from relayforge.infrastructure.credentials import FileSecretResolver
+    from relayforge.worker.activities.shadow_adapters import FileRoots
+
+    failing = Failing(env.dsn["rf_worker"], FileSecretResolver(secret_dir), privacy,
+                      FileRoots({"example-exports": file_root}))
+    queue = _queue()
+    async with worker(client, env, secret_dir, file_root, privacy, queue, CountingPlanner(), failing):
+        run, handle = await start_run(http, client, env, journey.w, queue, journey.contract_rev)
+        await asyncio.wait_for(failing.failed.wait(), 90)
+        r = http.post(f"/v1/runs/{run}/cancel", json={"reason": "step keeps failing"},
+                      headers={**journey.w.headers, **idem()})
+        assert r.status_code == 202, r.text
+        stats = await relay_once(client, env, queue)
+        assert stats.failed == 0
+        assert await asyncio.wait_for(handle.result(), 150) == "CANCELLED"
+    assert 1 <= failing.attempts <= 5  # bounded by _STEP_RETRY, never an endless retry
+    states = _states(env, run)
+    assert ("VERIFY", "DONE", "COMPARE") not in states, states
+    assert admin_rows(env, "SELECT status FROM runs WHERE id = %s", (run,)) == [("CANCELLED",)]
+    assert admin_rows(env, "SELECT count(*) FROM artifacts WHERE source_run_id = %s AND original_name = %s",
+                      (run, "comparison.report.json")) == [(0,)]
+
+
+async def test_b1_06_a_restricted_input_makes_every_derived_artifact_restricted(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy, monkeypatch
+) -> None:
+    """B1-06: the file capability declares RESTRICTED data. The stored file input is RESTRICTED, and the candidate
+    and the comparison report computed from it are RESTRICTED too, never the CONFIDENTIAL floor."""
+    from relayforge.worker.activities import deterministic
+
+    real = deterministic._classification
+
+    def restricted_files(cap: Any) -> str:
+        return "RESTRICTED" if cap.key == "files.read" else real(cap)
+
+    monkeypatch.setattr(deterministic, "_classification", restricted_files)
+    run, status = await _run(http, client, env, journey, secret_dir, file_root, privacy, CountingPlanner())
+    assert status == "COMPLETED", admin_rows(env, "SELECT status_reason FROM runs WHERE id = %s", (run,))
+    sens = dict(admin_rows(env, "SELECT original_name, sensitivity FROM artifacts WHERE source_run_id = %s", (run,)))
+    assert sens["input.left.json"] == "RESTRICTED"
+    assert sens["input.ledger.json"] != "RESTRICTED"  # the SQL input keeps its own declared class
+    assert sens["candidate.json"] == "RESTRICTED"
+    assert sens["comparison.report.json"] == "RESTRICTED"
+
+
+CANARY = {"name": "Corwin Halvorsen-Quill", "email": "corwin.halvorsen@example.com", "phone": "+1 415 555 0182"}
+
+
+async def test_b2_04_a_canary_in_an_undeclared_column_is_masked_by_the_real_filter(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    """B2-04 (d), T08 style: the settlement file gains a `memo` column that is not a declared exact field, holding
+    synthetic PII canaries. With the real Presidio filter none of them reaches the stored input artifact, while
+    the declared exact fields (approved by ALLOW rules of the privacy version) keep their values."""
+    path = file_root / BUSINESS_DATE_FILES["left_file"]
+    original = path.read_text()
+    lines = original.splitlines()
+    memo = f"Call {CANARY['name']} at {CANARY['phone']} or {CANARY['email']}"
+    path.write_text("\n".join([lines[0] + ",memo", *(f"{line},{memo}" for line in lines[1:])]) + "\n")
+    try:
+        run, _status = await _run(http, client, env, journey, secret_dir, file_root, privacy, CountingPlanner())
+    finally:
+        path.write_text(original)
+    stored = json.dumps(stored_doc(env, run, "input.left"))
+    for value in CANARY.values():
+        assert value not in stored, value
+    assert "Halvorsen" not in stored and "555 0182" not in stored
+    assert "SYN-T-000001" in stored and "47689.41" in stored  # declared exact fields are kept

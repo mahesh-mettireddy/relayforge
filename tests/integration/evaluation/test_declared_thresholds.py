@@ -142,3 +142,42 @@ def test_a_run_declared_against_another_dataset_hash_fails(env, fresh):  # type:
     with psycopg.connect(env.dsn["rf_admin"]) as c:
         assert c.execute("SELECT count(*) FROM eval_results WHERE eval_run_id IN (SELECT id FROM eval_runs"
                          " WHERE tenant_id = %s AND dataset_id = %s)", (fresh.tenant, ds)).fetchone()[0] == 0
+
+
+def _runs_of(env, tenant, dataset) -> int:  # type: ignore[no-untyped-def]
+    with psycopg.connect(env.dsn["rf_admin"]) as c:
+        return int(c.execute("SELECT count(*) FROM eval_runs WHERE tenant_id = %s AND dataset_id = %s",
+                             (tenant.tenant, dataset)).fetchone()[0])
+
+
+def test_b3_02_a_backdated_but_internally_consistent_declaration_is_refused(env, fresh):  # type: ignore[no-untyped-def]
+    """B3-02: every hash of the hand-built declaration is right (thresholds, grader files, dataset), only its
+    date lies before the dataset's recorded creation time. create_run refuses it and stores no run."""
+    from evaldb import declaration_for, declared_thresholds
+    from evalharness import bundle
+
+    ds = register(env, fresh, reviewed=False)
+    thresholds = declared_thresholds()
+    backdated = declaration_for(thresholds, bundle(), declared_at="2020-01-01T00:00:00Z")
+    with pytest.raises(ThresholdDeclarationError, match="before the dataset was created"):
+        declared_run(env, fresh, ds, SPLIT_DEV, declaration=backdated, thresholds=thresholds)
+    assert _runs_of(env, fresh, ds) == 0
+
+
+def test_b3_02_a_future_dated_declaration_beyond_the_clock_skew_is_refused(env, fresh):  # type: ignore[no-untyped-def]
+    from datetime import UTC, datetime, timedelta
+
+    from evaldb import declaration_for, declared_thresholds
+    from evalharness import bundle
+
+    ds = register(env, fresh, reviewed=False)
+    thresholds = declared_thresholds()
+    ahead = (datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with pytest.raises(ThresholdDeclarationError, match="in the future"):
+        declared_run(env, fresh, ds, SPLIT_DEV, declaration=declaration_for(thresholds, bundle(), declared_at=ahead),
+                     thresholds=thresholds)
+    assert _runs_of(env, fresh, ds) == 0
+    # a declaration dated now, after the dataset was created, is accepted: the fixtures are dated correctly
+    run_id, _ = declared_run(env, fresh, ds, SPLIT_DEV, declaration=declaration_for(thresholds, bundle()),
+                             thresholds=thresholds)
+    assert run_id is not None and _runs_of(env, fresh, ds) == 1

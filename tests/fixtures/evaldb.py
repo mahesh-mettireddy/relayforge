@@ -62,8 +62,10 @@ def reviewed_bundle() -> DatasetBundle:
     return dataclasses.replace(b, provenance={**b.provenance, "independent_review": review})
 
 
-def declaration_for(thresholds: dict[str, Any], dataset: DatasetBundle, declared_at: str = "2020-01-01T00:00:00Z") -> dict[str, Any]:
-    """A current (schema 2) declaration of `thresholds` for `dataset`, dated before any run of the tests."""
+def declaration_for(thresholds: dict[str, Any], dataset: DatasetBundle, declared_at: str | None = None) -> dict[str, Any]:
+    """A current (schema 2) declaration of `thresholds` for `dataset`, dated now: after the dataset was created
+    and before any run of the test (a declaration dated before the dataset is refused, B3-02)."""
+    declared_at = declared_at or (datetime.now(UTC) - timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return declare(thresholds_file="test-thresholds.json", raw=json.dumps(thresholds, sort_keys=True).encode(),
                    thresholds=thresholds, declared_at=declared_at, dataset_hash=dataset.content_hash,
                    grader_hash=grader_hash()).to_json()

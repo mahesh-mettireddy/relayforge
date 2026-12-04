@@ -7,6 +7,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -122,6 +123,8 @@ async def test_dataset_to_workflow_to_report_to_activation_over_http(http, api, 
     # The owner declares the registered dataset's hash before any run of it (EVAL-12).
     api.declaration["dataset_hash"] = admin(env, "SELECT encode(content_hash, 'hex') FROM eval_datasets WHERE id = %s",
                                             (dataset["id"],))[0][0]
+    # and dates the declaration after the registration: one dated before it is refused as backdated (B3-02)
+    api.declaration["declared_at"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {"dataset_id": dataset["id"], "contract_revision_id": str(gw.seed.contract_rev), "kind": "OFFLINE"}
     admin(env, "UPDATE connector_revisions SET lifecycle_state = 'REGISTERED' WHERE tenant_id = %s", (gw.tenant,))
     err(http.post("/v1/eval-runs", json=body, headers={**maker, **idem()}), 409, "CONNECTOR_NOT_VALIDATED")
