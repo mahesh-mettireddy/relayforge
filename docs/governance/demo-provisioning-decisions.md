@@ -21,6 +21,17 @@ Every step goes through an application store or service, as the principal that h
 The evaluation dataset and thresholds are mounted read-only (`RELAYFORGE_EVAL_DATASET_DIR`,
 `RELAYFORGE_EVAL_THRESHOLDS_FILE`). Without them the step reports `NOT_CONFIGURED` and nothing is invented.
 
+## Which profiles can mint the scoped roles (B2-06)
+
+| Profile | Publisher, evaluator, activator | Basis |
+| --- | --- | --- |
+| `ci` | allowed | Owner approval of item 11 in `docs/operations/OWNER_ACTIONS.md` (disposable CI stack only), plus the CI fixture guard |
+| `demo` | allowed in code, **not approved by the owner** | An extension recorded here. It is owner decision 4 below. It stays OPEN |
+| `dev` | refused (`SCOPED_PROFILE_REFUSED`) | No approval names it. The service refuses before any workspace or member is written |
+
+The code constant is `SCOPED_PROFILES` in `application/provisioning/model.py`. A repository test asserts that
+this record and `OWNER_ACTIONS.md` name every profile in that constant.
+
 ## Demo profile scope
 
 The local demo profile is synthetic only: `RELAYFORGE_PROVISIONING_PROFILE=demo`, the issuer allowlist holds
@@ -40,6 +51,12 @@ non-passing run, so no activation exists. The command reports `NOT_ACTIVATED` wi
 Nothing forces or fakes the activation.
 
 ## Decisions needed from the owner
+
+4. **Extend the scoped roles to the demo profile.** The owner approved scoped publisher, evaluator and activator
+   principals for disposable CI. The local demo uses the same roles, the same permissions and the same 60 minute
+   expiry, but no record names the `demo` profile or the demo workspace. Either record an approval that names
+   both, or remove the scoped steps from `scripts/demo/up.sh`. Until decided, the demo scoped identities are an
+   unapproved extension.
 
 1. **External measurements for the evaluation.** Name the independent suites whose output may be attached
    as `external_measurements` with a source reference (privacy canary, tenant isolation, dispatch, audit and
