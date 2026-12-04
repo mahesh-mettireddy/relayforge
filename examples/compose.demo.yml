@@ -113,6 +113,9 @@ services:
       # The activation sweep cannot list tenants (rf_worker is tenant isolated), so up.sh names the demo workspace
       # here after provisioning it (scripts/demo/up.sh). Empty before the first provisioning.
       RELAYFORGE_ACTIVATION_SWEEP_TENANTS: "${RELAYFORGE_ACTIVATION_SWEEP_TENANTS:-}"
+      # Bounded worker concurrency of the demo. Empty keeps the SDK default.
+      RELAYFORGE_WORKER_MAX_CONCURRENT_ACTIVITIES: "${RELAYFORGE_WORKER_MAX_CONCURRENT_ACTIVITIES:-}"
+      RELAYFORGE_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS: "${RELAYFORGE_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS:-}"
     volumes:
       # Read-only. The image build contexts exclude examples/ and evals/, so the production images carry none of this.
       - "${RELAYFORGE_DEMO_EXPORTS:-../../examples/financial-reconciliation/data}:/srv/demo/exports:ro"

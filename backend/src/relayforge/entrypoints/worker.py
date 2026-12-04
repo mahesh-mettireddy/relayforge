@@ -247,13 +247,35 @@ async def main() -> None:
         timedelta(seconds=float(os.environ.get("RELAYFORGE_ACTIVATION_SWEEP_INTERVAL_SECONDS") or 60)),
         ActivationSweepInput(),
     )
+    limits = concurrency_options(os.environ)
     worker = Worker(
         client, task_queue=task_queue, workflows=registry.workflows, activities=registry.activities,
+        max_concurrent_activities=limits.get("max_concurrent_activities"),
+        max_concurrent_workflow_tasks=limits.get("max_concurrent_workflow_tasks"),
         # Request activity cancellation before Compose's 30-second process termination deadline.
         graceful_shutdown_timeout=timedelta(seconds=20),
     )
     log.info("worker started as rf_worker, temporal %s, task queue %s", address, task_queue)
     await _run_until_terminated(worker)
+
+
+_CONCURRENCY_ENV = {
+    "max_concurrent_activities": "RELAYFORGE_WORKER_MAX_CONCURRENT_ACTIVITIES",
+    "max_concurrent_workflow_tasks": "RELAYFORGE_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS",
+}
+
+
+def concurrency_options(env: Mapping[str, str]) -> dict[str, int]:
+    """Worker concurrency limits from the environment. An unset or empty variable keeps the SDK default."""
+    options: dict[str, int] = {}
+    for option, name in _CONCURRENCY_ENV.items():
+        raw = (env.get(name) or "").strip()
+        if not raw:
+            continue
+        if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
+            raise ConfigError(f"{name} must be a positive whole number")
+        options[option] = int(raw)
+    return options
 
 
 def run() -> int:

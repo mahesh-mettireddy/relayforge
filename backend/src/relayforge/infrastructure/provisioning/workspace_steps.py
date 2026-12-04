@@ -12,6 +12,7 @@ Validation runs in the worker, so the step waits for it (bounded) and reports th
 finish. It never marks a revision validated.
 """
 
+import os
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -52,6 +53,21 @@ DEMO_LIMITS = {
     "max_concurrent_runs": 5, "max_runs_per_hour": 60,
     "max_artifact_bytes_each": 1_048_576, "max_artifact_bytes_total": 67_108_864,
 }  # fmt: skip
+MAX_CONCURRENT_RUNS_ENV = "RELAYFORGE_DEMO_MAX_CONCURRENT_RUNS"
+
+
+def demo_limits(env: Mapping[str, str] | None = None) -> dict[str, int]:
+    """DEMO_LIMITS with `max_concurrent_runs` taken from RELAYFORGE_DEMO_MAX_CONCURRENT_RUNS (1..50) when set."""
+    source = os.environ if env is None else env
+    limits = dict(DEMO_LIMITS)
+    raw = (source.get(MAX_CONCURRENT_RUNS_ENV) or "").strip()
+    if raw:
+        if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 50:
+            raise ProvisioningRefused("DEMO_LIMIT_INVALID", f"{MAX_CONCURRENT_RUNS_ENV} must be a whole number from 1 to 50")
+        limits["max_concurrent_runs"] = int(raw)
+    return limits
+
+
 POLL_SECONDS = 2.0
 EVAL_ENDED = ("COMPLETED", "FAILED", "INCONCLUSIVE")
 ACTIVATION_DAYS = 7
@@ -313,7 +329,8 @@ class PgDemoSteps:
             ).fetchone()
             if row is None:
                 raise ProvisioningRefused("WORKSPACE_NOT_PROVISIONED", "the workspace has no settings row")
-            missing = {k: v for (k, v), cur in zip(DEMO_LIMITS.items(), row, strict=True) if cur is None}
+            wanted = demo_limits()
+            missing = {k: v for (k, v), cur in zip(wanted.items(), row, strict=True) if cur is None}
             if not missing:
                 return {"status": "EXISTS"}
             assignments = ", ".join(f"{k} = %s" for k in missing)  # keys are the constants of DEMO_LIMITS
