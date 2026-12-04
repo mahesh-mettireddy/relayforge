@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import measurement_fixture
 import psycopg
 from dbseed import ins, u
-import measurement_fixture
 from evalharness import EVALS, bundle, runner
 
 from relayforge.application.evaluation import DatasetBundle, EvaluationService

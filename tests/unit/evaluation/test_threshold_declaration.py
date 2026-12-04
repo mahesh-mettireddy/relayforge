@@ -33,7 +33,12 @@ OWNER_CRITERIA = {
 
 
 def test_the_declaration_matches_the_committed_file_and_the_record() -> None:
-    doc, declaration = load_declared_thresholds(FILE, DECLARATION)
+    # v1 is superseded (B3-06): it stays on record unedited and the engine refuses it, so it is parsed here,
+    # not loaded as a current declaration.
+    doc = json.loads(FILE.read_text())
+    declaration = parse(json.loads(DECLARATION.read_text()))
+    with pytest.raises(ThresholdDeclarationError, match="superseded"):
+        load_declared_thresholds(FILE, DECLARATION)
     record = RECORD.read_text()
     assert declaration.file_sha256 == hashlib.sha256(FILE.read_bytes()).hexdigest()
     assert declaration.threshold_hash == threshold_hash(doc).hex()
