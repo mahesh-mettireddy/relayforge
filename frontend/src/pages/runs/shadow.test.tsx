@@ -18,7 +18,7 @@ const report = {
     write_capabilities_registered: 0,
     baseline_counts: { amount_mismatch: 3, matched: 190 },
     candidate_counts: { amount_mismatch: 3, currency_mismatch: 1, matched: 190 },
-    disagreements: [{ key: "SYN-T-000007", kind: "CATEGORY_DIFFERS", baseline: "matched", candidate: "currency_mismatch" }],
+    disagreements: [{ key: "SYN-T-000007", reason: "CATEGORY_DIFFERS", baseline: "matched", candidate: "currency_mismatch" }],
   },
 };
 const candidate = {
@@ -76,6 +76,7 @@ describe("Run Explorer shadow comparison", () => {
     expect(within(panel).getByText("197")).toBeInTheDocument();
     expect(await within(panel).findByText("168400.00")).toBeInTheDocument();
     expect(within(panel).getByText("SYN-T-000007")).toBeInTheDocument();
+    expect(within(panel).getByText("CATEGORY_DIFFERS")).toBeInTheDocument();
     expect(within(panel).getByText(/MODEL_UNAVAILABLE/)).toBeInTheDocument();
     expect(within(panel).getByRole("table", { name: "Counts by category" })).toBeInTheDocument();
   });

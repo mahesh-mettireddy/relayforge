@@ -31,46 +31,56 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
   const id = process.env.E2E_SHADOW_RUN_ID;
   expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
   const path = `/v1/runs/${encodeURIComponent(id!)}`;
-  const run = await get(page, path);
-  expect(run.status()).toBe(200);
-  expect(await run.json()).toMatchObject({ id, mode: "shadow", status: "COMPLETED", unresolved_effect_count: 0 });
-  const artifacts = await get(page, `${path}/artifacts?limit=200`);
-  expect(artifacts.status()).toBe(200);
-  const { items } = await artifacts.json() as components["schemas"]["Page_Artifact"];
-  const report = items.find((artifact) => artifact.original_name === "comparison.report.json");
-  expect(report, "the run must persist its settlement comparison").toBeDefined();
-  const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
-  expect(download.status()).toBe(200);
-  const stored = await download.json() as {
-    kind: string;
-    run_id: string;
-    input_artifacts: Record<string, { artifact_id: string; sha256: string }>;
-    report: { outcome: string; compared_keys: number; agreed_keys: number };
-  };
-  expect(stored).toMatchObject({ kind: "shadow_comparison_report", run_id: id });
-  const evidence = stored.report;
-  expect(evidence).toMatchObject({
-    kind: "shadow_comparison", snapshot: { same_snapshot: true },
-    write_capabilities_registered: 0, agreement_is_not_correctness: true,
+  await test.step("Read completed shadow run", async () => {
+    const run = await get(page, path);
+    expect(run.status()).toBe(200);
+    expect(await run.json()).toMatchObject({ id, mode: "shadow", status: "COMPLETED", unresolved_effect_count: 0 });
   });
-  expect(["AGREEMENT", "DISAGREEMENT"]).toContain(evidence.outcome);
-  expect(evidence.compared_keys).toBeGreaterThan(0);
-  expect(evidence.agreed_keys).toBeGreaterThan(0);
+  const stored = await test.step("Download stored comparison", async () => {
+    const artifacts = await get(page, `${path}/artifacts?limit=200`);
+    expect(artifacts.status()).toBe(200);
+    const { items } = await artifacts.json() as components["schemas"]["Page_Artifact"];
+    const report = items.find((artifact) => artifact.original_name === "comparison.report.json");
+    expect(report, "the run must persist its settlement comparison").toBeDefined();
+    const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
+    expect(download.status()).toBe(200);
+    return await download.json() as {
+      kind: string;
+      run_id: string;
+      input_artifacts: Record<string, { artifact_id: string; sha256: string }>;
+      report: { outcome: string; compared_keys: number; agreed_keys: number };
+    };
+  });
+  await test.step("Validate stored comparison", () => {
+    expect(stored).toMatchObject({ kind: "shadow_comparison_report", run_id: id });
+    const evidence = stored.report;
+    expect(evidence).toMatchObject({
+      kind: "shadow_comparison", snapshot: { same_snapshot: true },
+      write_capabilities_registered: 0, agreement_is_not_correctness: true,
+    });
+    expect(["AGREEMENT", "DISAGREEMENT"]).toContain(evidence.outcome);
+    expect(evidence.compared_keys).toBeGreaterThan(0);
+    expect(evidence.agreed_keys).toBeGreaterThan(0);
+  });
 
-  await page.goto(`/runs/${encodeURIComponent(id!)}`);
-  await page.getByRole("tab", { name: "Shadow comparison" }).click();
-  const panel = page.getByTestId("shadow-comparison");
-  await expect(panel.getByText(evidence.outcome, { exact: true })).toBeVisible();
-  await expect(panel.getByText(String(evidence.compared_keys), { exact: true }).first()).toBeVisible();
-  const inputs = Object.entries(stored.input_artifacts);
-  expect(inputs.length, "the comparison must record its input artifacts").toBeGreaterThan(0);
-  await page.goto(`/runs/${encodeURIComponent(id!)}/context`);
-  const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
-  for (const [name, input] of inputs) {
-    await expect(provenance.getByRole("link", { name, exact: true }))
-      .toHaveAttribute("href", `/v1/artifacts/${input.artifact_id}?download=true`);
-    await expect(provenance.getByText(`SHA-256 ${input.sha256}`, { exact: true }).first()).toBeVisible();
-  }
+  await test.step("Render shadow comparison", async () => {
+    await page.goto(`/runs/${encodeURIComponent(id!)}`);
+    await page.getByRole("tab", { name: "Shadow comparison" }).click();
+    const panel = page.getByTestId("shadow-comparison");
+    await expect(panel.getByText(stored.report.outcome, { exact: true })).toBeVisible();
+    await expect(panel.getByText(String(stored.report.compared_keys), { exact: true }).first()).toBeVisible();
+  });
+  await test.step("Render deterministic provenance", async () => {
+    const inputs = Object.entries(stored.input_artifacts);
+    expect(inputs.length, "the comparison must record its input artifacts").toBeGreaterThan(0);
+    await page.goto(`/runs/${encodeURIComponent(id!)}/context`);
+    const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
+    for (const [name, input] of inputs) {
+      await expect(provenance.getByRole("link", { name, exact: true }))
+        .toHaveAttribute("href", `/v1/artifacts/${input.artifact_id}?download=true`);
+      await expect(provenance.getByText(`SHA-256 ${input.sha256}`, { exact: true }).first()).toBeVisible();
+    }
+  });
 });
 
 test("approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", async ({ page }) => {

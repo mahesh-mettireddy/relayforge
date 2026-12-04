@@ -66,7 +66,7 @@ export function parseComparison(text: string): ComparisonView | undefined {
       if (!d || typeof d.key !== "string") continue;
       rows.push({
         key: d.key,
-        kind: typeof d.kind === "string" ? d.kind : "UNKNOWN",
+        kind: typeof d.reason === "string" ? d.reason : typeof d.kind === "string" ? d.kind : "UNKNOWN",
         baseline: typeof d.baseline === "string" ? d.baseline : "UNKNOWN",
         candidate: typeof d.candidate === "string" ? d.candidate : "UNKNOWN",
         ...(typeof d.detail === "string" ? { detail: d.detail } : {}),
