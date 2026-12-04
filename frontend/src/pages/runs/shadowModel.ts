@@ -14,6 +14,7 @@ export interface DisagreementRow {
 
 export interface ComparisonView {
   outcome: Outcome;
+  contentHash?: string;
   reasons: string[];
   comparedKeys?: number;
   agreedKeys?: number;
@@ -22,12 +23,14 @@ export interface ComparisonView {
   baselineCounts?: Record<string, number>;
   candidateCounts?: Record<string, number>;
   disagreements: DisagreementRow[];
+  inputProvenance: { name: string; artifactId: string; sha256: string }[];
 }
 
 export const REPORT_NAME = "comparison.report.json";
 export const CANDIDATE_NAME = "candidate.json";
 const OUTCOMES: readonly string[] = ["AGREEMENT", "DISAGREEMENT", "INCONCLUSIVE"];
 const DECIMAL = /^-?[0-9]+(\.[0-9]+)?$/;
+const SHA256 = /^[a-f0-9]{64}$/;
 
 function rec(v: unknown): Record<string, unknown> | undefined {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
@@ -54,7 +57,8 @@ function parseJson(text: string): unknown {
 
 /** `undefined` when the document is not a comparison report. */
 export function parseComparison(text: string): ComparisonView | undefined {
-  const report = rec(rec(parseJson(text))?.report);
+  const envelope = rec(parseJson(text));
+  const report = rec(envelope?.report);
   if (!report || typeof report.outcome !== "string" || !OUTCOMES.includes(report.outcome)) return undefined;
   const reasons = Array.isArray(report.reason_codes) ? report.reason_codes.filter((r): r is string => typeof r === "string") : [];
   const rows: DisagreementRow[] = [];
@@ -64,7 +68,7 @@ export function parseComparison(text: string): ComparisonView | undefined {
       if (!d || typeof d.key !== "string") continue;
       rows.push({
         key: d.key,
-        kind: typeof d.kind === "string" ? d.kind : "UNKNOWN",
+        kind: typeof d.reason === "string" ? d.reason : typeof d.kind === "string" ? d.kind : "UNKNOWN",
         baseline: typeof d.baseline === "string" ? d.baseline : "UNKNOWN",
         candidate: typeof d.candidate === "string" ? d.candidate : "UNKNOWN",
         ...(typeof d.detail === "string" ? { detail: d.detail } : {}),
@@ -80,8 +84,17 @@ export function parseComparison(text: string): ComparisonView | undefined {
   const writes = num(report.write_capabilities_registered);
   return {
     outcome: report.outcome as Outcome,
+    ...(typeof report.content_sha256 === "string" && SHA256.test(report.content_sha256) ? { contentHash: report.content_sha256 } : {}),
     reasons,
     disagreements: rows,
+    inputProvenance: Object.entries(rec(envelope?.input_artifacts) ?? {}).flatMap(([name, value]) => {
+      const input = rec(value);
+      const id = input?.artifact_id;
+      const hash = input?.sha256;
+      return typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+        && typeof hash === "string" && /^[a-f0-9]{64}$/i.test(hash)
+        ? [{ name, artifactId: id, sha256: hash }] : [];
+    }),
     ...(compared !== undefined ? { comparedKeys: compared } : {}),
     ...(agreed !== undefined ? { agreedKeys: agreed } : {}),
     ...(typeof snapshot?.same_snapshot === "boolean" ? { sameSnapshot: snapshot.same_snapshot } : {}),
@@ -89,6 +102,20 @@ export function parseComparison(text: string): ComparisonView | undefined {
     ...(baselineCounts ? { baselineCounts } : {}),
     ...(candidateCounts ? { candidateCounts } : {}),
   };
+}
+
+export function advisoryName(view: ComparisonView): string | undefined {
+  return view.contentHash ? `shadow-explanation-${view.contentHash.slice(0, 16)}.json` : undefined;
+}
+
+/** Only a stored advisory tied to this specific deterministic result can be shown here. */
+export function parseShadowAdvisory(text: string, view: ComparisonView): string | undefined {
+  const advisory = rec(parseJson(text));
+  if (!view.contentHash || advisory?.kind !== "shadow_explanation" || advisory.advisory !== true ||
+      advisory.changes_outcome !== false || advisory.report_content_sha256 !== view.contentHash ||
+      advisory.deterministic_outcome !== view.outcome) return undefined;
+  const explanation = advisory.explanation;
+  return typeof explanation === "string" && explanation.trim() ? explanation : undefined;
 }
 
 /** Exact sum of decimal strings (no floating point). `undefined` when any value is not a decimal string. */

@@ -15,6 +15,13 @@ export const MIN_PASSES: Record<string, number> = {
   "auth.runs.spec.ts": 7,
 };
 
+// Only emit checked-in step names. Assertion errors can contain authenticated page data.
+const SAFE_FAILURE_STEPS = new Set([
+  "Read completed shadow run", "Download stored comparison", "Validate stored comparison",
+  "Render shadow comparison", "Render deterministic provenance", "Render Mission Control for axe",
+  "Render Context Inspector for axe", "Scan Mission Control with axe", "Scan Context Inspector with axe",
+]);
+
 // Pure verdict so the rules are unit tested (src/e2e-support/liveGuard.test.ts). Returns the failure messages.
 //  - every spec file (one per menu area) needs at least one passing test, so one pass elsewhere cannot cover it
 //  - a file may not skip more tests than it passes (1 pass with 13 skips is not a verified menu)
@@ -38,6 +45,10 @@ export default class LiveGuard implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult): void {
     if (test.parent.project()?.name !== "stack-auth") return;
+    if (process.env.GITHUB_ACTIONS === "true" && ["failed", "timedOut"].includes(result.status)) {
+      const step = result.steps.find((item) => item.error && item.category === "test.step" && SAFE_FAILURE_STEPS.has(item.title));
+      if (step) console.log(`::warning::Browser check failed during ${step.title}`);
+    }
     const file = test.location.file.split("/").pop() ?? test.location.file;
     const t = this.tallies.get(file) ?? { file, passed: 0, skipped: [], total: 0 };
     t.total += 1;

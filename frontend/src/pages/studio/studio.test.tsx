@@ -21,12 +21,13 @@ const draftRev = {
   prompt_version_id: PV, model_profile_id: MP, policy_version_id: PO, privacy_version_id: PR,
 };
 
-function detail(permissions: string[], routes: Routes = {}, draft: Record<string, unknown> = draftRev) {
+function detail(permissions: string[], routes: Routes = {}, draft: Record<string, unknown> = draftRev, releaseProfile?: "l1-shadow") {
   return renderPage(<StudioPage />, {
     path: "/workflows/c-1",
     route: "/workflows/:id",
     backend: {
       permissions,
+      releaseProfile,
       routes: {
         "GET /v1/contracts/c-1/revisions": () => json(page([{ id: "rev-d", revision_no: 3, state: "DRAFT" }, { id: "rev-p", revision_no: 2, state: "PUBLISHED", content_hash: "p".repeat(64) }])),
         "GET /v1/contracts/c-1/revisions/rev-d": () => json(draft, 200, { etag: `"${String(draft.revision)}"` }),
@@ -266,6 +267,15 @@ describe("Workflow Studio detail", () => {
     detail(WRITE, { "GET /v1/activations": () => json(page([act()])) });
     await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Start live run" })).toBeEnabled());
+  });
+
+  it("honors L1 Shadow even when an existing activation is active", async () => {
+    const user = userEvent.setup();
+    detail(WRITE, { "GET /v1/activations": () => json(page([act()])) }, draftRev, "l1-shadow");
+    await user.click(await screen.findByRole("tab", { name: "Run eligibility" }));
+    expect(await screen.findByText(/Live runs are unavailable in L1 Shadow/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start live run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start shadow run" })).toBeEnabled();
   });
 
   it("never posts a live run for an unactivated or stale workflow, even when the disabled button is clicked", async () => {

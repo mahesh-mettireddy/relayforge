@@ -45,7 +45,8 @@ const RUN_MODES: readonly RunMode[] = ["live", "shadow", "dry_run"];
 const STATUS_FILTERS = ["", "ACTIVE", "STALE", "REVOKED", "EXPIRED"];
 
 export function ActivationPanel() {
-  const { can } = useSession();
+  const { can, me } = useSession();
+  const l1Shadow = me?.release_profile === "l1-shadow";
   const invalidate = useInvalidate();
   const [filter, setFilter] = useState("");
   const { q, cur } = useListQuery("/v1/activations", { enabled: can("activation:read"), extra: { status: filter } });
@@ -108,12 +109,12 @@ export function ActivationPanel() {
                 ))}
               </select>
             </Field>
-            {can("activation:publish") ? (
+            {!l1Shadow && can("activation:publish") ? (
               <button type="button" className={`${primaryCls} mb-3`} onClick={() => { setFormError(undefined); setError(undefined); setPublishing(true); }}>
                 Publish activation
               </button>
             ) : (
-              <span className="mb-3 text-xs text-muted">Publishing needs activation:publish.</span>
+              <span className="mb-3 text-xs text-muted">{l1Shadow ? "Activation publication is unavailable in L1 Shadow." : "Publishing needs activation:publish."}</span>
             )}
           </div>
           <p className="mb-3 text-sm text-muted">A material change to a dependency turns an activation STALE. A stale, expired or revoked activation cannot authorize a run.</p>

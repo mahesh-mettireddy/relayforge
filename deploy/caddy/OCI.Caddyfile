@@ -1,0 +1,7 @@
+# Replace the reserved .invalid name with the approved public DNS name before installing.
+# Run this TLS edge on the host. The Compose ingress stays on 127.0.0.1:8080.
+https://relayforge.example.invalid {
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}

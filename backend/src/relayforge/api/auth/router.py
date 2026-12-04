@@ -92,7 +92,7 @@ class Authenticator:
         response.delete_cookie(CSRF_COOKIE, path="/", secure=True, httponly=False, samesite="strict")
 
 
-def build_router(auth: Authenticator) -> APIRouter:
+def build_router(auth: Authenticator, *, release_profile: str = "standard") -> APIRouter:
     router = APIRouter()
 
     def current(request: Request) -> AuthenticatedIdentity:
@@ -144,6 +144,7 @@ def build_router(auth: Authenticator) -> APIRouter:
             "workspace_id": str(identity.tenant_id),
             "roles": list(identity.roles),
             "permissions": list(auth.sessions.permissions(identity)),
+            "release_profile": release_profile,
         }
 
     @router.post(

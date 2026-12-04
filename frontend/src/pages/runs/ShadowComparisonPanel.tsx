@@ -2,8 +2,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useApiQuery } from "../../api/hooks";
 import { DataTable } from "../../components/DataTable";
 import { KeyValue } from "../../components/KeyValue";
-import { QueryBoundary, toSafeArtifact, type SafeArtifact } from "./runModel";
-import { CANDIDATE_NAME, type ComparisonView, type DisagreementRow, parseComparison, REPORT_NAME, totalDifference } from "./shadowModel";
+import { artifactDownloadHref, QueryBoundary, toSafeArtifact, type SafeArtifact } from "./runModel";
+import { advisoryName, CANDIDATE_NAME, type ComparisonView, type DisagreementRow, parseComparison, parseShadowAdvisory, REPORT_NAME, totalDifference } from "./shadowModel";
 
 const disagreementColumns: ColumnDef<DisagreementRow, unknown>[] = [
   { id: "key", header: "Record", accessorFn: (r) => r.key },
@@ -32,7 +32,30 @@ function useStoredText(artifactId: string | undefined, runId: string, name: stri
   });
 }
 
-function Report({ runId, report, candidate }: { runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined }) {
+function Advisory({ runId, view, artifact }: { runId: string; view: ComparisonView; artifact: SafeArtifact | undefined }) {
+  const query = useStoredText(artifact?.id, runId, artifact?.name ?? "shadow-explanation");
+  if (!artifact) {
+    return <p className="text-sm text-muted">No AI advisory is stored for this result. A model failure such as MODEL_UNAVAILABLE leaves the deterministic comparison available.</p>;
+  }
+  return (
+    <section aria-label="AI advisory" className="mt-4">
+      <h2 className="font-semibold">AI advisory</h2>
+      <QueryBoundary query={query} endpoint="GET /v1/artifacts/{id}" label="AI advisory">
+        {(text) => {
+          const explanation = parseShadowAdvisory(String(text), view);
+          return explanation
+            ? <p className="mt-2 whitespace-pre-wrap break-words">{explanation}</p>
+            : <p role="alert">The stored advisory could not be matched to this comparison.</p>;
+        }}
+      </QueryBoundary>
+    </section>
+  );
+}
+
+function Report({ runId, report, candidate, produced, provenanceOnly }: {
+  runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined;
+  produced: SafeArtifact[]; provenanceOnly: boolean;
+}) {
   const reportText = useStoredText(report.id, runId, REPORT_NAME);
   const candidateText = useStoredText(candidate?.id, runId, CANDIDATE_NAME);
   return (
@@ -40,8 +63,29 @@ function Report({ runId, report, candidate }: { runId: string; report: SafeArtif
       {(text) => {
         const view = parseComparison(String(text));
         if (!view) return <p role="alert">The stored report is not a comparison report. Nothing is shown from it.</p>;
+        if (provenanceOnly) {
+          if (view.inputProvenance.length === 0) return null;
+          return (
+            <section className="mt-4" aria-label="Deterministic input provenance">
+              <h2 className="font-semibold">Deterministic input provenance</h2>
+              <p className="text-sm text-muted">Inputs recorded by the stored shadow comparison.</p>
+              <ul className="mt-2 space-y-2">
+                {view.inputProvenance.map((input) => (
+                  <li key={input.name}>
+                    <a className="underline" href={artifactDownloadHref(input.artifactId)}>{input.name}</a>
+                    <span className="block break-all text-xs mono">SHA-256 {input.sha256}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        }
         const total = candidate ? (candidateText.data === undefined ? undefined : totalDifference(String(candidateText.data))) : undefined;
-        return <ReportView view={view} total={total} totalPending={candidate !== undefined && candidateText.isLoading} />;
+        const name = advisoryName(view);
+        return <>
+          <ReportView view={view} total={total} totalPending={candidate !== undefined && candidateText.isLoading} />
+          <Advisory runId={runId} view={view} artifact={name ? produced.find((a) => a.name === name) : undefined} />
+        </>;
       }}
     </QueryBoundary>
   );
@@ -66,9 +110,6 @@ function ReportView({ view, total, totalPending }: { view: ComparisonView; total
           { label: "Write capabilities", value: view.writeCapabilities === undefined ? undefined : String(view.writeCapabilities) },
         ]}
       />
-      <p className="text-sm text-muted">
-        AI explanation: not part of this result. It is an optional step. Without a configured model provider it ends MODEL_UNAVAILABLE and writes no text, and the numbers above do not depend on it.
-      </p>
       <DataTable columns={countColumns} data={rows} caption="Counts by category" getRowId={(r) => r.category} emptyTitle="No counts" emptyReason="The report holds no category counts." />
       <DataTable columns={disagreementColumns} data={view.disagreements} caption="Records where the candidate and the baseline differ" getRowId={(r) => `${r.key}:${r.kind}`} emptyTitle="No differences" emptyReason="The candidate and the baseline agree on every compared record." />
     </div>
@@ -76,7 +117,7 @@ function ReportView({ view, total, totalPending }: { view: ComparisonView; total
 }
 
 /** The comparison of a deterministic shadow run against the baseline, read from the run's persisted artifacts. */
-export function ShadowComparisonPanel({ runId }: { runId: string }) {
+export function ShadowComparisonPanel({ runId, provenanceOnly = false }: { runId: string; provenanceOnly?: boolean }) {
   const listed = useApiQuery({
     key: ["GET", "/v1/runs/{id}/artifacts", { id: runId, purpose: "comparison" }],
     fetcher: (client, signal) => client.GET("/v1/runs/{id}/artifacts", { params: { path: { id: runId }, query: { limit: 200 } }, signal }),
@@ -87,9 +128,13 @@ export function ShadowComparisonPanel({ runId }: { runId: string }) {
         const items = page.items.map(toSafeArtifact).filter((x): x is SafeArtifact => x !== undefined);
         const report = items.find((a) => a.name === REPORT_NAME);
         if (!report) {
+          if (provenanceOnly) return null;
           return <p role="status" className="text-muted">This run has persisted no comparison report. A report exists only for a deterministic shadow run that reached the comparison step.</p>;
         }
-        return <Report runId={runId} report={report} candidate={items.find((a) => a.name === CANDIDATE_NAME)} />;
+        const produced = provenanceOnly ? [] : page.items
+          .filter((artifact) => artifact.source_run_id === runId && artifact.kind === "REPORT" && artifact.state === "ACTIVE")
+          .map(toSafeArtifact).filter((artifact): artifact is SafeArtifact => artifact !== undefined);
+        return <Report runId={runId} report={report} candidate={provenanceOnly ? undefined : items.find((a) => a.name === CANDIDATE_NAME)} produced={produced} provenanceOnly={provenanceOnly} />;
       }}
     </QueryBoundary>
   );

@@ -26,6 +26,7 @@ from relayforge.application.provisioning.errors import ProvisioningRefused
 from relayforge.application.provisioning.model import PROFILES, Identity
 from relayforge.application.provisioning.roles import MAX_SCOPED_TTL_MINUTES, ROLE_GRANTS, SCOPED_ROLE_GRANTS
 from relayforge.application.provisioning.service import DEFAULT_VALIDATION_WAIT_SECONDS, ProvisioningService
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.infrastructure.provisioning import EvalConfig, PgDemoSteps, PgProvisioningRepository
 
 
@@ -93,6 +94,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="admit one real deterministic shadow run as the operator (needs the engineer and a publisher)",
     )
     demo.add_argument(
+        "--prepare-gemini-shadow", action="store_true",
+        help="prepare a separate advisory contract in disposable L1 CI without admitting a run",
+    )
+    demo.add_argument(
         "--validation-wait-seconds", type=float, default=DEFAULT_VALIDATION_WAIT_SECONDS,
         help="how long to wait for the worker to validate the connector revisions (default: %(default)s)",
     )
@@ -135,7 +140,24 @@ def _eval_config(environ: Mapping[str, str]) -> EvalConfig | None:
 
 def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
     args = build_parser().parse_args(argv)
+    try:
+        release_profile = ReleaseProfile(environ.get("RELAYFORGE_RELEASE_PROFILE", ReleaseProfile.STANDARD))
+    except ValueError:
+        raise ProvisioningRefused("RELEASE_PROFILE_INVALID", "unsupported release profile") from None
     guard.require_profile(args.profile, environ)  # before any connection or file access
+    if args.command == "ensure-demo-workspace" and args.prepare_gemini_shadow:
+        guard.require_ci_fixture(args.profile, args.workspace, args.issuer, environ)
+        if (
+            release_profile is not ReleaseProfile.L1_SHADOW
+            or args.start_shadow_run
+            or args.evaluator_subject is not None
+            or args.evaluator_dex_user_id is not None
+            or args.activator_subject is not None
+            or args.activator_dex_user_id is not None
+        ):
+            raise ProvisioningRefused(
+                "GEMINI_PREPARATION_ONLY", "prepare this advisory contract in L1 CI without admitting a run",
+            )
     dsn = environ.get("RELAYFORGE_MIGRATE_DSN")
     if not dsn:
         raise ProvisioningRefused("DSN_MISSING", "RELAYFORGE_MIGRATE_DSN is not set")
@@ -189,7 +211,12 @@ def run(argv: Sequence[str], environ: Mapping[str, str]) -> dict[str, object]:
             evaluator=optional("evaluator"),
             activator=optional("activator"),
             steps=(
-                PgDemoSteps(lambda: psycopg.connect(dsn), evaluation=_eval_config(environ))
+                PgDemoSteps(
+                    lambda: psycopg.connect(dsn),
+                    evaluation=_eval_config(environ),
+                    release_profile=release_profile,
+                    gemini_advisory=args.prepare_gemini_shadow,
+                )
                 if engineer is not None else None
             ),
             start_shadow_run=args.start_shadow_run,

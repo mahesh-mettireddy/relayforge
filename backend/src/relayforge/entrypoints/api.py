@@ -60,6 +60,7 @@ from relayforge.api.run_reads import build_run_reads_router
 from relayforge.api.runs import build_runs_router
 from relayforge.api.stream import EventHub, StreamSettings
 from relayforge.application.evaluation.declaration import ThresholdDeclarationError
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.infrastructure.approvals import PgApprovalStore
 from relayforge.infrastructure.db.activation_api_store import ActivationApiStore
 from relayforge.infrastructure.db.admin_store import AdminStore
@@ -116,6 +117,7 @@ class ApiSettings:
     stream: StreamSettings
     host: str
     port: int
+    release_profile: ReleaseProfile = ReleaseProfile.STANDARD
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "ApiSettings":
@@ -135,8 +137,13 @@ class ApiSettings:
             max_per_principal=int(_number(env, "RF_SSE_MAX_STREAMS_PER_PRINCIPAL", 5, minimum=1)),
             max_per_tenant=int(_number(env, "RF_SSE_MAX_STREAMS_PER_TENANT", 50, minimum=1)),
         )
+        try:
+            profile = ReleaseProfile(env.get("RELAYFORGE_RELEASE_PROFILE", ReleaseProfile.STANDARD))
+        except ValueError:
+            raise ApiConfigError("RELAYFORGE_RELEASE_PROFILE must be standard or l1-shadow") from None
         return cls(
             dsn=dsn,
+            release_profile=profile,
             pool_min=pool_min,
             pool_max=pool_max,
             pool_timeout=_number(env, "RF_API_POOL_TIMEOUT_SECONDS", 5.0, minimum=0.1),
@@ -232,7 +239,7 @@ def create_app(
     auth = Authenticator(
         identity, sessions, verifier, **({"code_exchange": code_exchange} if code_exchange else {})
     )
-    store = RunStore(pool.connection)
+    store = RunStore(pool.connection, release_profile=settings.release_profile)
     contracts = ContractStore(pool.connection)
     connectors = ConnectorStore(pool.connection)
     grants = GrantStore(pool.connection)
@@ -246,7 +253,7 @@ def create_app(
     evaluations = EvalApiStore(
         pool.connection, eval_settings if eval_settings is not None else eval_settings_from_env(os.environ)
     )
-    activations = ActivationApiStore(pool.connection)
+    activations = ActivationApiStore(pool.connection, release_profile=settings.release_profile)
     reader = StreamReader(pool.connection)
     hub = EventHub(reader, settings.stream, NotifyListener(settings.dsn, lambda: hub.wake()))
 
@@ -282,7 +289,7 @@ def create_app(
     install_error_handlers(app)
     app.include_router(build_health_router(ready))
     app.include_router(
-        build_router(auth),
+        build_router(auth, release_profile=settings.release_profile.value),
         dependencies=[Depends(request_id_header)],
         responses={
             code: {"description": "Error envelope", "content": {"application/json": {}}}

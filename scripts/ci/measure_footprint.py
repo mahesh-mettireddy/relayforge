@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPK-08: measure the Compose stack footprint on the current host (idle only).
+"""SPK-08: measure the Compose stack footprint on the current host.
 
 Brings the stack up, samples `docker stats --no-stream` per container over a fixed window, and
 records host nproc/memory, image sizes, time to healthy, restart counts and OOM flags. Writes a JSON
@@ -11,13 +11,13 @@ Otherwise the script writes a refusal artifact (status "refused", the problems, 
 with no memory or CPU figures), prints the reasons, and exits 1. A valid run is labelled synthetic: an
 idle stack on a shared runner with no real traffic, not a production sizing.
 
-No synthetic load is applied: the application entry points are not yet serving a real endpoint that
-this script can drive without inventing traffic, so only the idle profile is measured.
+The caller may sample a running stack while a separate authenticated browser drives real Shadow traffic.
 """
 import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -149,6 +149,11 @@ def host_facts():
     }
 
 
+def available_memory_bytes():
+    with open("/proc/meminfo", encoding="utf-8") as fh:
+        return next(int(line.split()[1]) * 1024 for line in fh if line.startswith("MemAvailable:"))
+
+
 def compose_ids(running_only=False):
     cmd = ["docker", "compose", "ps", "-q"] if running_only else ["docker", "compose", "ps", "-a", "-q"]
     return run(cmd).stdout.split()
@@ -225,13 +230,16 @@ def table(result):
         )
     h = result["host"]
     head = [
-        "## SPK-08 stack footprint (idle)",
+        "## SPK-08 stack footprint",
         "",
         f"Label: {result['label']}. Candidate SHA: {result['candidate_sha']}.",
         f"Host: nproc {h['nproc']}, memory {fmt_mib(h['mem_total_bytes'])} MiB, Docker {h['docker_server_version']}, "
         f"Compose {h['compose_version']}. Runner image: {h['runner_image']}.",
         f"Image build: {result['build_seconds']:.1f} s. Start to healthy: {result['startup_seconds']:.1f} s. "
-        f"Sampling: {result['window_seconds']} s window, {result['interval_seconds']} s interval. Load: none (idle only).",
+        f"Sampling: {result['window_seconds']} s window, {result['interval_seconds']} s interval. Load: {result['load']}.",
+        f"Minimum available host memory: {fmt_mib(result['min_host_available_bytes'])} MiB. "
+        f"Minimum free checkout disk: {fmt_mib(result['min_checkout_free_bytes'])} MiB. "
+        f"Running service memory limits: {fmt_mib(result['running_mem_limit_bytes'])} MiB.",
         "",
     ]
     tail = ["", "Result: " + ("FAIL" if result["problems"] else "PASS")] + [f"- {p}" for p in result["problems"]]
@@ -240,35 +248,41 @@ def table(result):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--window", type=int, default=120, help="idle sampling window in seconds")
+    ap.add_argument("--window", type=int, default=120, help="sampling window in seconds")
     ap.add_argument("--interval", type=int, default=10, help="seconds between samples")
     ap.add_argument("--settle", type=int, default=30, help="seconds to wait after healthy before sampling")
     ap.add_argument("--wait-timeout", type=int, default=600)
     ap.add_argument("--require", action="append", help="required service (repeatable); default: every compose service")
     ap.add_argument("--out", default="footprint.json")
     ap.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
+    ap.add_argument("--existing", action="store_true", help="sample an already running Compose stack without rebuilding")
+    ap.add_argument("--load", choices=("idle", "browser-shadow"), default="idle")
     args = ap.parse_args()
+    if args.load != "idle" and not args.existing:
+        ap.error("measuring browser traffic requires --existing")
 
     host = host_facts()
     meta = {
-        "label": LABEL,
+        "label": LABEL if args.load == "idle" else "synthetic browser acceptance on the measured host",
         "candidate_sha": candidate_sha(),
         "host": host,
         "window_seconds": args.window,
         "interval_seconds": args.interval,
         "settle_seconds": args.settle,
-        "load": "none (idle only)",
+        "load": "none (idle only)" if args.load == "idle" else "authenticated Shadow browser journey",
     }
-    t0 = time.monotonic()
-    run(["docker", "compose", "build"])
-    build_s = time.monotonic() - t0
-    t1 = time.monotonic()
-    up = run(["docker", "compose", "up", "-d", "--wait", "--wait-timeout", str(args.wait_timeout)], check=False)
-    startup_s = time.monotonic() - t1
-    required = args.require or compose_services()
     problems = []
-    if up.returncode != 0:
-        problems.append(f"compose up --wait failed ({up.returncode}): {up.stderr.strip()[-500:]}")
+    build_s = startup_s = 0.0
+    if not args.existing:
+        t0 = time.monotonic()
+        run(["docker", "compose", "build"])
+        build_s = time.monotonic() - t0
+        t1 = time.monotonic()
+        up = run(["docker", "compose", "up", "-d", "--wait", "--wait-timeout", str(args.wait_timeout)], check=False)
+        startup_s = time.monotonic() - t1
+        if up.returncode != 0:
+            problems.append(f"compose up --wait failed ({up.returncode}): {up.stderr.strip()[-500:]}")
+    required = args.require or compose_services()
 
     ids = compose_ids()
     pre = inspect(ids) if ids else {}
@@ -281,9 +295,13 @@ def main():
     running = compose_ids(running_only=True)  # docker stats on exited one-shot containers has no usable figures
     time.sleep(args.settle)
     samples = {}
+    min_available_memory = available_memory_bytes()
+    min_free_disk = shutil.disk_usage(".").free
     deadline = time.monotonic() + args.window
     while running:
         r = run(["docker", "stats", "--no-stream", "--format", "{{json .}}", *running])
+        min_available_memory = min(min_available_memory, available_memory_bytes())
+        min_free_disk = min(min_free_disk, shutil.disk_usage(".").free)
         for s in parse_stats(r.stdout):
             samples.setdefault(s["name"], []).append(s)
         if time.monotonic() + args.interval > deadline:
@@ -327,6 +345,9 @@ def main():
         sample_counts={n: c.get("samples", 0) for n, c in containers.items()},
         sum_mem_peak_bytes=sum(c.get("mem_peak_bytes", 0) for c in containers.values()),
         sum_mem_limit_bytes=sum(c.get("mem_limit_bytes") or 0 for c in containers.values()),
+        running_mem_limit_bytes=sum(c.get("mem_limit_bytes") or 0 for c in containers.values() if c["status"] == "running"),
+        min_host_available_bytes=min_available_memory,
+        min_checkout_free_bytes=min_free_disk,
         problems=[],
     )
     write_outputs(result, args.out, args.summary, table(result))

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { components } from "../../src/api/generated/schema";
 import { get, OPS, requireItems, requireRun, requireRunOp, send, signIn } from "./auth.support";
 
 // Shadow outcomes, approvals, governed execution, independent verification, Mission Control, Context Inspector,
@@ -24,6 +25,62 @@ test("shadow: a shadow run reports its mode and effects stay unexecuted", async 
   const detail = (await (await requireRunOp(page, "api_042", run.id)).json()) as { unresolved_effect_count: number; mode: string };
   expect(detail.mode).toBe("shadow");
   await expect(page.getByText(String(detail.unresolved_effect_count)).first()).toBeVisible();
+});
+
+test("shadow settlement: the UI displays the comparison persisted by the completed run", async ({ page }) => {
+  const id = process.env.E2E_SHADOW_RUN_ID;
+  expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
+  const path = `/v1/runs/${encodeURIComponent(id!)}`;
+  await test.step("Read completed shadow run", async () => {
+    const run = await get(page, path);
+    expect(run.status()).toBe(200);
+    expect(await run.json()).toMatchObject({ id, mode: "shadow", status: "COMPLETED", unresolved_effect_count: 0 });
+  });
+  const stored = await test.step("Download stored comparison", async () => {
+    const artifacts = await get(page, `${path}/artifacts?limit=200`);
+    expect(artifacts.status()).toBe(200);
+    const { items } = await artifacts.json() as components["schemas"]["Page_Artifact"];
+    const report = items.find((artifact) => artifact.original_name === "comparison.report.json");
+    expect(report, "the run must persist its settlement comparison").toBeDefined();
+    const download = await get(page, `/v1/artifacts/${encodeURIComponent(report!.id)}?download=true`);
+    expect(download.status()).toBe(200);
+    return await download.json() as {
+      kind: string;
+      run_id: string;
+      input_artifacts: Record<string, { artifact_id: string; sha256: string }>;
+      report: { outcome: string; compared_keys: number; agreed_keys: number };
+    };
+  });
+  await test.step("Validate stored comparison", () => {
+    expect(stored).toMatchObject({ kind: "shadow_comparison_report", run_id: id });
+    const evidence = stored.report;
+    expect(evidence).toMatchObject({
+      kind: "shadow_comparison", snapshot: { same_snapshot: true },
+      write_capabilities_registered: 0, agreement_is_not_correctness: true,
+    });
+    expect(["AGREEMENT", "DISAGREEMENT"]).toContain(evidence.outcome);
+    expect(evidence.compared_keys).toBeGreaterThan(0);
+    expect(evidence.agreed_keys).toBeGreaterThan(0);
+  });
+
+  await test.step("Render shadow comparison", async () => {
+    await page.goto(`/runs/${encodeURIComponent(id!)}`);
+    await page.getByRole("tab", { name: "Shadow comparison" }).click();
+    const panel = page.getByTestId("shadow-comparison");
+    await expect(panel.getByText(stored.report.outcome, { exact: true })).toBeVisible();
+    await expect(panel.getByText(String(stored.report.compared_keys), { exact: true }).first()).toBeVisible();
+  });
+  await test.step("Render deterministic provenance", async () => {
+    const inputs = Object.entries(stored.input_artifacts);
+    expect(inputs.length, "the comparison must record its input artifacts").toBeGreaterThan(0);
+    await page.goto(`/runs/${encodeURIComponent(id!)}/context`);
+    const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
+    for (const [name, input] of inputs) {
+      await expect(provenance.getByRole("link", { name, exact: true }))
+        .toHaveAttribute("href", `/v1/artifacts/${input.artifact_id}?download=true`);
+      await expect(provenance.getByText(`SHA-256 ${input.sha256}`, { exact: true }).first()).toBeVisible();
+    }
+  });
 });
 
 test("approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", async ({ page }) => {
@@ -92,37 +149,79 @@ test("Mission Control: graph, header and durable timeline load for a real run", 
   await expect(page.getByTestId("mission-header")).toBeVisible();
 });
 
-test("Context Inspector: provenance and token counts come from api_047 with their labels", async ({ page }) => {
-  const run = await requireRun(page, "seed a run that built a context");
+test("Context Inspector: API-047 metadata and unavailable token states render accurately", async ({ page }) => {
+  const run = await requireRun(page, "seed a real run with a context response");
   const res = await requireRunOp(page, "api_047", run.id);
   expect(res.status()).toBe(200);
+  const context = await res.json() as components["schemas"]["RunContext"];
+  expect(context.run_id).toBe(run.id);
+  expect(Array.isArray(context.envelopes)).toBe(true);
   await page.goto(`/runs/${encodeURIComponent(run.id)}/context`);
   await expect(page.getByRole("heading", { level: 1, name: "Context Inspector" })).toBeVisible();
-  await expect(page.getByTestId("inspector")).toBeVisible();
-  await expect(page.getByText("Estimated and actual tokens")).toBeVisible();
-  // Each count is labelled actual, estimated, unknown or unavailable. No bare number stands in for a missing one.
-  await expect(page.getByText(/actual|estimated|unknown|unavailable/i).first()).toBeVisible();
+  const envelope = context.envelopes[0];
+  if (!envelope) {
+    await expect(page.getByRole("status").filter({ hasText: "No context has been built for this run yet. Token usage is unknown." })).toBeVisible();
+    return;
+  }
+  const tokens = page.getByRole("region", { name: "Estimated and actual tokens" });
+  await expect(tokens.getByText(`${new Intl.NumberFormat("en-US").format(envelope.estimated_input_tokens)} (estimated)`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dependency vector" })
+    .getByText(envelope.dependency_vector_hash, { exact: true })).toBeVisible();
 });
 
 test("SSE: the stream connects, replays from Last-Event-ID and resyncs when the server asks", async ({ page }) => {
-  const run = await requireRun(page, "seed a non-terminal run");
-  await requireRunOp(page, "api_042", run.id);
-  // Read only the response head of api_045, then abort, so the probe does not hold the stream open.
-  const status = await page.evaluate(async (id) => {
-    const ctrl = new AbortController();
-    const res = await fetch(`/v1/runs/${encodeURIComponent(id)}/events`, { headers: { Accept: "text/event-stream" }, credentials: "same-origin", signal: ctrl.signal });
-    ctrl.abort();
-    return res.status;
-  }, run.id);
-  test.skip([404, 405, 501].includes(status), `api_045 (GET /v1/runs/{id}/events) is not served (HTTP ${status})`);
-  expect(status, "api_045 must open for a signed-in reader").toBe(200);
+  const run = await requireRun(page, "seed a run with durable events");
+  const detail = await (await requireRunOp(page, "api_042", run.id)).json() as components["schemas"]["Run"];
+  expect(detail.last_event_sequence).toBeGreaterThan(0);
+  const path = `/v1/runs/${encodeURIComponent(run.id)}/events`;
+  const replay = await page.evaluate(async ({ path, sequence }) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetch(path, {
+        headers: { Accept: "text/event-stream", "Last-Event-ID": String(sequence - 1) },
+        signal: controller.signal,
+      });
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let chunk = "";
+      while (reader && chunk.length < 64_000) {
+        const frame = await reader.read();
+        if (frame.done) break;
+        chunk += decoder.decode(frame.value, { stream: true });
+        const id = /^id: (\d+)$/m.exec(chunk)?.[1];
+        if (id) return { status: res.status, sequence: Number(id) };
+      }
+      return { status: res.status, sequence: null };
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+    }
+  }, { path, sequence: detail.last_event_sequence });
+  expect(replay).toEqual({ status: 200, sequence: detail.last_event_sequence });
+
+  // Send one deliberately stale client cursor. The second request uses the real snapshot cursor.
+  let forced = false;
+  const requestedCursors: string[] = [];
+  await page.route(`**${path}`, async (route) => {
+    const headers = route.request().headers();
+    requestedCursors.push(headers["last-event-id"] ?? "");
+    if (!forced) {
+      forced = true;
+      await route.continue({ headers: { ...headers, "last-event-id": String(detail.last_event_sequence + 10_000) } });
+    } else {
+      await route.continue();
+    }
+  });
+  const response = page.waitForResponse((res) => new URL(res.url()).pathname === path && res.status() === 409);
   await page.goto(`/runs/${encodeURIComponent(run.id)}/mission`);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Connected|Closed|Stale/);
-  // Drop the network. The UI must say it is not live, then reconnect when the network returns.
-  await page.context().setOffline(true);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Reconnecting|Stale, disconnected|Closed/, { timeout: 30_000 });
-  await page.context().setOffline(false);
-  await expect(page.getByTestId("stream-state")).toHaveText(/Connected|Closed/, { timeout: 60_000 });
+  expect((await response).status()).toBe(409);
+  await expect(page.getByRole("status").filter({ hasText: "The view was resynchronised from a new snapshot." }))
+    .toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("stream-state")).toHaveText("Connected");
+  expect(requestedCursors.length).toBeGreaterThanOrEqual(2);
+  expect(Number(requestedCursors[1])).toBeGreaterThanOrEqual(detail.last_event_sequence);
+
 });
 
 test("commands: the Commands tab separates applied from pending (api_049)", async ({ page }) => {
@@ -156,14 +255,28 @@ test("failure and reconciliation: a run needing reconciliation offers reconcile 
   await expect(page.getByRole("button", { name: /Reconcile/ }).or(page.getByText(/permission/i)).first()).toBeVisible();
 });
 
-test("audit: api_090 holds events for the run and the Run Explorer Audit tab is reachable", async ({ page }) => {
-  const run = await requireRun(page, "seed any run");
-  const items = await requireItems(page, "api_090", "audit has no events. Any prior action by the seeded user writes one");
-  expect(items[0]!.id).toBeTruthy();
-  await page.goto(`/runs/${encodeURIComponent(run.id)}`);
+test("audit: api_090 decisions render for the exact persisted Shadow run", async ({ page }) => {
+  const id = process.env.E2E_SHADOW_RUN_ID;
+  expect(id, "the CI seed must admit a genuine deterministic shadow run").toBeTruthy();
+  const query = `/v1/audit?run_id=${encodeURIComponent(id!)}&limit=25`;
+  expect((await get(page, query)).status(), "the operator must lack audit:read").toBe(403);
+  const auditor = process.env.E2E_AUDITOR_USER;
+  const password = process.env.E2E_AUDITOR_PASSWORD;
+  expect(Boolean(auditor && password && auditor !== process.env.E2E_USER), "the stack must provide a separate auditor").toBe(true);
+  await page.context().clearCookies();
+  await signIn(page, auditor, password);
+  const response = await get(page, query);
+  expect(response.status()).toBe(200);
+  const { items } = await response.json() as components["schemas"]["Page_AuditEvent"];
+  expect(items.length).toBeGreaterThan(0);
+  expect(items.every((event) => event.run_id === id)).toBe(true);
+  const admitted = items.find((event) => event.event_type === "run.admitted");
+  expect(admitted).toMatchObject({ decision: "ALLOW", actor_kind: "HUMAN" });
+  await page.goto(`/runs/${encodeURIComponent(id!)}`);
   await page.getByRole("tab", { name: "Audit" }).click();
-  await expect(page.getByRole("tabpanel", { name: "Audit" })).toBeVisible();
-  await expect(page.getByTestId("not-connected")).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Audit events for this run" });
+  const row = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "run.admitted", exact: true }) });
+  await expect(row.getByRole("cell", { name: "ALLOW", exact: true })).toBeVisible();
 });
 
 test("evaluation evidence: Evaluation Lab lists eval runs from api_063", async ({ page }) => {

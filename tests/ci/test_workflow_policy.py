@@ -44,7 +44,7 @@ def on_block(wf: str) -> dict[str, dict[str, object]]:
 
 
 ALL_WORKFLOWS = (
-    "ci-browser", "ci-eval", "ci-fast", "ci-integration", "ci-release", "ci-reliability", "ci-security", "ci-supply-chain",
+    "ci-browser", "ci-eval", "ci-fast", "ci-integration", "ci-oci-arm64", "ci-oci-browser", "ci-release", "ci-reliability", "ci-security", "ci-supply-chain",
     "ci-t06", "gemini-probe", "spk-02-temporal", "spk-03-rls", "spk-04-presidio", "spk-05-connectors", "spk-06-sse",
 )
 LONG_LIVED = ["main", "chore/ci-strategy", "integration/**"]
@@ -56,6 +56,8 @@ EXPECTED_TRIGGERS: dict[str, dict[str, object]] = {
     "ci-eval": {"events": {"push", "schedule", "workflow_dispatch"}, "push": ["main"]},
     "ci-fast": {"events": {"pull_request", "push"}, "push": LONG_LIVED},
     "ci-integration": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},
+    "ci-oci-arm64": {"events": {"push", "workflow_dispatch"}, "push": ["integration/**"]},
+    "ci-oci-browser": {"events": {"workflow_dispatch"}, "push": None},
     "ci-release": {"events": {"push", "workflow_dispatch"}, "push": None, "tags": ["v*"]},
     "ci-reliability": {"events": {"pull_request", "push", "schedule", "workflow_dispatch"}, "push": LONG_LIVED},
     "ci-security": {"events": {"pull_request", "push", "workflow_dispatch"}, "push": LONG_LIVED},

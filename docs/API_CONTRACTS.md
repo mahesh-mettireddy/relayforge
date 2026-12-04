@@ -228,7 +228,8 @@ Classification "PUBLIC"|"INTERNAL"|"CONFIDENTIAL"|"RESTRICTED"
 ReasonRequest  { reason: string(1..2000) }
 
 // Identity and session
-Me                     { principal: PrincipalRef, workspace_id: Id, roles: string[], permissions: string[] }
+Me                     { principal: PrincipalRef, workspace_id: Id, roles: string[], permissions: string[],
+                         release_profile?: "standard"|"l1-shadow" }
 Workspace              { id: Id, slug: string(3..63), display_name: string(..200) }
 SwitchWorkspaceRequest { workspace_id: Id }
 HealthComponent        { name: string(1..100), state: "healthy"|"degraded"|"unavailable"|"unknown", checked_at: Ts }

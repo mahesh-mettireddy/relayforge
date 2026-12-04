@@ -21,6 +21,7 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import TupleRow
 
+from relayforge.application.release_profile import ReleaseProfile
 from relayforge.domain.errors import DomainError
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.infrastructure.activation import PgActivationStore, PublishRequest
@@ -68,8 +69,11 @@ def _refusal(exc: DomainError) -> StoreError:
 
 
 class ActivationApiStore:
-    def __init__(self, connect: ConnectionProvider) -> None:
+    def __init__(
+        self, connect: ConnectionProvider, *, release_profile: ReleaseProfile = ReleaseProfile.STANDARD
+    ) -> None:
         self._connect = connect
+        self._release_profile = release_profile
         self._mutations = Mutator(connect)
 
     # ------------------------------------------------------------------ reads
@@ -152,6 +156,8 @@ class ActivationApiStore:
     # ------------------------------------------------------------------ publish and revoke
 
     def publish(self, caller: Caller, key: str, body: dict[str, Any]) -> Outcome:
+        if self._release_profile is ReleaseProfile.L1_SHADOW:
+            raise StoreError("MODE_FORBIDS_WRITE", "Activation publication is unavailable in the L1 Shadow release.")
         def work(conn: "psycopg.Connection[TupleRow]") -> Done:
             tenant = caller.tenant_id
             revision_id, run_id = UUID(str(body["contract_revision_id"])), UUID(str(body["eval_run_id"]))

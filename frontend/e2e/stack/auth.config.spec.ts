@@ -125,3 +125,16 @@ test("capabilities: api_015 serves typed capabilities without granting activatio
   await expect(page.getByText("Publishing needs activation:publish.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish activation" })).toHaveCount(0);
 });
+
+// The hosted evidence workflow targets a separately approved L1 deployment.
+if (process.env.E2E_REQUIRE_VALID_TLS === "1") {
+  test("L1 Shadow: server and UI disable activation publication", async ({ page }) => {
+    const identity = await get(page, OPS.api_004.path);
+    expect(identity.status()).toBe(200);
+    expect(await identity.json()).toMatchObject({ release_profile: "l1-shadow" });
+    await page.goto("/governance");
+    await page.getByRole("tab", { name: /Activations/ }).click();
+    await expect(page.getByText("Activation publication is unavailable in L1 Shadow.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publish activation" })).toHaveCount(0);
+  });
+}

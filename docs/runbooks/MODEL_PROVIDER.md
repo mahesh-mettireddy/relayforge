@@ -49,6 +49,21 @@ Use the Gemini protocol probe workflow only on `integration/relayforge-candidate
 
 The probe requires actual reported usage and a single valid provider-reported Gemini model version from the response stream. The gateway leaves the model version unknown if it is absent, invalid or conflicting. Offline protocol tests exercise the configured model and this metadata handling. Live authentication and inference still require owner approval and execution. The mandatory live evaluation suite has separate acceptance requirements.
 
+For application acceptance, first prepare the existing disposable CI workspace with the
+`ensure-demo-workspace --prepare-gemini-shadow` provisioning flag, the separate engineer and
+publisher identities, and `RELAYFORGE_RELEASE_PROFILE=l1-shadow`. The guard requires the exact
+`ci-workspace` and `http://localhost:8080/dex` issuer. Omit the evaluator, activator and
+`--start-shadow-run` flags for this operation. It publishes a separate advisory contract when a
+publisher is supplied. It does not start a run or configure a credential.
+
+After approval and successful provider verification, configure the protected gateway with the same
+provider and model and have the synthetic operator start exactly one Shadow run of
+`settlement-reconciliation-gemini-advisory`. The contract reserves at most one model call with a
+4,096-token context ceiling and a 512-token output ceiling. Existing privacy and policy checks
+still determine what is sent. Verify the persisted report, the separate report-bound advisory,
+and the provider usage. A missing advisory is a failed or unavailable live check. The separate
+deterministic contract remains available for reconciliation.
+
 If the workflow is missing on the default branch, the owner may review a dispatch-only bootstrap at the same workflow path. Its sole job should fail with a message directing the operator to the candidate branch. It needs no checkout, environment binding, credentials or token permissions. Once GitHub registers the path, select the candidate branch and confirm that the run has the reviewed candidate SHA before approving the environment job.
 
 ### Diagnose Gemini without inference
