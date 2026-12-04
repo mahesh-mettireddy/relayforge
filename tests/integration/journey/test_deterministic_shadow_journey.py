@@ -216,7 +216,7 @@ async def test_run_executes_deterministically_and_matches_the_independent_oracle
         FIXTURE.write_text(history + "\n", encoding="utf-8")
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
-    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (2, 0) and budgets["MODEL_CALLS"] == (0, 0)
+    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (5, 0) and budgets["MODEL_CALLS"] == (0, 0)
     print("JOURNEY_RESULT", json.dumps({  # measured values, shown with pytest -s
         "outcome": report["outcome"], "compared_keys": report["compared_keys"], "agreed_keys": report["agreed_keys"],
         "disagreements": len(report["disagreements"]), "candidate_counts": report["candidate_counts"],
@@ -300,7 +300,7 @@ async def test_a_worker_killed_mid_run_resumes_without_a_second_write_or_charge(
     assert audit.count("shadow.inputs_read") == 1 and audit.count("shadow.compared") == 1
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
-    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (2, 0)  # each step charged once
+    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (5, 0)  # four INPUTS reads and one COMPUTE read, each charged once
     assert planner.calls == 0
 
 

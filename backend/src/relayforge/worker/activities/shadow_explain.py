@@ -37,6 +37,7 @@ from relayforge.application.shadow.explain import (
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.domain.values import UsageState
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
+from relayforge.infrastructure.shadow.store import artifact_id
 from relayforge.worker.activities.planner import PlannerActivities
 
 EXPLAIN_ACTIVITY = "shadow.explain_unmatched"
@@ -68,6 +69,11 @@ class ExplainResult:
     envelope_id: str | None = None
 
 
+def explanation_artifact_id(tenant: uuid.UUID, run: uuid.UUID, step: uuid.UUID) -> uuid.UUID:
+    """One explanation artifact per step, whatever the number of attempts."""
+    return artifact_id(tenant, run, f"explanation.{step}")
+
+
 class ShadowExplainActivities:
     def __init__(self, dsn: str, planner: PlannerActivities, budget: ModelBudget) -> None:
         self._dsn = dsn
@@ -92,6 +98,12 @@ class ShadowExplainActivities:
         if not unmatched.items:
             return ExplainResult(NOTHING_TO_EXPLAIN, unmatched.outcome)
         run_id, step_id = uuid.UUID(inp.run_id), uuid.UUID(inp.step_id)
+        recorded = await self._recorded(ctx, run_id, step_id)
+        if recorded is not None:  # a retry after the explanation was stored: no second model call (B1-02)
+            return ExplainResult(
+                RECORDED, unmatched.outcome, artifact_id=recorded[0], model_call_id=recorded[1],
+                envelope_id=recorded[2],
+            )  # fmt: skip
         planned, model = await self._planner.plan(
             ctx, run_id, step_id, lambda s: with_unmatched(s, unmatched)
         )
@@ -127,7 +139,7 @@ class ShadowExplainActivities:
             "model_call_id": planned.model_call_id,
             "envelope_id": planned.envelope_id,
         }
-        artifact_id = await self._record(ctx, run_id, unmatched, doc)
+        artifact_id = await self._record(ctx, run_id, step_id, unmatched, doc)
         return ExplainResult(
             RECORDED,
             unmatched.outcome,
@@ -136,11 +148,32 @@ class ShadowExplainActivities:
             envelope_id=planned.envelope_id,
         )
 
+    async def _recorded(
+        self, ctx: TenantContext, run_id: uuid.UUID, step_id: uuid.UUID
+    ) -> tuple[str, str | None, str | None] | None:
+        """(artifact id, model call id, envelope id) of the explanation of this step, if it was stored."""
+        aid = explanation_artifact_id(ctx.tenant_id, run_id, step_id)
+
+        def work() -> tuple[str, str | None, str | None] | None:
+            with psycopg.connect(self._dsn) as conn, tenant_transaction(conn, ctx.tenant_id):
+                row = conn.execute(
+                    "SELECT b.content FROM artifacts a JOIN artifact_blobs b ON b.tenant_id = a.tenant_id"
+                    " AND b.artifact_id = a.id WHERE a.tenant_id = %s AND a.id = %s AND a.state = 'ACTIVE'",
+                    (ctx.tenant_id, aid),
+                ).fetchone()
+            if row is None:
+                return None
+            doc = json.loads(bytes(row[0]))
+            return str(aid), doc.get("model_call_id"), doc.get("envelope_id")
+
+        return await asyncio.to_thread(work)
+
     async def _record(
-        self, ctx: TenantContext, run_id: uuid.UUID, unmatched: UnmatchedSet, doc: dict[str, Any]
+        self, ctx: TenantContext, run_id: uuid.UUID, step_id: uuid.UUID, unmatched: UnmatchedSet,
+        doc: dict[str, Any],
     ) -> str:
         body = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
-        artifact_id = uuid.uuid4()
+        artifact_id = explanation_artifact_id(ctx.tenant_id, run_id, step_id)
 
         def work() -> None:
             with psycopg.connect(self._dsn) as conn, tenant_transaction(conn, ctx.tenant_id):
@@ -150,17 +183,20 @@ class ShadowExplainActivities:
                     (ctx.tenant_id, uuid.UUID(str(doc["envelope_id"]))),
                 ).fetchone()
                 sensitivity = row[0] if row and row[0] in _CLASSES else "RESTRICTED"
-                conn.execute(
+                inserted = conn.execute(
                     "INSERT INTO artifacts (tenant_id, id, kind, content_type, byte_size, checksum_sha256, "
                     "sensitivity, storage_ref, retention_class, state, created_by, source_run_id, "
                     "original_name) VALUES (%s, %s, 'REPORT', 'application/json', %s, %s, %s, "
-                    "%s, 'ret:artifact', 'ACTIVE', %s, %s, %s)",
+                    "%s, 'ret:artifact', 'ACTIVE', %s, %s, %s) ON CONFLICT (tenant_id, id) DO NOTHING "
+                    "RETURNING id",
                     (
                         ctx.tenant_id, artifact_id, len(body), hashlib.sha256(body).digest(), sensitivity,
                         f"pg:{artifact_id}", ctx.principal_id, run_id,
                         f"shadow-explanation-{unmatched.report_sha256[:16]}.json",
                     ),
-                )  # fmt: skip
+                ).fetchone()  # fmt: skip
+                if inserted is None:
+                    return  # a concurrent attempt stored it first
                 conn.execute(
                     "INSERT INTO artifact_blobs (tenant_id, artifact_id, content) VALUES (%s, %s, %s)",
                     (ctx.tenant_id, artifact_id, body),

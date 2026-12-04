@@ -53,10 +53,18 @@ def _code(profile: str, environ: dict[str, str]) -> str | None:
 
 
 def test_profile_must_match_the_environment_setting() -> None:
-    assert _code("ci", {guard.PROFILE_ENV: "ci"}) is None
-    assert _code("ci", {}) == "PROFILE_NOT_ENABLED"
-    assert _code("ci", {guard.PROFILE_ENV: "demo"}) == "PROFILE_NOT_ENABLED"
-    assert _code("staging", {guard.PROFILE_ENV: "staging"}) == "PROFILE_INVALID"
+    ok = {guard.ENVIRONMENT_ENV: "ci"}
+    assert _code("ci", {guard.PROFILE_ENV: "ci", **ok}) is None
+    assert _code("ci", ok) == "PROFILE_NOT_ENABLED"
+    assert _code("ci", {guard.PROFILE_ENV: "demo", **ok}) == "PROFILE_NOT_ENABLED"
+    assert _code("staging", {guard.PROFILE_ENV: "staging", **ok}) == "PROFILE_INVALID"
+
+
+@pytest.mark.parametrize("environment", [None, "", "staging", "live", "test"])
+def test_an_unset_or_unknown_environment_is_refused(environment: str | None) -> None:
+    """B2-05: the refusal fails closed."""
+    settings = {guard.PROFILE_ENV: "ci"} | ({} if environment is None else {guard.ENVIRONMENT_ENV: environment})
+    assert _code("ci", settings) == "ENV_NOT_ALLOWED"
 
 
 @pytest.mark.parametrize("value", ["production", "Production", " PROD "])

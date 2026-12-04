@@ -100,7 +100,8 @@ def connector_bodies(
             "name": FILES_CONNECTOR,
             "protocol": "FILE",
             "config": {
-                "root": root, "allowed_suffixes": [".csv", ".psv", ".json"], "timeout_ms": 3000,
+                "root": root, "allowed_suffixes": [".csv", ".psv", ".json"], "max_bytes": 1_048_576,
+                "timeout_ms": 3000,
                 "capability": {"key": "files.read", "adapter_id": "file.exports",
                                "destination": f"file:{root}",
                                "data_classification": "INTERNAL", "resource_resolver": "path"},
