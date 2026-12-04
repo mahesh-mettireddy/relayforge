@@ -107,6 +107,22 @@ function BuildView({ build }: { build: ContextBuild }) {
             { label: "Output, actual", value: <Tokens v={build.actualOutput} /> },
           ]}
         />
+        {build.modelCalls?.length ? (
+          <table className="mt-3 w-full text-left text-sm">
+            <caption className="text-left font-semibold">Token usage by model call</caption>
+            <thead><tr>
+              <th scope="col">Call</th><th scope="col">Outcome</th>
+              <th scope="col">Input</th><th scope="col">Output</th>
+            </tr></thead>
+            <tbody>{build.modelCalls.map((call) => (
+              <tr key={call.id}>
+                <th scope="row" className="break-all font-normal">{call.id}</th>
+                <td>{call.outcome}{call.failureCode ? ` (${call.failureCode})` : ""}</td>
+                <td><Tokens v={call.input} /></td><td><Tokens v={call.output} /></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ) : null}
         <p className="mt-2 text-sm text-muted">
           {build.baseline.measured && build.baseline.reduction
             ? `Reduction versus the measured baseline: ${build.baseline.reduction}. Baseline definition: ${build.baseline.definition ?? "UNKNOWN"}.`
@@ -144,7 +160,7 @@ function BuildView({ build }: { build: ContextBuild }) {
                       (f.provenance ?? "UNKNOWN")
                     )}
                   </td>
-                  <td>{f.superseded ? "Superseded" : "Current"}</td>
+                  <td>{f.superseded === undefined ? "UNKNOWN" : f.superseded ? "Superseded" : "Current"}</td>
                 </tr>
               ))}
             </tbody>
@@ -152,6 +168,10 @@ function BuildView({ build }: { build: ContextBuild }) {
         )}
       </Section>
       <Section title="Dependency vector">
+        {build.envelopeHash || build.dependencyHash ? <KeyValue className="mb-3" items={[
+          { label: "Envelope SHA-256", value: build.envelopeHash, mono: true },
+          { label: "Dependency vector SHA-256", value: build.dependencyHash, mono: true },
+        ]} /> : null}
         {build.dependencyVector.length === 0 ? <p className="text-muted">No dependency vector reported.</p> : <KeyValue items={build.dependencyVector.map((d) => ({ label: d.key, value: d.value, mono: true }))} />}
       </Section>
       <Section title="Provenance entries"><NoteList rows={build.provenance} none="No provenance entries reported." /></Section>
@@ -207,6 +227,7 @@ function Inspector({ runId }: { runId: string }) {
                 Built <Time value={build.builtAt} />
               </p>
               <BuildView build={build} />
+              <ShadowComparisonPanel runId={runId} provenanceOnly />
             </>
           );
         }}

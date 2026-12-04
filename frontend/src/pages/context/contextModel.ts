@@ -1,7 +1,7 @@
 import { toArray, toRecord } from "../runs/runModel";
 
 /**
- * GET /v1/runs/{id}/context is typed as a plain object in the contract. This module reads it defensively.
+ * GET /v1/runs/{id}/context exposes sanitized envelope metadata. This module reads it defensively.
  * Only named, whitelisted fields are extracted. Anything else, including any prompt text, is dropped. A
  * missing or malformed value becomes `undefined`, which the page shows as UNKNOWN. It is never turned into 0.
  */
@@ -37,16 +37,26 @@ export interface FactRow {
   revision: string | undefined;
   provenance: string | undefined;
   artifactId: string | undefined;
-  superseded: boolean;
+  superseded: boolean | undefined;
 }
 export interface NoteRow {
   label: string;
   detail: string | undefined;
 }
+interface ModelCallRow {
+  id: string;
+  outcome: string;
+  failureCode: string | undefined;
+  input: CountValue | undefined;
+  output: CountValue | undefined;
+}
 export interface ContextBuild {
   id: string;
   stepId: string | undefined;
   builtAt: string | undefined;
+  envelopeHash?: string | undefined;
+  dependencyHash?: string | undefined;
+  modelCalls?: ModelCallRow[];
   contextLimit: number | undefined;
   outputReserve: number | undefined;
   safetyMargin: number | undefined;
@@ -105,11 +115,12 @@ function parseBuild(raw: unknown, index: number): ContextBuild | undefined {
         revision: scalar(fr.revision) ?? scalar(fr.revision_no),
         provenance: str(fr.provenance) ?? str(toRecord(fr.provenance)?.source_type) ?? str(fr.source_type),
         artifactId: str(toRecord(fr.provenance)?.artifact_id) ?? str(fr.artifact_id),
-        superseded: fr.superseded === true || fr.status === "SUPERSEDED",
+        superseded: typeof fr.superseded === "boolean" ? fr.superseded
+          : fr.status === "SUPERSEDED" ? true : fr.status === "CURRENT" ? false : undefined,
       },
     ];
   });
-  const caps = (toArray(r.allowed_capability_set) ?? toArray(r.capabilities) ?? []).flatMap((c) => {
+  const caps = (toArray(r.allowed_capability_set) ?? toArray(r.capabilities) ?? toArray(r.selected_capability_ids) ?? []).flatMap((c) => {
     const cr = toRecord(c);
     if (!cr) return scalar(c) ? [scalar(c) as string] : [];
     const name = str(cr.key) ?? str(cr.capability_key) ?? str(cr.capability_id);
@@ -144,10 +155,60 @@ function parseBuild(raw: unknown, index: number): ContextBuild | undefined {
   };
 }
 
-/** Accepts a single build, `{ items: [...] }` or `{ builds: [...] }`. Returns no builds when nothing is recognised. */
+function parseEnvelope(value: unknown, index: number): ContextBuild | undefined {
+  const envelope = toRecord(value);
+  if (!envelope || !str(envelope.envelope_id)) return undefined;
+  const budget = toRecord(envelope.budget);
+  const estimate = num(envelope.estimated_input_tokens);
+  const notesByKind = (kind: string) => (toArray(envelope.notes) ?? [])
+    .map(toRecord).filter((n) => n?.kind === kind)
+    .map((n) => ({ code: n?.code, detail: n?.detail }));
+  const build = parseBuild({
+    id: envelope.envelope_id, step_id: envelope.step_id, created_at: envelope.created_at,
+    budget: { ...budget, allocation: budget?.granted },
+    usage: { estimated_input_tokens: { state: "ESTIMATED", value: estimate }, input_tokens: envelope.input_tokens },
+    fact_revisions: (toArray(envelope.fact_revisions) ?? []).map((f) => {
+      const fact = toRecord(f);
+      return { fact_id: fact?.entity_id, revision_no: fact?.revision_no, provenance: fact?.provenance_ref };
+    }),
+    selected_capability_ids: envelope.selected_capability_ids,
+    sanitization: envelope.sanitization,
+  }, index);
+  if (!build) return undefined;
+  return {
+    ...build,
+    envelopeHash: str(envelope.envelope_hash),
+    dependencyHash: str(envelope.dependency_vector_hash),
+    retrieval: notes(notesByKind("RETRIEVAL"), ["code"], ["detail"]),
+    compaction: notes(notesByKind("COMPACTION"), ["code"], ["detail"]),
+    invalidations: notes(notesByKind("INVALIDATION"), ["code"], ["detail"]),
+    dependencyVector: (toArray(envelope.dependency_revisions) ?? []).flatMap((item) => {
+      const dependency = toRecord(item);
+      const type = str(dependency?.dep_type);
+      const id = str(dependency?.dep_id);
+      const revision = num(dependency?.revision_no);
+      return type && id && revision !== undefined ? [{ key: `${type} ${id}`, value: String(revision) }] : [];
+    }),
+    modelCalls: (toArray(envelope.model_calls) ?? []).flatMap((item) => {
+      const call = toRecord(item);
+      const id = str(call?.id);
+      const outcome = str(call?.outcome);
+      const usage = toRecord(call?.usage);
+      return id && outcome ? [{
+        id, outcome, failureCode: str(call?.failure_code),
+        input: parseCount(usage?.input_tokens), output: parseCount(usage?.output_tokens),
+      }] : [];
+    }),
+  };
+}
+
+/** Reads API-047 envelopes, newest first, and preserves the older build shapes for existing callers. */
 export function parseContext(raw: unknown): ContextBuild[] {
   const r = toRecord(raw);
   if (!r) return [];
+  if ("envelopes" in r) {
+    return (toArray(r.envelopes) ?? []).map(parseEnvelope).filter((b): b is ContextBuild => b !== undefined).reverse();
+  }
   const list = toArray(r.items) ?? toArray(r.builds) ?? toArray(r.manifests);
   const rows = list ?? (Object.keys(r).length > 0 ? [r] : []);
   return rows.map(parseBuild).filter((b): b is ContextBuild => b !== undefined);

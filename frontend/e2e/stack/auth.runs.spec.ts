@@ -149,16 +149,24 @@ test("Mission Control: graph, header and durable timeline load for a real run", 
   await expect(page.getByTestId("mission-header")).toBeVisible();
 });
 
-test("Context Inspector: provenance and token counts come from api_047 with their labels", async ({ page }) => {
-  const run = await requireRun(page, "seed a run that built a context");
+test("Context Inspector: API-047 metadata and unavailable token states render accurately", async ({ page }) => {
+  const run = await requireRun(page, "seed a real run with a context response");
   const res = await requireRunOp(page, "api_047", run.id);
   expect(res.status()).toBe(200);
+  const context = await res.json() as components["schemas"]["RunContext"];
+  expect(context.run_id).toBe(run.id);
+  expect(Array.isArray(context.envelopes)).toBe(true);
   await page.goto(`/runs/${encodeURIComponent(run.id)}/context`);
   await expect(page.getByRole("heading", { level: 1, name: "Context Inspector" })).toBeVisible();
-  await expect(page.getByTestId("inspector")).toBeVisible();
-  await expect(page.getByText("Estimated and actual tokens")).toBeVisible();
-  // Each count is labelled actual, estimated, unknown or unavailable. No bare number stands in for a missing one.
-  await expect(page.getByText(/actual|estimated|unknown|unavailable/i).first()).toBeVisible();
+  const envelope = context.envelopes[0];
+  if (!envelope) {
+    await expect(page.getByRole("status").filter({ hasText: "No context has been built for this run yet. Token usage is unknown." })).toBeVisible();
+    return;
+  }
+  const tokens = page.getByRole("region", { name: "Estimated and actual tokens" });
+  await expect(tokens.getByText(`${new Intl.NumberFormat("en-US").format(envelope.estimated_input_tokens)} (estimated)`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dependency vector" })
+    .getByText(envelope.dependency_vector_hash, { exact: true })).toBeVisible();
 });
 
 test("SSE: the stream connects, replays from Last-Event-ID and resyncs when the server asks", async ({ page }) => {
