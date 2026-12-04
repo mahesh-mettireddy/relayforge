@@ -74,6 +74,8 @@ def test_cli_output_is_byte_identical_across_runs(tmp_path: Path) -> None:
             capture_output=True, text=True, check=True)
         assert "counts=" in done.stdout
         outs.append(out.read_bytes())
+        # The worker container reads this file under another uid: 0600 (the mkstemp default) made it unreadable.
+        assert out.stat().st_mode & 0o777 == 0o644
     assert outs[0] == outs[1]
     data = json.loads(outs[0])
     assert data["synthetic"] is True

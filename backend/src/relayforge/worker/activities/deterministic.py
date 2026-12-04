@@ -144,8 +144,11 @@ class DeterministicStepExecutor:
             if role == COMPARE:
                 return await self._compare(binding, forge, step_id)
         except BindingRefused as refused:
+            log.warning("deterministic step %s of run %s refused: %s", role, run_id, refused.code)
             return ReadStepResult(False, refused.code)
         except ForgeError as err:
+            # Code, run id and the error text only. Forge messages never carry credentials or data.
+            log.warning("deterministic step %s of run %s failed: %s (%s)", role, run_id, _code(err), err)
             return ReadStepResult(False, _code(err))
         return ReadStepResult(False, "DETERMINISTIC_ROLE_UNKNOWN")
 

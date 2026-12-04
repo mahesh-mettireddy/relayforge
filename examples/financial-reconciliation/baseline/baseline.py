@@ -151,6 +151,9 @@ def write_atomic(path: Path, result: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             json.dump(result, f, indent=2, sort_keys=True)
             f.write("\n")
+            # mkstemp creates 0600. The output is read by another account (the worker container), and the data is
+            # synthetic, so it is made world readable like the other example files.
+            os.fchmod(f.fileno(), 0o644)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
