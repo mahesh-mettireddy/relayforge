@@ -78,5 +78,6 @@ test("workspace switch changes data scope and a foreign run is refused", async (
   expect([403, 404], `cross-workspace read returned ${cross.status()}`).toContain(cross.status());
   await page.goto("/runs");
   await expect(page.getByTestId("not-connected")).toHaveCount(0);
-  await expect(page.getByRole("table").or(page.getByText("No runs match"))).toBeVisible();
+  // The empty state renders a heading and a paragraph that both match, so strict mode needs one element.
+  await expect(page.getByRole("table").or(page.getByRole("heading", { name: "No runs match" }))).toBeVisible();
 });
