@@ -16,6 +16,11 @@ scripts/demo/up.sh            # a new install with new secrets and new passwords
 ```
 Without `--yes` the reset refuses. `reset.sh` runs `docker compose down --volumes --remove-orphans` for the demo project and removes `.demo/`. Because the secrets are regenerated, every credential of the old install is void, which covers the rotation of exposed demo credentials.
 
+## New session for the next audience
+
+- The reset is a host operation by design. The application has no global reset button and no API route that deletes a workspace, so a signed-in demo user can never erase another user's data. Authorization is possession of the Docker host and a typed `--yes`. Each demo user is a separate identity with a separate role (`scripts/demo/lib.sh`, `DEMO_ROLES`), and workspace isolation is enforced by row-level security, not by the reset.
+- To hand the demo to a new audience without waiting for a rebuild, keep the install and start from the Overview card "Explore Financial Reconciliation". It walks the existing records read-only. Use `reset.sh --yes` and `up.sh` only when you need new credentials or a clean database.
+
 ## Expected
 
 - No `relayforge` volumes or containers remain. `up.sh` then provisions a fresh workspace, and starts a new shadow run when supported.
