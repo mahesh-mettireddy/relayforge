@@ -29,19 +29,21 @@ Open `http://localhost:8080`, sign in as `demo-operator@...`. **Overview** `/` l
 workspace list (api_005). The shell shows the thirteen menus. Menus without data say so; none shows invented
 figures.
 
-## 2. Connect the legacy ledger (Provisioning)
+## 2. Connect the legacy ledger (Ready after provisioning)
 
 **Forge Registry** `/connectors`. Register the `example-postgres` SQL connector with the secret reference
 `example_pg_reader` (read-only role, SELECT on `settlement_ledger_v` only): `POST /v1/connectors` (api_011). Validate
 it: `POST /v1/connectors/{id}/validate` (api_014), result at `/connectors/:id` from
 `GET /v1/connectors/{id}/validations/{validation_id}` (api_017). Published capabilities: `GET /v1/capabilities`
-(api_015). Needs `connector:write` and `connector:validate`, which no provisioned demo role holds yet.
+(api_015). Provisioning registers and validates the demo connectors through the integration engineer identity, so on a
+provisioned install this step is already done. Check the Forge Registry instead of creating them again.
 
-## 3. Describe the workflow (Provisioning)
+## 3. Describe the workflow (Ready after provisioning)
 
 **Workflow Studio** `/workflows`. Create the reconciliation contract (`POST /v1/contracts`, api_021), edit the draft
-(api_028, api_022), compare revisions (api_025) and publish (`POST /v1/contracts/{id}/publish`, api_026). Needs
-`contract:write` and `contract:publish`.
+(api_028, api_022), compare revisions (api_025) and publish (`POST /v1/contracts/{id}/publish`, api_026).
+Provisioning drafts and publishes the deterministic contract (the scoped publisher identity), so on a provisioned
+install the published workflow already exists.
 
 ## 4. Run it in shadow mode (Ready to admit; [Model key] to plan)
 
@@ -62,16 +64,21 @@ Pause, resume or cancel from the run page: `POST /v1/runs/{id}/commands` (api_04
 (api_044). The Commands tab (api_049) shows each command as pending until the workflow applies it at a safe
 boundary.
 
-## 7. Evaluate (Provisioning)
+## 7. Evaluate (Ready when provisioning reports the evaluation run)
 
-**Evaluation Lab** `/evaluations`: datasets (api_060), start an evaluation run (`POST /v1/eval-runs`, api_062),
-results (api_063, api_064). Needs `eval:run`.
+**Evaluation Lab** `/evaluations`: the frozen synthetic dataset (api_060) and the evaluation run that
+provisioning created (api_063, api_064). A new run starts with `POST /v1/eval-runs` (api_062, `eval:run`) and
+needs the thresholds declaration mounted into the API. The run scores the deterministic shadow path offline.
+Show the verdict as persisted. A fresh demo install has no measurement set, so the seven externally measured
+gates are unknown and the verdict is INCONCLUSIVE. Say so on screen. Do not describe it as passed. No AI model
+answer is evaluated.
 
-## 8. Activate on evidence (Provisioning)
+## 8. Activate on evidence (shows a refusal)
 
-**Governance Center** `/governance`: publish an activation bound to the contract revision and the qualifying
-evaluation (`POST /v1/activations`, api_071), list it (api_070), revoke it (api_072). Show that a changed policy or
-connector revision makes the activation stale. Needs `activation:publish`.
+**Governance Center** `/governance`: list activations (api_070). Provisioning reports the activation as
+`NOT_ACTIVATED` with the reason: the run is not a passing holdout run, and the committed dataset has no recorded
+independent review. Publishing (`POST /v1/activations`, api_071) is refused by the server for this evidence, and
+the L1 profile blocks new publication in any case. Do not show an activation as created.
 
 ## 9. Approve the exact action ([Write gate])
 

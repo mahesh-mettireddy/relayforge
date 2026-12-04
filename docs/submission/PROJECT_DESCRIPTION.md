@@ -24,8 +24,10 @@ changing them.
   read-only unless a write capability is registered. A connector is validated before it can be used.
 - **Shadow first.** A new workflow runs next to the existing process and writes nothing. A deterministic
   comparison (decimal arithmetic) reports where its result and the existing process agree and where they differ.
-- **Activate on evidence.** An activation is bound to the exact contract revision and to an evaluation that met
-  the declared thresholds. When the prompt, model profile, policy or a connector revision changes, it is stale.
+- **Activate on evidence.** An activation is bound to the exact contract revision and to a holdout evaluation
+  that passed declared thresholds, on a dataset with a recorded independent review. When the prompt, model
+  profile, policy or a connector revision changes, it is stale. In this release the demo shows the refusal, not
+  an activation: the demo evaluation is INCONCLUSIVE and the committed dataset has no recorded review.
 - **Govern every write.** A second person approves the exact action (its canonical hash). At claim time the executor
   re-checks the approval, activation, policy revision, connector revision, budget and tenant state, sends the
   write once with an idempotency key, and verifies it at the target. An unknown outcome is reconciled, never
@@ -44,6 +46,10 @@ rate tool. RelayForge reads the ledger and the settlement files and compares its
 baseline script, which ignores currency, so the comparison shows where the two disagree. Opening an exception
 ticket is the governed write; in this release that write capability stays behind the registration gate (ADR-22).
 All identifiers and amounts are generated.
+
+The demo makes no live model call and shows no AI response. Its shadow run and evaluation are deterministic.
+The evaluation measures the deterministic comparison against independent expected results on a small synthetic
+dataset. It does not measure model answer quality.
 
 ## How it is built
 
