@@ -82,24 +82,33 @@ to the approved public address. No zero-cost DNS name or judge-accessible URL
 has been verified for this deployment. Use an existing domain you control or
 verify a provider's terms and ownership before relying on its hostname.
 
-After approval, prepare a fresh demo installation with
-`DEMO_BIND=127.0.0.1` and `DEMO_PUBLIC_URL=https://YOUR_HOSTNAME` in
-`deploy/demo/.env`. These values configure the Dex issuer, callback and
-allowed origin. Keep the existing ingress on loopback. Configure a separately
-managed host TLS edge, using the site name in its Caddyfile:
+After approval, prepare a fresh install at the approved candidate SHA on
+the dedicated demo VM. Install Caddy from the distribution and keep it
+stopped until the approved config is in place. Set the DNS name you verified
+in the console and validate the rendered TLS edge before using it:
 
-```caddyfile
-YOUR_HOSTNAME {
-    reverse_proxy 127.0.0.1:8080 {
-        flush_interval -1
-    }
-}
+```sh
+(
+set -eu
+hostname=demo.your-domain.example
+[[ "$hostname" =~ ^([a-z0-9]{1}([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]]
+rendered=$(mktemp)
+trap 'rm -f "$rendered"' EXIT
+sed "s/relayforge\.example\.invalid/$hostname/g" deploy/caddy/OCI.Caddyfile > "$rendered"
+caddy validate --config "$rendered" --adapter caddyfile
+sudo install -m 0644 "$rendered" /etc/caddy/Caddyfile
+umask 077
+printf 'DEMO_BIND=127.0.0.1\nDEMO_PUBLIC_URL=https://%s\n' "$hostname" > deploy/demo/.env
+)
 ```
 
-Validate the config before starting the host service. Open ports 80 and 443 on
-the approved TLS edge only, so it can issue and renew a publicly trusted
-certificate. Verify the TLS certificate, same-origin callback, login and SSE
-replay from an external device. Retain exact-host Caddy routing and leave
+That origin configures the Dex issuer, callback and allowed origin. Open
+ports 80 and 443 on the approved TLS edge only, then start it with
+`sudo systemctl enable --now caddy`. Confirm the name has a publicly trusted
+certificate before running `COMPOSE_PROJECT_NAME=relayforge-oci bash scripts/demo/up.sh`.
+The application health and initial login checks use that HTTPS origin.
+Verify the TLS certificate, same-origin callback, login and SSE replay from
+an external device. Retain exact-host Caddy routing and leave
 PostgreSQL, Temporal, Dex, the worker, gateway and example service ports private.
 Changing the public origin of an existing demo requires a reviewed migration,
 because Dex identity subjects are scoped by issuer.
