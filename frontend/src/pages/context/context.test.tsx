@@ -72,6 +72,26 @@ describe("Context Inspector", () => {
     expect(await screen.findByText(/No context has been built/)).toBeInTheDocument();
   });
 
+  it("shows stored deterministic provenance when no model context exists", async () => {
+    const input = "99999999-9999-4999-8999-999999999999";
+    const report = "88888888-8888-4888-8888-888888888888";
+    renderRuntime(<ContextPage />, { path: `/runs/${RUN_ID}/context`, route: "/runs/:id/context", backend: {
+      routes: {
+        [`GET /v1/runs/${RUN_ID}/context`]: () => json({}),
+        [`GET /v1/runs/${RUN_ID}/artifacts`]: () => json(page([{ id: report, name: "comparison.report.json" }])),
+        [`GET /v1/artifacts/${report}`]: () => json({
+          report: { outcome: "AGREEMENT" },
+          input_artifacts: { settlement: { artifact_id: input, sha256: "a".repeat(64) } },
+        }),
+      },
+    } });
+    const provenance = await screen.findByRole("region", { name: "Deterministic input provenance" });
+    expect(within(provenance).getByRole("link", { name: "settlement" }))
+      .toHaveAttribute("href", `/v1/artifacts/${input}?download=true`);
+    expect(screen.getByText(/Token usage is unknown/)).toBeInTheDocument();
+    expect(screen.queryByText("Estimated and actual tokens")).toBeNull();
+  });
+
   it("shows denied, error and unavailable states", async () => {
     const denied = renderRuntime(<ContextPage />, { ...route, backend: { routes: { [`GET /v1/runs/${RUN_ID}/context`]: () => envelope("FORBIDDEN", 403) } } });
     expect(await screen.findByText("You do not have permission to view or change this.")).toBeInTheDocument();

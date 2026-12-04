@@ -43,6 +43,7 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
   const stored = await download.json() as {
     kind: string;
     run_id: string;
+    input_artifacts: Record<string, { artifact_id: string; sha256: string }>;
     report: { outcome: string; compared_keys: number; agreed_keys: number };
   };
   expect(stored).toMatchObject({ kind: "shadow_comparison_report", run_id: id });
@@ -60,6 +61,15 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
   const panel = page.getByTestId("shadow-comparison");
   await expect(panel.getByText(evidence.outcome, { exact: true })).toBeVisible();
   await expect(panel.getByText(String(evidence.compared_keys), { exact: true }).first()).toBeVisible();
+  const inputs = Object.entries(stored.input_artifacts);
+  expect(inputs.length, "the comparison must record its input artifacts").toBeGreaterThan(0);
+  await page.goto(`/runs/${encodeURIComponent(id!)}/context`);
+  const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
+  for (const [name, input] of inputs) {
+    await expect(provenance.getByRole("link", { name, exact: true }))
+      .toHaveAttribute("href", `/v1/artifacts/${input.artifact_id}?download=true`);
+    await expect(provenance.getByText(`SHA-256 ${input.sha256}`, { exact: true }).first()).toBeVisible();
+  }
 });
 
 test("approvals: the review drawer shows exact action, destination, risk, revisions, expiry and evidence from api_051", async ({ page }) => {

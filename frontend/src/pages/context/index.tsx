@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { useApiQuery } from "../../api/hooks";
 import { KeyValue } from "../../components/KeyValue";
 import { PageHeader } from "../../components/PageHeader";
+import { ShadowComparisonPanel } from "../runs/ShadowComparisonPanel";
 import { RunPicker } from "../runs/RunPicker";
 import { artifactDownloadHref, QueryBoundary, Time } from "../runs/runModel";
 import { type ContextBuild, type CountValue, type NoteRow, parseContext } from "./contextModel";
@@ -179,9 +180,12 @@ function Inspector({ runId }: { runId: string }) {
           const builds = parseContext(data);
           if (builds.length === 0) {
             return (
-              <p role="status" className="rounded-md border border-line p-4 text-muted">
-                No context has been built for this run yet. This is not a zero.
-              </p>
+              <>
+                <p role="status" className="rounded-md border border-line p-4 text-muted">
+                  No context has been built for this run yet. Token usage is unknown.
+                </p>
+                <ShadowComparisonPanel runId={runId} provenanceOnly />
+              </>
             );
           }
           const build = builds.find((b) => b.id === selected) ?? builds[builds.length - 1]!;

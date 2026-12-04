@@ -22,6 +22,7 @@ export interface ComparisonView {
   baselineCounts?: Record<string, number>;
   candidateCounts?: Record<string, number>;
   disagreements: DisagreementRow[];
+  inputProvenance: { name: string; artifactId: string; sha256: string }[];
 }
 
 export const REPORT_NAME = "comparison.report.json";
@@ -54,7 +55,8 @@ function parseJson(text: string): unknown {
 
 /** `undefined` when the document is not a comparison report. */
 export function parseComparison(text: string): ComparisonView | undefined {
-  const report = rec(rec(parseJson(text))?.report);
+  const envelope = rec(parseJson(text));
+  const report = rec(envelope?.report);
   if (!report || typeof report.outcome !== "string" || !OUTCOMES.includes(report.outcome)) return undefined;
   const reasons = Array.isArray(report.reason_codes) ? report.reason_codes.filter((r): r is string => typeof r === "string") : [];
   const rows: DisagreementRow[] = [];
@@ -82,6 +84,14 @@ export function parseComparison(text: string): ComparisonView | undefined {
     outcome: report.outcome as Outcome,
     reasons,
     disagreements: rows,
+    inputProvenance: Object.entries(rec(envelope?.input_artifacts) ?? {}).flatMap(([name, value]) => {
+      const input = rec(value);
+      const id = input?.artifact_id;
+      const hash = input?.sha256;
+      return typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+        && typeof hash === "string" && /^[a-f0-9]{64}$/i.test(hash)
+        ? [{ name, artifactId: id, sha256: hash }] : [];
+    }),
     ...(compared !== undefined ? { comparedKeys: compared } : {}),
     ...(agreed !== undefined ? { agreedKeys: agreed } : {}),
     ...(typeof snapshot?.same_snapshot === "boolean" ? { sameSnapshot: snapshot.same_snapshot } : {}),

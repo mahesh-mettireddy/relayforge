@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useApiQuery } from "../../api/hooks";
 import { DataTable } from "../../components/DataTable";
 import { KeyValue } from "../../components/KeyValue";
-import { QueryBoundary, toSafeArtifact, type SafeArtifact } from "./runModel";
+import { artifactDownloadHref, QueryBoundary, toSafeArtifact, type SafeArtifact } from "./runModel";
 import { CANDIDATE_NAME, type ComparisonView, type DisagreementRow, parseComparison, REPORT_NAME, totalDifference } from "./shadowModel";
 
 const disagreementColumns: ColumnDef<DisagreementRow, unknown>[] = [
@@ -32,7 +32,9 @@ function useStoredText(artifactId: string | undefined, runId: string, name: stri
   });
 }
 
-function Report({ runId, report, candidate }: { runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined }) {
+function Report({ runId, report, candidate, provenanceOnly }: {
+  runId: string; report: SafeArtifact; candidate: SafeArtifact | undefined; provenanceOnly: boolean;
+}) {
   const reportText = useStoredText(report.id, runId, REPORT_NAME);
   const candidateText = useStoredText(candidate?.id, runId, CANDIDATE_NAME);
   return (
@@ -40,6 +42,23 @@ function Report({ runId, report, candidate }: { runId: string; report: SafeArtif
       {(text) => {
         const view = parseComparison(String(text));
         if (!view) return <p role="alert">The stored report is not a comparison report. Nothing is shown from it.</p>;
+        if (provenanceOnly) {
+          if (view.inputProvenance.length === 0) return null;
+          return (
+            <section className="mt-4" aria-label="Deterministic input provenance">
+              <h2 className="font-semibold">Deterministic input provenance</h2>
+              <p className="text-sm text-muted">Inputs recorded by the stored shadow comparison.</p>
+              <ul className="mt-2 space-y-2">
+                {view.inputProvenance.map((input) => (
+                  <li key={input.name}>
+                    <a className="underline" href={artifactDownloadHref(input.artifactId)}>{input.name}</a>
+                    <span className="block break-all text-xs mono">SHA-256 {input.sha256}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        }
         const total = candidate ? (candidateText.data === undefined ? undefined : totalDifference(String(candidateText.data))) : undefined;
         return <ReportView view={view} total={total} totalPending={candidate !== undefined && candidateText.isLoading} />;
       }}
@@ -76,7 +95,7 @@ function ReportView({ view, total, totalPending }: { view: ComparisonView; total
 }
 
 /** The comparison of a deterministic shadow run against the baseline, read from the run's persisted artifacts. */
-export function ShadowComparisonPanel({ runId }: { runId: string }) {
+export function ShadowComparisonPanel({ runId, provenanceOnly = false }: { runId: string; provenanceOnly?: boolean }) {
   const listed = useApiQuery({
     key: ["GET", "/v1/runs/{id}/artifacts", { id: runId, purpose: "comparison" }],
     fetcher: (client, signal) => client.GET("/v1/runs/{id}/artifacts", { params: { path: { id: runId }, query: { limit: 200 } }, signal }),
@@ -87,9 +106,10 @@ export function ShadowComparisonPanel({ runId }: { runId: string }) {
         const items = page.items.map(toSafeArtifact).filter((x): x is SafeArtifact => x !== undefined);
         const report = items.find((a) => a.name === REPORT_NAME);
         if (!report) {
+          if (provenanceOnly) return null;
           return <p role="status" className="text-muted">This run has persisted no comparison report. A report exists only for a deterministic shadow run that reached the comparison step.</p>;
         }
-        return <Report runId={runId} report={report} candidate={items.find((a) => a.name === CANDIDATE_NAME)} />;
+        return <Report runId={runId} report={report} candidate={provenanceOnly ? undefined : items.find((a) => a.name === CANDIDATE_NAME)} provenanceOnly={provenanceOnly} />;
       }}
     </QueryBoundary>
   );
