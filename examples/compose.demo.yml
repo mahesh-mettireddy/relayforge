@@ -120,6 +120,14 @@ services:
       - ../../deploy/demo/baseline-format.json:/srv/demo/baseline-format.json:ro
       - ../../evals/financial-reconciliation:/srv/demo/evals:ro
 
+  # Provisioning runs in this service. It refuses unless RELAYFORGE_ENV names a non-production environment
+  # (dev, ci or demo). The CI script overrides the value with `-e RELAYFORGE_ENV=ci`.
+  # The demo steps connect as rf_api, so the pg_api secret is mounted here as well (B2-07).
+  migrate:
+    secrets: [pg_admin, pg_api]
+    environment:
+      RELAYFORGE_ENV: demo
+
   # The API reads the owner's declared evaluation thresholds (thresholds.v1.json beside its declaration file).
   # Without the file POST /v1/eval-runs answers 503.
   api:

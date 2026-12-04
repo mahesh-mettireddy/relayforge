@@ -8,9 +8,12 @@ import pytest
 from relayforge.application.shadow.plan import (
     PlanInvalid,
     build_spec,
+    exact_field_rules,
     is_deterministic,
+    mixed_mode_reason,
     parse_plan,
     run_inputs,
+    unapproved_exact_fields,
 )
 from relayforge.domain.ids import CapabilityId, TenantId
 from relayforge.domain.policy import PolicyEffect
@@ -102,3 +105,33 @@ def test_api_data_classes_are_compared_in_the_vocabulary_of_the_evaluator() -> N
     assert policy.rules[0].data_classes == frozenset({"internal"}) and policy.rules[0].effect is PolicyEffect.ALLOW
     with pytest.raises(ValueError):
         policy_from_rules(TenantId(uuid4()), 1, [{**rule, "surprise": 1}])
+
+
+@pytest.mark.parametrize("name", ["rows", "Entries", "memo", "NAME", "email", "counts"])
+def test_b2_01_container_and_free_text_names_cannot_be_declared_exact(name: str) -> None:
+    graph = deepcopy(GRAPH)
+    graph["deterministic"]["exact_fields"] = ["amount", name]
+    with pytest.raises(PlanInvalid) as err:
+        parse_plan(graph)
+    assert err.value.code == "DETERMINISTIC_PLAN_INVALID" and name in str(err.value)
+
+
+def test_b2_04_exact_fields_need_an_allow_rule_of_the_privacy_version() -> None:
+    names = ["amount", "trade_ref"]
+    rules = exact_field_rules(["amount"], "INTERNAL")
+    assert unapproved_exact_fields(names, rules) == ["trade_ref"]
+    assert unapproved_exact_fields(names, exact_field_rules(names, "INTERNAL")) == []
+    assert unapproved_exact_fields(names, [{**rules[0], "handling": "MASK"}]) == names
+    assert unapproved_exact_fields(names, {}) == names
+
+
+def test_b1_01_a_deterministic_contract_cannot_carry_planner_steps_or_approval_requirements() -> None:
+    mixed = deepcopy(GRAPH)
+    mixed["steps"] = [{"step_key": "send", "capability_ids": []}]
+    with pytest.raises(PlanInvalid, match="MIXED_MODE"):
+        parse_plan(mixed)
+    with_context = {**deepcopy(GRAPH), "context": {"max_items": 3}}
+    with pytest.raises(PlanInvalid, match="MIXED_MODE"):
+        parse_plan(with_context)
+    assert mixed_mode_reason(GRAPH, {}) is None and mixed_mode_reason(GRAPH, None) is None
+    assert mixed_mode_reason(GRAPH, {"minimum_risk_class": "HIGH"}) is not None

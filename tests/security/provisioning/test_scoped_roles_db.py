@@ -25,7 +25,8 @@ SCOPED_PERMISSIONS = {"contract:publish", "eval:run", "activation:publish"}
 
 def environ(env, profile="ci", **extra):  # type: ignore[no-untyped-def]
     return {
-        "RELAYFORGE_MIGRATE_DSN": env.dsn["rf_admin"], "RELAYFORGE_PROVISIONING_PROFILE": profile,
+        "RELAYFORGE_MIGRATE_DSN": env.dsn["rf_admin"], "RELAYFORGE_API_DSN": env.dsn["rf_api"],
+        "RELAYFORGE_PROVISIONING_PROFILE": profile,
         "RELAYFORGE_ENV": "ci", "RELAYFORGE_PROVISIONING_ISSUERS": ISSUER, **extra,
     }
 

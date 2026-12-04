@@ -278,6 +278,33 @@ RESTRICTED data does not leave the trusted runtime.
 - A failure of a required privacy component fails closed. No unfiltered fallback.
 - Audit stores counts and rule IDs, not sensitive strings.
 
+### 9.2a Declared exact fields (exception to SEC-34 and SEC-35, THR-08, THR-09)
+
+A deterministic contract (ADR-29) may declare `exact_fields`: names whose values are reproduced exactly,
+because a natural-language PII model corrupts amounts and identifiers. This is the only way to skip the
+output scan, and it is bounded:
+
+- The exemption applies to a string stored directly under a declared key. A key that holds an object or a list
+  is never exempt, so declaring a container name exempts nothing.
+- Container names (`rows`, `entries`, `inputs`, `counts`, ...) and free-text names (`memo`, `note`, `name`,
+  `email`, ...) are refused when the plan is parsed. Free-text columns are always scanned.
+- The adapter envelopes are structural at the top level only: `sha256` and `source` of the file adapter, and
+  `spec`, `counts`, `entries` and `result_sha256` of `compute.match_records`, when the payload has exactly
+  those keys and a SHA-256 digest of the right shape. The same names anywhere else are scanned.
+- The header row of a delimited file is scanned like any other row unless a cell is a declared name. A file
+  without a header row is scanned in full.
+- Review gate: publication is refused (`EXACT_FIELDS_NOT_APPROVED`) unless the contract's privacy version is
+  `APPROVED` and carries an `ALLOW` rule with `entity_type: EXACT_FIELD` and `field: <name>` for every declared
+  name. The privacy version needs `privacy:write`, a separate permission from `contract:write`. The declaration
+  is also stored in each input artifact.
+- Residual risk: personal data inside a declared field is not detected. Declare only business identifiers,
+  amounts, dates and category codes of synthetic or approved data.
+- Test: `tests/unit/worker/test_shadow_privacy.py` (container, structural, header and headerless cases) and
+  `tests/integration/journey/test_deterministic_shadow_journey.py` (publication refusal).
+
+Provisioning refuses unless `RELAYFORGE_ENV` is `dev`, `ci` or `demo`. An unset or other value refuses
+(`ENV_NOT_ALLOWED`) and `production` refuses (`PRODUCTION_REFUSED`).
+
 ### 9.3 Canary methodology
 
 1. Create synthetic canary values per class: names, account and card-like numbers, national ID-like

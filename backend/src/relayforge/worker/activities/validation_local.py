@@ -1,9 +1,10 @@
 """Validation targets of the credential-free protocols: FILE and BUILTIN (ADR-29).
 
-Both run in the worker's own process, so every required check observes the real adapter through the Forge
-registry, with the same policy path as a run: there is no separate code path for validation. What differs from
-a networked source is stated in each detail line: the connection check observes the adapter's own limits,
-and the least-privilege check observes that Forge refuses to register the adapter as WRITE (ADR-22).
+Both run in the worker's own process, so every required check observes the real adapter through the
+Forge registry. The registry is given a rule built for the validation call, not the pinned policy of a run.
+What differs from a networked source is stated in each detail line: the connection check observes the
+adapter's own limits, and the least-privilege check observes that Forge refuses to register the adapter
+as WRITE (ADR-22).
 A manifest that does not declare what a check needs makes the check "not run", never green.
 
 FILE manifest: root (a logical name the operator maps to a directory), allowed_suffixes, max_bytes,
@@ -57,6 +58,9 @@ from relayforge.worker.activities.validation_targets import (
     privacy_canary_check,
 )
 
+# The largest FILE byte limit a manifest may declare. A larger limit lets one read exhaust worker memory.
+# The value is the engineering default pending an owner decision.
+FILE_MAX_BYTES_CEILING = 16 * 1024 * 1024
 _BAD_PATHS = ("../escape.csv", "/etc/passwd", "a\\b.csv", "dir/../x.csv", "program.exe")
 
 
@@ -183,6 +187,19 @@ class LocalValidationTarget:
 
     async def row_limit(self) -> str:
         if self._protocol == "FILE":
+            declared = self._cap.manifest.get("max_bytes")
+            if declared is None:
+                raise _not_run("a FILE manifest must declare max_bytes")
+            if isinstance(declared, bool) or not isinstance(declared, int) or declared < 1:
+                raise CheckFailed("max_bytes must be a positive integer")
+            if declared > FILE_MAX_BYTES_CEILING:
+                raise CheckFailed(f"max_bytes {declared} is above the ceiling {FILE_MAX_BYTES_CEILING}")
+            sample = await self._read(self._call)  # the real adapter, through the registry, under its limit
+            size = len(str(sample.get("text", "")).encode())
+            if size > declared:
+                raise CheckFailed("the sample file is larger than the declared byte limit")
+            if size < 2:
+                raise _not_run("the sample file is too small to probe the byte limit")
             tight = FileReadAdapter(
                 self._roots.root(str(self._cap.manifest["root"])),
                 allowed_suffixes=tuple(self._cap.manifest.get("allowed_suffixes", (".csv", ".psv", ".json"))),
@@ -192,7 +209,8 @@ class LocalValidationTarget:
                 await tight.read(self._ctx, self._call)
             except Rejected:
                 return (
-                    "the adapter refuses a file above its byte limit (limit 1 byte probed) and reads it below"
+                    f"the declared limit is {declared} bytes (ceiling {FILE_MAX_BYTES_CEILING}), the real"
+                    f" adapter read the sample of {size} bytes, and an adapter limited to 1 byte refuses it"
                 )
             raise CheckFailed("a file above the byte limit was read")
         oversize = self._at({"left": [{}] * (MAX_RECORDS_PER_SIDE + 1), "right": []})

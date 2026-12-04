@@ -35,6 +35,8 @@ ROLE = "operator"
 WRAPPER = (
     'export RELAYFORGE_MIGRATE_DSN="host=postgres port=5432 dbname=relayforge user=rf_admin '
     'password=$(cat /run/secrets/pg_admin)"\n'
+    'export RELAYFORGE_API_DSN="host=postgres port=5432 dbname=relayforge user=rf_api '
+    'password=$(cat /run/secrets/pg_api)"\n'
     'exec python -m relayforge.entrypoints.provisioning "$@"'
 )
 

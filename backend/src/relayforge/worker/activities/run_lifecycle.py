@@ -82,6 +82,7 @@ class ReadStepResult:
     ok: bool
     failure_code: str | None = None
     output_bytes: int = 0
+    tool_calls: int | None = None  # the reads that were made. None: the reservation stands (a failed attempt)
 
 
 class ReadStepExecutor(Protocol):
@@ -101,6 +102,8 @@ class DeterministicRunner(Protocol):
 
 
 ROLE_KEY = "deterministic_role"
+# Reads one deterministic step makes through the Forge registry. Each read is one TOOL_CALLS unit (B1-04).
+DETERMINISTIC_READS = {"INPUTS": 4, "COMPUTE": 1, "COMPARE": 0}
 
 # Proposal outcomes of `planner.plan_next` whose consumer does not exist yet. Each fails the run closed with a
 # typed reason instead of being dropped or guessed: propose_action needs validate_proposal, policy and
@@ -323,7 +326,8 @@ class RunActivities:
                 self._mark(conn, tid, sid, "FAILED")
                 return run_db.fail(conn, row, "UNSUPPORTED_STEP_KIND", f"step_failed:{sid}").snapshot(), None
             if state == "PENDING":
-                wanted = [("STEPS", 1)] + ([("TOOL_CALLS", 1)] if kind == "READ" else [])
+                reads = DETERMINISTIC_READS.get(role or "", 0) if role is not None else 1
+                wanted = [("STEPS", 1)] + ([("TOOL_CALLS", reads)] if kind == "READ" and reads else [])
                 if _try_reserve(conn, row, wanted, f"step:{sid}") is not None:
                     self._mark(conn, tid, sid, "FAILED")
                     return run_db.fail(
@@ -357,7 +361,9 @@ class RunActivities:
                 return row.snapshot()  # a retry after the result was recorded
             run_db.settle_budget(conn, tid, rid, "STEPS", f"step:{sid}", 1)
             if kind == "READ":
-                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", f"step:{sid}", 1)
+                held = DETERMINISTIC_READS.get(role or "", 0) if role is not None else 1
+                made = held if result.tool_calls is None else result.tool_calls
+                run_db.settle_budget(conn, tid, rid, "TOOL_CALLS", f"step:{sid}", made)
                 if result.output_bytes:
                     run_db.settle_budget(conn, tid, rid, "OUTPUT_BYTES", f"step:{sid}", result.output_bytes)
             self._mark(conn, tid, sid, "DONE" if result.ok else "FAILED")

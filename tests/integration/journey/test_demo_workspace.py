@@ -64,7 +64,10 @@ async def test_ensure_demo_workspace_registers_validates_publishes_and_runs(  # 
     evals = ROOT / "evals" / "financial-reconciliation"
     evaluation = EvalConfig(evals, eval_settings_from_env({
         "RELAYFORGE_EVAL_THRESHOLDS_FILE": str(evals / "thresholds.v1.json"), "RELAYFORGE_APP_VERSION": "journey"}))
-    steps = PgDemoSteps(connect, connector_bodies=connector_bodies(example_db), evaluation=evaluation)
+    def connect_api() -> psycopg.Connection[Any]:  # the application stores run as rf_api (B2-07)
+        return psycopg.connect(env.dsn["rf_api"])
+
+    steps = PgDemoSteps(connect_api, connector_bodies=connector_bodies(example_db), evaluation=evaluation)
     baseline_format = tmp_path / "baseline-format.json"
     baseline_format.write_text((ROOT / "deploy" / "demo" / "baseline-format.json").read_text())
     eval_activities = build_eval_activities(env.dsn["rf_worker"], env.dsn["rf_grader"], {

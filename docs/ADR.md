@@ -580,6 +580,19 @@ Constraints that hold for every option (kept from the earlier draft): no HA clai
 2. READ capabilities have one writer. `application/connectors/capabilities.py` (`CapabilityService`, stored by `infrastructure/db/capability_store.py`) derives the descriptor from the manifest of the exact connector revision (`config.capability`) and inserts one READ capability (version 1, `credential_class` READ). The validation target needs the stored capability, so the row is written while the revision is REGISTERED. A contract can use it only after the revision is VALIDATED or SHADOW_READY (`ContractStore`). A later call returns the stored row. No API route writes capabilities. Provisioning and the journey test both use the service.
 3. The demo and CI workspaces build the business workflow through the stores behind the API (`application/provisioning/settlement_workflow.py`, `infrastructure/provisioning/workspace_steps.py`): the integration engineer registers the connectors, creates the approved versions and drafts the contract, a resource-scoped publisher publishes it, and the operator admits the shadow run (`ensure-demo-workspace --start-shadow-run`). The worker executes the run. The command waits (bounded) for validation and reports the real state when it is not finished. The integration engineer role gained `profile:write`, `policy:write`, `privacy:write` and `artifact:write` for this. It still holds neither `contract:publish` nor `run:create`.
 4. The worker binds `PgPolicyEvaluator` for dispatch. The WRITE gate (ADR-22) stays closed, so `dispatch.action` is not registered and the evaluator decides nothing for a write.
+5. Round B (privacy and runtime). `exact_fields` exempt declared scalar leaf values only, never a container, and
+   containers and free-text names are refused. Structural envelope names are exempt at the top level of the
+   known adapter envelopes only. The CSV header row is scanned. Publication needs an approved privacy version
+   with an `EXACT_FIELD` rule per name (the revisit trigger below is partly taken: the contract still carries
+   the list, the privacy version approves it). A deterministic contract with planner steps, a planning
+   context, an approval requirement or a non-READ capability is refused at publication and at run time.
+   `run.execute_step` retries at most five times and never for stored-data faults, which end the step with a
+   typed code (`workflow.patched("run-bounded-step-retry")`). A failed explanation ends its step SKIPPED
+   (`workflow.patched("run-explain-skip")`, activity `run.deterministic_skip_explain`). The explanation
+   artifact id derives from (tenant, run, step). TOOL_CALLS is charged per read (INPUTS 4, COMPUTE 1). Derived
+   artifacts are at least CONFIDENTIAL and at least as strict as their inputs. A FILE manifest must declare
+   `max_bytes` up to a 16 MiB ceiling (engineering default, owner decision pending). The demo steps run as
+   `rf_api`.
 
 **Rejected alternatives.**
 - A second execution engine or a separate workflow type for deterministic runs: rejected, it duplicates the pause, cancel, budget and recovery rules that `RunWorkflow` already owns.

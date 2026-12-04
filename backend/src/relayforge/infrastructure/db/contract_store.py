@@ -22,7 +22,14 @@ from jsonschema import SchemaError as JsonSchemaError
 from psycopg.rows import TupleRow
 from psycopg.types.json import Jsonb
 
-from relayforge.application.shadow.plan import PlanInvalid, is_deterministic, parse_plan
+from relayforge.application.shadow.plan import (
+    MIXED_MODE,
+    PlanInvalid,
+    is_deterministic,
+    mixed_mode_reason,
+    parse_plan,
+    unapproved_exact_fields,
+)
 from relayforge.infrastructure.db.mutations import (
     Caller,
     Done,
@@ -605,14 +612,16 @@ class ContractStore:
                 add(field, "REFERENCE_RETIRED", "The referenced version is retired.")
         capability_ids = [UUID(str(c)) for c in doc["capability_ids"]]
         keys: dict[UUID, str] = {}
+        effects: dict[UUID, str] = {}
         if capability_ids:
-            for cid, key, state in conn.execute(
-                "SELECT c.id, c.capability_key, r.lifecycle_state FROM capabilities c"
+            for cid, key, state, effect in conn.execute(
+                "SELECT c.id, c.capability_key, r.lifecycle_state, c.effect_class FROM capabilities c"
                 " JOIN connector_revisions r ON r.tenant_id = c.tenant_id AND r.id = c.connector_revision_id"
                 " WHERE c.tenant_id = %s AND c.id = ANY(%s)",
                 (tenant, capability_ids),
             ).fetchall():
                 keys[cid] = key
+                effects[cid] = effect
                 if state not in USABLE_CAPABILITY_STATES:
                     add(
                         "capability_ids",
@@ -652,11 +661,37 @@ class ContractStore:
             add("step_graph.steps", "STEP_CYCLE", "The step dependencies contain a cycle.")
         graph = doc["step_graph"] or {}
         if is_deterministic(graph):
+            mixed = mixed_mode_reason(graph, doc["approval_policy"])
+            if mixed:
+                add("step_graph.execution_mode", "DETERMINISTIC_PLAN_INVALID", f"{MIXED_MODE}: {mixed}"[:500])
+            if any(effect != "READ" for effect in effects.values()):
+                add(
+                    "capability_ids",
+                    "DETERMINISTIC_PLAN_INVALID",
+                    f"{MIXED_MODE}: a deterministic contract lists a capability that is not READ.",
+                )
             try:
                 plan = parse_plan(graph)
             except PlanInvalid as exc:
                 add("step_graph.deterministic", exc.code, str(exc)[:500])
             else:
+                if plan.exact_fields:
+                    row = conn.execute(
+                        "SELECT lifecycle, classification_rules FROM privacy_versions"
+                        " WHERE tenant_id = %s AND id = %s",
+                        (tenant, doc["privacy_version_id"]),
+                    ).fetchone()
+                    if row is None or row[0] != "APPROVED":
+                        missing = list(plan.exact_fields)
+                    else:
+                        missing = unapproved_exact_fields(plan.exact_fields, row[1])
+                    if missing:
+                        add(
+                            "step_graph.deterministic.exact_fields",
+                            "EXACT_FIELDS_NOT_APPROVED",
+                            "Exact fields need an ALLOW rule in an approved privacy version: "
+                            + ", ".join(missing[:10]),
+                        )
                 for role, key in plan.capability_keys.items():
                     if key not in known_keys:
                         add(

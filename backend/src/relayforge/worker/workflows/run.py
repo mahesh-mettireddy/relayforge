@@ -84,8 +84,11 @@ RECONCILE_STATE = "run.reconcile_state"
 REVALIDATE = "run.revalidate"
 DETERMINISTIC_PLAN = "run.deterministic_plan"
 DETERMINISTIC_EXPLAIN = "run.deterministic_explain"
+DETERMINISTIC_SKIP_EXPLAIN = "run.deterministic_skip_explain"
 L2_PATCH = "run-l2-write-path"
 DETERMINISTIC_PATCH = "run-deterministic-plan"
+BOUNDED_STEP_PATCH = "run-bounded-step-retry"  # B1-03
+EXPLAIN_SKIP_PATCH = "run-explain-skip"  # B1-07
 L2_STATUSES = frozenset(
     {"VALIDATING", "AWAITING_APPROVAL", "EXECUTING", "VERIFYING", "NEEDS_RECONCILIATION", "RETRY_WAIT"}
 )
@@ -133,6 +136,16 @@ _RECONCILE_RETRY = RetryPolicy(
     maximum_interval=timedelta(seconds=15),
     maximum_attempts=3,
 )
+# A step that keeps failing is not retried without end: after five attempts, or at once for a stored-data
+# fault, the workflow goes back to the loop top, where cancel, pause, the deadline and budgets apply (B1-03).
+_STEP_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=5,
+    non_retryable_error_types=["ArtifactCorrupt", "KeyError", "TypeError", "ValueError", "StopIteration"],
+)
+STEP_FAULT_WAIT_SECONDS = 30.0
 _PLANNER_RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2))
 
 
@@ -383,9 +396,19 @@ class RunWorkflow:
         if nxt.snapshot.terminal:
             return nxt.snapshot.status
         if nxt.step_id is not None:
-            snap: RunSnapshot = await self._call(
-                EXECUTE_STEP, StepRef(ref.tenant_id, ref.run_id, nxt.step_id), RunSnapshot, _STEP_TIMEOUT
-            )
+            step_ref = StepRef(ref.tenant_id, ref.run_id, nxt.step_id)
+            if workflow.patched(BOUNDED_STEP_PATCH):
+                try:
+                    snap: RunSnapshot = await workflow.execute_activity(
+                        EXECUTE_STEP, step_ref, result_type=RunSnapshot,
+                        start_to_close_timeout=_STEP_TIMEOUT, retry_policy=_STEP_RETRY,
+                    )  # fmt: skip
+                except ActivityError:
+                    self._boundary = AFTER_RESULT
+                    await self._wait(STEP_FAULT_WAIT_SECONDS)  # then the loop applies commands and limits
+                    return None
+            else:
+                snap = await self._call(EXECUTE_STEP, step_ref, RunSnapshot, _STEP_TIMEOUT)
             self._boundary = AFTER_RESULT
             return snap.status if snap.terminal else None
         if workflow.patched(DETERMINISTIC_PATCH):
@@ -444,13 +467,20 @@ class RunWorkflow:
                 await self._wait(SETTLE_POLL_SECONDS, reply.snapshot)
             return True, None
         if reply.explain_step_id is not None:
-            explained: RunSnapshot = await workflow.execute_activity(
-                DETERMINISTIC_EXPLAIN,
-                StepRef(ref.tenant_id, ref.run_id, reply.explain_step_id),
-                result_type=RunSnapshot,
-                start_to_close_timeout=_PLANNER_TIMEOUT,
-                retry_policy=_PLANNER_RETRY,
-            )
+            explain_ref = StepRef(ref.tenant_id, ref.run_id, reply.explain_step_id)
+            try:
+                explained: RunSnapshot = await workflow.execute_activity(
+                    DETERMINISTIC_EXPLAIN,
+                    explain_ref,
+                    result_type=RunSnapshot,
+                    start_to_close_timeout=_PLANNER_TIMEOUT,
+                    retry_policy=_PLANNER_RETRY,
+                )
+            except ActivityError:
+                if not workflow.patched(EXPLAIN_SKIP_PATCH):
+                    raise
+                # The explanation is advisory: close its step as SKIPPED and go on to the verdict (B1-07).
+                explained = await self._call(DETERMINISTIC_SKIP_EXPLAIN, explain_ref, RunSnapshot)
             return True, explained.status if explained.terminal else None
         done: RunSnapshot = await self._call(FINISH, ref, RunSnapshot)
         return True, done.status if done.terminal else None

@@ -20,6 +20,7 @@ from temporalio.worker import Worker
 
 from relayforge.application.connectors.capabilities import CapabilityService
 from relayforge.application.provisioning import settlement_workflow as flow
+from relayforge.application.shadow.plan import exact_field_rules
 from relayforge.infrastructure.credentials import FileSecretResolver
 from relayforge.infrastructure.db.capability_store import PgCapabilityStore
 from relayforge.infrastructure.outbox.gateway import TemporalGateway
@@ -42,7 +43,7 @@ from relayforge.worker.workflows.validation import WORKFLOWS as VALIDATION_WORKF
 PERMS = (
     "run:create", "run:read", "run:steer", "run:cancel", "run:revoke_capability", "run:adjust_budget",
     "connector:read", "connector:write", "connector:validate", "capability:read", "grant:read", "grant:write",
-    "contract:read", "contract:write", "contract:publish", "policy:read", "policy:write", "artifact:read",
+    "contract:read", "contract:write", "contract:publish", "policy:read", "policy:write", "privacy:read", "privacy:write", "artifact:read",
     "audit:read",
 )  # fmt: skip
 ROOT_NAME = flow.ROOT_NAME
@@ -176,6 +177,17 @@ def create_policy(http: httpx.Client, w: SimpleNamespace, caps: dict[str, uuid.U
     return uuid.UUID(r.json()["id"])
 
 
+def create_privacy(http: httpx.Client, w: SimpleNamespace, graph: dict[str, Any]) -> uuid.UUID:
+    """An approved privacy version that carries the exact-field rules of the graph (the publication gate)."""
+    body = flow.privacy_body()
+    exact = (graph.get("deterministic") or {}).get("exact_fields") or []
+    body["name"] = f"journey-privacy-{uuid.uuid4().hex[:6]}"
+    body["classification_rules"] = [body["classification_rules"][0], *exact_field_rules(exact, "INTERNAL")]
+    r = http.post("/v1/privacy-policies", json=body, headers={**w.headers, **idem()})
+    assert r.status_code == 201, r.text
+    return uuid.UUID(r.json()["id"])
+
+
 def grant_reads(http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace) -> list[uuid.UUID]:
     ids = []
     for name, cap in registered.capability.items():
@@ -192,13 +204,15 @@ def grant_reads(http: httpx.Client, w: SimpleNamespace, registered: SimpleNamesp
 
 def draft_contract(
     http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
-    name: str = "settlement-reconciliation",
+    name: str = "settlement-reconciliation", budgets: dict[str, int] | None = None,
 ) -> tuple[dict[str, Any], str]:  # fmt: skip
     """POST /v1/contracts (API-021). Returns the contract and the content hash of its draft."""
     s = w.seed
     draft = flow.contract_draft(list(registered.capability.values()), prompt=s.prompt, profile=s.profile,
-                                policy=policy, privacy=s.privacy)
+                                policy=policy, privacy=create_privacy(http, w, graph))
     draft["step_graph"] = graph
+    if budgets:
+        draft["budgets"] = {**draft["budgets"], **budgets}
     r = http.post("/v1/contracts", json={"name": name, "draft": draft}, headers={**w.headers, **idem()})
     assert r.status_code == 201, r.text
     contract = r.json()
@@ -218,10 +232,10 @@ def publish_request(http: httpx.Client, w: SimpleNamespace, contract: dict[str, 
 
 def publish_contract(
     http: httpx.Client, w: SimpleNamespace, registered: SimpleNamespace, policy: uuid.UUID, graph: dict[str, Any],
-    name: str = "settlement-reconciliation",
+    name: str = "settlement-reconciliation", budgets: dict[str, int] | None = None,
 ) -> uuid.UUID:  # fmt: skip
     """Draft and publish a contract over HTTP. The draft revision id is the published revision id."""
-    contract, content_hash = draft_contract(http, w, registered, policy, graph, name)
+    contract, content_hash = draft_contract(http, w, registered, policy, graph, name, budgets)
     published = publish_request(http, w, contract, content_hash)
     assert published.status_code == 201, published.text
     return uuid.UUID(contract["draft_revision_id"])

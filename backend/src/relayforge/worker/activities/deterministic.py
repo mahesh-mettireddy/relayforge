@@ -43,14 +43,27 @@ from relayforge.application.ports.secrets import SecretResolver
 from relayforge.application.ports.types import ReadCall, ReadResult
 from relayforge.application.shadow import CapabilityRef, Outcome, ShadowSpec, candidate_arguments, run_shadow
 from relayforge.application.shadow.compare import ShadowInputError
-from relayforge.application.shadow.plan import PlanInvalid, is_deterministic, parse_plan
+from relayforge.application.shadow.plan import (
+    MIXED_MODE,
+    PlanInvalid,
+    is_deterministic,
+    mixed_mode_reason,
+    parse_plan,
+)
 from relayforge.domain.ids import PrincipalId, TenantContext, TenantId
 from relayforge.domain.run import TERMINAL, RunStatus
 from relayforge.domain.values import RunMode
 from relayforge.forge.errors import ForgeError
 from relayforge.forge.registry import ForgeRegistry, ReadAuthorization
 from relayforge.infrastructure.db.tenant_context import tenant_transaction
-from relayforge.infrastructure.shadow.store import Stored, get_artifact, put_artifact, strictest
+from relayforge.infrastructure.shadow.store import (
+    ArtifactCorrupt,
+    Stored,
+    artifact_id,
+    get_artifact,
+    put_artifact,
+    strictest,
+)
 from relayforge.worker.activities import run_db
 from relayforge.worker.activities.run_db import Conn
 from relayforge.worker.activities.run_lifecycle import ReadStepResult, RunActivities, _try_reserve
@@ -60,6 +73,7 @@ from relayforge.worker.activities.shadow_explain import ExplainInput, ShadowExpl
 from relayforge.worker.workflows.run import (
     DETERMINISTIC_EXPLAIN,
     DETERMINISTIC_PLAN,
+    DETERMINISTIC_SKIP_EXPLAIN,
     DeterministicReply,
     PlanOutcome,
     RunRef,
@@ -150,6 +164,11 @@ class DeterministicStepExecutor:
             # Code, run id and the error text only. Forge messages never carry credentials or data.
             log.warning("deterministic step %s of run %s failed: %s (%s)", role, run_id, _code(err), err)
             return ReadStepResult(False, _code(err))
+        except (ArtifactCorrupt, KeyError, TypeError, ValueError, StopIteration, AssertionError) as err:
+            # Stored state that cannot be used never gets better by trying again (B1-03): a typed failure.
+            code = "ARTIFACT_CORRUPT" if isinstance(err, ArtifactCorrupt) else "STORED_INPUT_INVALID"
+            log.warning("step %s of run %s failed: %s (%s)", role, run_id, code, type(err).__name__)
+            return ReadStepResult(False, code)
         return ReadStepResult(False, "DETERMINISTIC_ROLE_UNKNOWN")
 
     # ------------------------------------------------------------------ INPUTS
@@ -193,7 +212,7 @@ class DeterministicStepExecutor:
                 c, tid, rid, sid, "shadow:inputs", "shadow.inputs_read", None, {"artifacts": summary}
             ),
         )
-        return ReadStepResult(True, output_bytes=sum(s.byte_size for s in got.values()))
+        return ReadStepResult(True, output_bytes=sum(s.byte_size for s in got.values()), tool_calls=len(got))
 
     # ------------------------------------------------------------------ COMPUTE
     async def _compute(self, b: Binding, forge: ForgeRegistry, sid: uuid.UUID) -> ReadStepResult:
@@ -202,15 +221,20 @@ class DeterministicStepExecutor:
             tid, lambda c: (
                 get_artifact(c, tid, rid, CANDIDATE),
                 {n: get_artifact(c, tid, rid, f"input.{n}") for n in INPUT_NAMES},
+                _inputs_class(c, tid, rid),
             ),
         )  # fmt: skip
         if stored[0] is not None:
-            return ReadStepResult(True, output_bytes=stored[0].byte_size)
-        inputs = stored[1]
+            return ReadStepResult(
+                True, output_bytes=stored[0].byte_size, tool_calls=int(stored[0].doc.get("reads", 1))
+            )
+        inputs, derived = stored[1], stored[2]
         left, ledger = inputs["left"], inputs["ledger"]
         if left is None or ledger is None:
             return ReadStepResult(False, "INPUTS_MISSING")
-        match = next(c for c in b.capabilities if c.capability_id == spec.match_cap.capability_id)
+        match = next((c for c in b.capabilities if c.capability_id == spec.match_cap.capability_id), None)
+        if match is None:  # a StopIteration inside a coroutine would surface as RuntimeError
+            return ReadStepResult(False, "CAPABILITY_NOT_BOUND")
         base: dict[str, Any] = {
             "kind": "shadow_candidate",
             "capability_id": str(match.capability_id),
@@ -220,9 +244,11 @@ class DeterministicStepExecutor:
             "step_id": str(sid),
             "input_artifacts": {n: _hash(s) for n, s in inputs.items()},
         }
+        reads = 0
         try:
             args = candidate_arguments(spec, left.doc["data"]["text"], ledger.doc["data"]["rows"])
             args_sha = sha256_of(args)
+            reads = 1
             res = await forge.read(
                 _ctx(b, sid),
                 _call(spec.match_cap, args, spec),
@@ -236,8 +262,9 @@ class DeterministicStepExecutor:
             if _code(err) in ("POLICY_DENIED", "PRIVACY_BLOCKED"):
                 raise
             doc = {**base, "status": "FAILED", "code": _code(err)}
+        doc["reads"] = reads  # the reads that were made, charged as TOOL_CALLS
         saved = await self._tx(
-            tid, lambda c: put_artifact(c, tid, rid, b.principal_id, CANDIDATE, "REPORT", doc, "CONFIDENTIAL")
+            tid, lambda c: put_artifact(c, tid, rid, b.principal_id, CANDIDATE, "REPORT", doc, derived)
         )
         counts = (saved.doc.get("result") or {}).get("counts")
         await self._tx(
@@ -249,17 +276,21 @@ class DeterministicStepExecutor:
                  "counts": counts},
             ),
         )  # fmt: skip
-        return ReadStepResult(True, output_bytes=saved.byte_size)
+        made = int(saved.doc.get("reads", reads))
+        return ReadStepResult(True, output_bytes=saved.byte_size, tool_calls=made)
 
     # ------------------------------------------------------------------ COMPARE
     async def _compare(self, b: Binding, forge: ForgeRegistry, sid: uuid.UUID) -> ReadStepResult:
         spec, tid, rid = b.spec, b.tenant_id, b.run_id
-        loaded = await self._tx(
+        loaded, derived = await self._tx(
             tid,
-            lambda c: {
-                n: get_artifact(c, tid, rid, n)
-                for n in (*(f"input.{x}" for x in INPUT_NAMES), CANDIDATE, REPORT)
-            },
+            lambda c: (
+                {
+                    n: get_artifact(c, tid, rid, n)
+                    for n in (*(f"input.{x}" for x in INPUT_NAMES), CANDIDATE, REPORT)
+                },
+                _inputs_class(c, tid, rid, CANDIDATE),
+            ),
         )
         if loaded[REPORT] is not None:
             return _verdict(loaded[REPORT].doc["report"]["outcome"], loaded[REPORT].byte_size)  # type: ignore[union-attr]
@@ -283,7 +314,7 @@ class DeterministicStepExecutor:
             "report": body,
         }  # fmt: skip
         saved = await self._tx(
-            tid, lambda c: put_artifact(c, tid, rid, b.principal_id, REPORT, "REPORT", doc, "CONFIDENTIAL")
+            tid, lambda c: put_artifact(c, tid, rid, b.principal_id, REPORT, "REPORT", doc, derived)
         )
         outcome = saved.doc["report"]["outcome"]
         reasons = ",".join(saved.doc["report"]["reason_codes"])
@@ -318,6 +349,20 @@ def _code(err: ForgeError) -> str:
 
 def _ctx(b: Binding, sid: uuid.UUID) -> TenantContext:
     return TenantContext(TenantId(b.tenant_id), PrincipalId(b.principal_id), f"deterministic:{sid}")
+
+
+def _inputs_class(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, *extra: str) -> str:
+    """The strictest classification of the stored inputs (and of `extra` artifacts), at least CONFIDENTIAL. A
+    derived artifact is never less sensitive than what it was computed from (B1-06). Nothing found gives
+    RESTRICTED."""
+    ids = [artifact_id(tid, rid, n) for n in (*(f"input.{x}" for x in INPUT_NAMES), *extra)]
+    found = [
+        r[0]
+        for r in conn.execute(
+            "SELECT sensitivity FROM artifacts WHERE tenant_id = %s AND id = ANY(%s)", (tid, ids)
+        ).fetchall()
+    ]
+    return strictest("CONFIDENTIAL", *found) if found else "RESTRICTED"
 
 
 def _classification(cap: BoundCapability) -> str:
@@ -401,17 +446,21 @@ class DeterministicActivities:
 
         def work(conn: Conn, tid: uuid.UUID) -> DeterministicReply:
             row = run_db.load_run(conn, tid, rid, lock=True)
-            graph = conn.execute(
-                "SELECT rev.step_graph FROM runs r JOIN contract_revisions rev ON rev.tenant_id = r.tenant_id"
-                " AND rev.id = r.contract_revision_id WHERE r.tenant_id = %s AND r.id = %s",
+            graph, approval_policy = conn.execute(
+                "SELECT rev.step_graph, rev.approval_policy FROM runs r JOIN contract_revisions rev"
+                " ON rev.tenant_id = r.tenant_id AND rev.id = r.contract_revision_id"
+                " WHERE r.tenant_id = %s AND r.id = %s",
                 (tid, rid),
-            ).fetchone()[0]
+            ).fetchone()
             if not is_deterministic(graph):
                 return DeterministicReply(row.snapshot(), "planner")
             if row.status in TERMINAL:
                 return DeterministicReply(row.snapshot(), "deterministic")
             try:
                 plan = parse_plan(graph)
+                mixed = mixed_mode_reason(graph, approval_policy)
+                if mixed:
+                    raise PlanInvalid("DETERMINISTIC_PLAN_INVALID", f"{MIXED_MODE}: {mixed}")
             except PlanInvalid as exc:
                 return DeterministicReply(
                     run_db.fail(conn, row, exc.code, "deterministic_plan_invalid").snapshot(), "deterministic"
@@ -484,10 +533,15 @@ class DeterministicActivities:
         if self._explain is None:
             status, call_id = "EXPLANATION_UNAVAILABLE", None
         else:
-            out = await self._explain.run(
-                ExplainInput(ref.tenant_id, ref.run_id, ref.step_id, f"explain:{sid}", report, str(principal))
-            )
-            status, call_id = out.status, out.model_call_id
+            try:
+                request = ExplainInput(
+                    ref.tenant_id, ref.run_id, ref.step_id, f"explain:{sid}", report, str(principal)
+                )
+                out = await self._explain.run(request)
+                status, call_id = out.status, out.model_call_id
+            except Exception as exc:  # advisory step: an unavailable model never fails the run (B1-07)
+                log.warning("explanation of run %s failed: %s", rid, type(exc).__name__)
+                status, call_id = "EXPLANATION_UNAVAILABLE", None
 
         def finish(conn: Conn, tid: uuid.UUID) -> RunSnapshot:
             row = run_db.load_run(conn, tid, rid, lock=True)
@@ -510,6 +564,33 @@ class DeterministicActivities:
             return row.snapshot()
 
         return await self._tx(ref.tenant_id, finish)
+
+    @activity.defn(name=DETERMINISTIC_SKIP_EXPLAIN)
+    async def skip_explain(self, ref: StepRef) -> RunSnapshot:
+        """The explanation activity failed after its retries. The advisory step ends SKIPPED with the reason
+        and the run goes on to its verdict (B1-07). Runs once per step: a repeat finds the step closed."""
+        rid, sid = uuid.UUID(ref.run_id), uuid.UUID(ref.step_id)
+
+        def work(conn: Conn, tid: uuid.UUID) -> RunSnapshot:
+            row = run_db.load_run(conn, tid, rid, lock=True)
+            step = conn.execute(
+                "SELECT state FROM steps WHERE tenant_id = %s AND run_id = %s AND id = %s FOR UPDATE",
+                (tid, rid, sid),
+            ).fetchone()
+            if row.status is not RunStatus.PLANNING or step is None or step[0] not in ("PENDING", "ACTIVE"):
+                return row.snapshot()
+            status = "EXPLANATION_UNAVAILABLE"
+            if step[0] == "ACTIVE":  # the reservation of the attempt is settled as unknown usage
+                outcome = PlanOutcome(str(tid), str(rid), str(sid), status, False, None)
+                RunActivities._settle_plan(conn, tid, rid, sid, outcome)
+            RunActivities._mark(conn, tid, sid, "SKIPPED")
+            record_once(
+                conn, tid, rid, sid, "shadow:explanation", "shadow.explanation", status,
+                {"status": status, "model_call_id": None, "advisory": True, "changes_outcome": False},
+            )  # fmt: skip
+            return run_db.load_run(conn, tid, rid).snapshot()
+
+        return await self._tx(ref.tenant_id, work)
 
 
 def _create_steps(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, explain: bool) -> None:
@@ -553,4 +634,4 @@ def _create_steps(conn: Conn, tid: uuid.UUID, rid: uuid.UUID, explain: bool) -> 
 
 
 def deterministic_activity_functions(a: DeterministicActivities) -> list[Callable[..., object]]:
-    return [a.plan, a.explain]
+    return [a.plan, a.explain, a.skip_explain]

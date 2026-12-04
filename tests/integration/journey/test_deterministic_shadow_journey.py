@@ -216,7 +216,11 @@ async def test_run_executes_deterministically_and_matches_the_independent_oracle
         FIXTURE.write_text(history + "\n", encoding="utf-8")
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
-    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (2, 0) and budgets["MODEL_CALLS"] == (0, 0)
+    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (5, 0) and budgets["MODEL_CALLS"] == (0, 0)
+    sens = dict(admin_rows(env, "SELECT original_name, sensitivity FROM artifacts WHERE source_run_id = %s", (run,)))
+    inputs = {v for k, v in sens.items() if k.startswith("input.")}
+    assert len(inputs) >= 1 and "RESTRICTED" not in inputs  # the example manifests declare INTERNAL
+    assert sens["candidate.json"] == sens["comparison.report.json"] == "CONFIDENTIAL"  # B1-06: never below inputs
     print("JOURNEY_RESULT", json.dumps({  # measured values, shown with pytest -s
         "outcome": report["outcome"], "compared_keys": report["compared_keys"], "agreed_keys": report["agreed_keys"],
         "disagreements": len(report["disagreements"]), "candidate_counts": report["candidate_counts"],
@@ -300,7 +304,7 @@ async def test_a_worker_killed_mid_run_resumes_without_a_second_write_or_charge(
     assert audit.count("shadow.inputs_read") == 1 and audit.count("shadow.compared") == 1
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
-    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (2, 0)  # each step charged once
+    assert budgets["STEPS"] == (3, 0) and budgets["TOOL_CALLS"] == (5, 0)  # four INPUTS reads and one COMPUTE read, each charged once
     assert planner.calls == 0
 
 
@@ -353,6 +357,37 @@ async def test_publication_refuses_an_invalid_deterministic_plan(env, journey, h
                               profile=journey.w.seed.profile, policy=journey.policy, privacy=journey.w.seed.privacy),
         "step_graph": missing}}, headers={**journey.w.headers, **idem()})
     assert again.status_code == 422, again.text
+
+
+async def test_publication_refuses_unapproved_exact_fields_and_mixed_mode(env, journey, http) -> None:  # type: ignore[no-untyped-def]
+    """B2-01, B2-04, B1-01: a container name, an exact field without a privacy rule and a mixed contract."""
+    w, reg, policy = journey.w, journey.registered, journey.policy
+
+    def refused(graph: dict[str, Any], name: str) -> set[str]:
+        contract, content_hash = draft_contract(http, w, reg, policy, graph, name)
+        r = publish_request(http, w, contract, content_hash)
+        assert r.status_code == 422, r.text
+        return {e["code"] for e in r.json()["field_errors"]}
+
+    container = step_graph()
+    container["deterministic"]["exact_fields"] = [*container["deterministic"]["exact_fields"], "rows"]
+    assert refused(container, "exact-rows") == {"DETERMINISTIC_PLAN_INVALID"}
+    mixed = step_graph()
+    mixed["steps"] = [{"step_key": "send", "title": "send", "depends_on": [], "capability_ids": []}]
+    assert refused(mixed, "mixed-steps") == {"DETERMINISTIC_PLAN_INVALID"}
+    # the privacy version of the seed has no rule for the declared names
+    s = w.seed
+    draft = flow.contract_draft(list(reg.capability.values()), prompt=s.prompt, profile=s.profile,
+                                policy=policy, privacy=s.privacy)
+    draft["step_graph"] = step_graph()
+    created = http.post("/v1/contracts", json={"name": "unapproved-exact", "draft": draft},
+                        headers={**w.headers, **idem()})
+    assert created.status_code == 201, created.text
+    contract = created.json()
+    rev = http.get(f"/v1/contracts/{contract['id']}/revisions/{contract['draft_revision_id']}", headers=w.headers)
+    r = publish_request(http, w, contract, rev.json()["content_hash"])
+    assert r.status_code == 422, r.text
+    assert {e["code"] for e in r.json()["field_errors"]} == {"EXACT_FIELDS_NOT_APPROVED"}
 
 
 async def test_a_deterministic_contract_with_an_invalid_plan_fails_closed(  # type: ignore[no-untyped-def]
@@ -454,3 +489,38 @@ async def test_the_optional_explanation_reports_model_unavailable_and_changes_no
     budgets = {r[0]: (r[1], r[2]) for r in admin_rows(
         env, "SELECT kind, consumed, reserved FROM run_budgets WHERE run_id = %s", (run,))}
     assert budgets["STEPS"] == (4, 0) and budgets["MODEL_CALLS"] == (0, 0)
+
+
+class Exploding:
+    """The explanation port raises, as a transport or database error would (B1-07)."""
+
+    async def run(self, inp: Any) -> Any:
+        raise ConnectionError("gateway down")
+
+
+async def test_a_failing_explanation_skips_its_step_and_the_run_completes(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    graph = step_graph()
+    graph["deterministic"]["explain"] = True
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, graph, name="explain-fails")
+    run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
+                             secret_dir, file_root, privacy, CountingPlanner(), explain=Exploding())
+    assert status == "COMPLETED"
+    assert _states(env, run)[-1] == ("PLAN", "SKIPPED", "EXPLAIN")
+    row = admin_rows(env, "SELECT reason_code FROM audit_events WHERE run_id = %s AND event_type = 'shadow.explanation'",
+                     (run,))
+    assert row == [("EXPLANATION_UNAVAILABLE",)]
+
+
+async def test_tool_calls_are_charged_per_read_and_the_budget_stops_the_fourth(  # type: ignore[no-untyped-def]
+    env, journey, http, client, secret_dir, file_root, privacy
+) -> None:
+    """B1-04: INPUTS makes four reads, so a limit of 3 refuses the step before any input is stored."""
+    rev = publish_contract(http, journey.w, journey.registered, journey.policy, step_graph(),
+                           name="tool-limit", budgets={"TOOL_CALLS": 3})
+    run, status = await _run(http, client, env, SimpleNamespace(**{**vars(journey), "contract_rev": rev}),
+                             secret_dir, file_root, privacy, CountingPlanner())
+    assert status == "FAILED"
+    assert admin_rows(env, "SELECT status_reason FROM runs WHERE id = %s", (run,)) == [("BUDGET_EXHAUSTED",)]
+    assert admin_rows(env, "SELECT count(*) FROM artifacts WHERE source_run_id = %s", (run,)) == [(0,)]

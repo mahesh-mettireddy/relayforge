@@ -12,7 +12,7 @@ here, and the file adapter confines every path again.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -35,6 +35,17 @@ _FORMAT_FIELDS = (
     "matched_category",
 )
 MAX_ROWS_LIMIT = 50_000
+# Names that can never be declared exact (B2-01): a container holds many fields, and a free-text field is the
+# reason the filter exists. The check is on the lower-cased name.
+_CONTAINER_NAMES = frozenset({
+    "rows", "row", "entries", "items", "data", "result", "results", "records", "columns", "inputs", "rules",
+    "exceptions", "counts", "spec", "payload", "body",
+})  # fmt: skip
+_FREE_TEXT_NAMES = frozenset({
+    "memo", "note", "notes", "comment", "comments", "description", "text", "name", "email", "phone",
+    "address", "narrative", "remark", "remarks", "message", "free_text", "title", "subject",
+})  # fmt: skip
+MIXED_MODE = "MIXED_MODE"
 
 
 class PlanInvalid(ValueError):
@@ -79,9 +90,49 @@ def is_deterministic(step_graph: Any) -> bool:
     )
 
 
+EXACT_FIELD_ENTITY = "EXACT_FIELD"
+
+
+def exact_field_rules(names: Iterable[str], data_class: str) -> list[dict[str, str]]:
+    """The privacy-version classification rules that approve exact fields, one per name (B2-04)."""
+    return [
+        {"rule_id": f"exact-field:{n}", "entity_type": EXACT_FIELD_ENTITY, "field": n,
+         "data_class": data_class, "handling": "ALLOW"}
+        for n in names
+    ]  # fmt: skip
+
+
+def unapproved_exact_fields(names: Iterable[str], rules: Any) -> list[str]:
+    """The declared names that no ALLOW rule of the privacy version's `classification_rules` approves."""
+    approved = {
+        r.get("field")
+        for r in (rules if isinstance(rules, list) else [])
+        if isinstance(r, dict) and r.get("entity_type") == EXACT_FIELD_ENTITY and r.get("handling") == "ALLOW"
+    }
+    return sorted(n for n in names if n not in approved)
+
+
+def mixed_mode_reason(step_graph: Any, approval_policy: Any) -> str | None:
+    """Why a deterministic contract also asks for something only the planner path provides, or None.
+
+    A deterministic contract has no planner steps, no planning context and no approval requirement: the
+    mode never runs them, so accepting them would silently drop what the author asked for (B1-01)."""
+    if isinstance(step_graph, dict):
+        if step_graph.get("steps"):
+            return "the contract carries planner steps"
+        if step_graph.get("context"):
+            return "the contract carries a planning context"
+    if isinstance(approval_policy, dict) and any(v is not None for v in approval_policy.values()):
+        return "the contract carries an approval policy requirement"
+    return None
+
+
 def parse_plan(step_graph: Any) -> DeterministicPlan:
     if not isinstance(step_graph, dict) or step_graph.get("execution_mode") != EXECUTION_MODE:
         raise _fail("the contract does not declare the deterministic execution mode")
+    reason = mixed_mode_reason(step_graph, None)
+    if reason:
+        raise _fail(f"{MIXED_MODE}: {reason}")
     block = step_graph.get("deterministic")
     if not isinstance(block, dict):
         raise _fail("the deterministic block is missing")
@@ -138,6 +189,9 @@ def parse_plan(step_graph: Any) -> DeterministicPlan:
     if not isinstance(exact, list) or len(set(exact)) != len(exact) or len(exact) > 100:
         raise _fail("exact_fields is a list of unique names")
     exact_fields = tuple(_text(f, "exact_fields") for f in exact)
+    refused = sorted(f for f in exact_fields if f.strip().lower() in _CONTAINER_NAMES | _FREE_TEXT_NAMES)
+    if refused:
+        raise _fail("exact_fields names a container or a free-text field: " + ", ".join(refused))
     query = block.get("query")
     if not isinstance(query, str) or not _KEY.match(query):
         raise _fail("query names an approved named query")
