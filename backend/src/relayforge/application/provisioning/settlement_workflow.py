@@ -55,6 +55,9 @@ CONTRACT_NAME = "settlement-reconciliation"
 POLICY_NAME = "settlement-reconciliation-shadow-read"
 PRIVACY_NAME = "settlement-reconciliation-privacy"
 PROFILE_NAME = "settlement-reconciliation-model"
+GEMINI_PROFILE_NAME = "settlement-reconciliation-gemini-advisory"
+GEMINI_CONTRACT_NAME = "settlement-reconciliation-gemini-advisory"
+GEMINI_MODEL_ID = "gemini-3.1-flash-lite"
 PROMPT_NAME = "settlement-reconciliation-explanation"
 PROMPT_TEXT = (
     "Explain, in two plain sentences, why the listed settlement records have no matching ledger entry. "
@@ -125,7 +128,7 @@ def connector_bodies(
     }  # fmt: skip
 
 
-def step_graph() -> dict[str, Any]:
+def step_graph(*, explain: bool = False) -> dict[str, Any]:
     """The deterministic plan of the contract (`application/shadow/plan.py` parses it again at run time)."""
     return {
         "execution_mode": "deterministic",
@@ -136,7 +139,7 @@ def step_graph() -> dict[str, Any]:
             "baseline_format": {"category_map": dict(CATEGORY_MAP)},
             "digest_fields": list(DIGEST_FIELDS),
             "key_field": "trade_ref", "amount_field": "amount", "currency_field": "currency",
-            "tolerance": "0", "max_rows": 1000, "explain": False,
+            "tolerance": "0", "max_rows": 1000, "explain": explain,
             "exact_fields": list(EXACT_FIELDS),
         },
     }  # fmt: skip
@@ -180,12 +183,14 @@ def privacy_body() -> dict[str, Any]:
     }  # fmt: skip
 
 
-def model_profile_body() -> dict[str, Any]:
-    """Used only by the optional AI explanation step. No key is provisioned, so that step ends
-    MODEL_UNAVAILABLE and never changes a result."""
+def model_profile_body(*, gemini: bool = False) -> dict[str, Any]:
+    """Select recorded provider metadata. Credentials belong to the gateway deployment."""
     return {
-        "name": PROFILE_NAME, "provider": "anthropic", "model_id": "unconfigured",
-        "capabilities": {"structured_output": True}, "context_limit_tokens": 8000, "max_output_tokens": 1000,
+        "name": GEMINI_PROFILE_NAME if gemini else PROFILE_NAME,
+        "provider": "google" if gemini else "anthropic",
+        "model_id": GEMINI_MODEL_ID if gemini else "unconfigured",
+        "capabilities": {"structured_output": True},
+        "context_limit_tokens": 4096 if gemini else 8000, "max_output_tokens": 512 if gemini else 1000,
         "tokenizer_strategy": "approx", "allowed_destination_class": "INTERNAL",
         "secret_ref": {"provider": "env", "ref": "RELAYFORGE_MODEL_API_KEY"},
     }  # fmt: skip
@@ -198,16 +203,20 @@ def contract_draft(
     profile: UUID | str,
     policy: UUID | str,
     privacy: UUID | str,
+    gemini: bool = False,
 ) -> dict[str, Any]:
     """`ContractDraft` of the settlement reconciliation."""
+    budgets = dict(BUDGETS)
+    if gemini:
+        budgets.update(TOKENS=4096, MODEL_CALLS=1)
     return {
         "input_schema": {
             "type": "object", "required": list(BUSINESS_DATE_FILES), "additionalProperties": False,
             "properties": {k: {"type": "string", "maxLength": 255} for k in BUSINESS_DATE_FILES},
         },
-        "output_schema": {"type": "object"}, "business_assertions": {}, "budgets": dict(BUDGETS),
+        "output_schema": {"type": "object"}, "business_assertions": {}, "budgets": budgets,
         "default_mode": "shadow", "approval_policy": {}, "evaluation_requirements": {},
-        "step_graph": step_graph(), "capability_ids": [str(c) for c in capability_ids],
+        "step_graph": step_graph(explain=gemini), "capability_ids": [str(c) for c in capability_ids],
         "prompt_version_id": str(prompt), "model_profile_id": str(profile), "policy_version_id": str(policy),
         "privacy_version_id": str(privacy),
     }  # fmt: skip
