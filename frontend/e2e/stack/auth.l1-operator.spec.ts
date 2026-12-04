@@ -87,6 +87,7 @@ if (phase) {
 
     await page.getByRole("link", { name: "Open Context Inspector" }).click();
     const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
+    await provenance.getByText("Input hashes", { exact: true }).click();
     expect(Object.keys(comparison.input_artifacts).sort()).toEqual(["baseline", "ledger", "left", "snapshot"]);
     for (const [name, source] of Object.entries(comparison.input_artifacts)) {
       await expect(provenance.getByRole("link", { name, exact: true }))
@@ -105,7 +106,9 @@ if (phase) {
     expect(evaluation.contract_revision_id).toBe(persistedRun.contract_revision_id);
     expect(["COMPLETED", "INCONCLUSIVE"]).toContain(evaluation.state);
     await page.goto(`/evaluations?tab=report&run=${evalId}`);
-    await expect(page.getByRole("tabpanel", { name: "Report" }).getByText(evaluation.dataset_hash, { exact: true })).toBeVisible();
+    const reportPanel = page.getByRole("tabpanel", { name: "Report" });
+    await reportPanel.getByText("Evaluation ID and evidence hashes", { exact: true }).click();
+    await expect(reportPanel.getByText(evaluation.dataset_hash, { exact: true })).toBeVisible();
 
     const auditor = process.env.E2E_AUDITOR_USER;
     const password = process.env.E2E_AUDITOR_PASSWORD;

@@ -1,11 +1,17 @@
+import { CircleAlert, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 
 /** Cross-cutting page states from UI_UX_SPEC section 5. */
 function Panel({ title, children, role }: { title: string; children?: ReactNode; role?: "status" | "alert" }) {
   return (
-    <section role={role} className="rounded-md border border-line bg-surface p-6">
-      <h2 className="text-base font-semibold">{title}</h2>
-      {children ? <div className="mt-2 text-muted">{children}</div> : null}
+    <section role={role} className="console-empty">
+      <span className="console-empty-icon">
+        {role === "alert" ? <CircleAlert aria-hidden="true" size={18} /> : <Inbox aria-hidden="true" size={18} />}
+      </span>
+      <div className="min-w-0">
+        <h2 className="font-semibold">{title}</h2>
+        {children ? <div className="mt-1 text-sm text-muted">{children}</div> : null}
+      </div>
     </section>
   );
 }

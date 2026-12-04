@@ -41,7 +41,7 @@ export function DataTable<T>({
   if (data.length === 0) return <EmptyState title={emptyTitle} {...(emptyReason ? { reason: emptyReason } : {})} />;
 
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
+    <div className="console-table overflow-x-auto rounded-md border border-line bg-surface">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-raised">
@@ -53,7 +53,7 @@ export function DataTable<T>({
                   <th
                     key={h.id}
                     scope="col"
-                    className="px-3 py-2 font-semibold"
+                    className="px-4 py-3 text-xs font-semibold text-muted"
                     aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : h.column.getCanSort() ? "none" : undefined}
                   >
                     {h.isPlaceholder ? null : h.column.getCanSort() ? (
@@ -78,7 +78,7 @@ export function DataTable<T>({
               {...(onRowActivate ? { onClick: () => onRowActivate(row.original) } : {})}
             >
               {row.getVisibleCells().map((c) => (
-                <td key={c.id} className="px-3 py-2">
+                <td key={c.id} className="px-4 py-2.5 align-top">
                   {flexRender(c.column.columnDef.cell, c.getContext())}
                 </td>
               ))}

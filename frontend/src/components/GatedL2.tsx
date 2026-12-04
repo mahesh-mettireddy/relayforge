@@ -11,7 +11,7 @@ export function useL2Gated(): boolean {
 /** The label shown where an L2 feature (approval decisions, governed execution, activation publish) would appear. */
 export function GatedL2({ feature }: { feature?: string }) {
   return (
-    <p data-testid="l2-gated" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+    <p data-testid="l2-gated" className="console-gate mt-2 flex flex-wrap items-center gap-2 text-sm">
       <StatusBadge status="gated" />
       <span>{feature ? `${feature}. ` : ""}Gated: {L2_GATED_TEXT}.</span>
     </p>

@@ -75,6 +75,7 @@ test("shadow settlement: the UI displays the comparison persisted by the complet
     expect(inputs.length, "the comparison must record its input artifacts").toBeGreaterThan(0);
     await page.goto(`/runs/${encodeURIComponent(id!)}/context`);
     const provenance = page.getByRole("region", { name: "Deterministic input provenance" });
+    await provenance.getByText("Input hashes", { exact: true }).click();
     for (const [name, input] of inputs) {
       await expect(provenance.getByRole("link", { name, exact: true }))
         .toHaveAttribute("href", `/v1/artifacts/${input.artifact_id}?download=true`);

@@ -15,12 +15,12 @@ export function Tabs({ items, label, defaultId, value, onValueChange }: { items:
       {...(value !== undefined ? { value } : { defaultValue: defaultId ?? first })}
       {...(onValueChange ? { onValueChange } : {})}
     >
-      <RadixTabs.List aria-label={label} className="flex flex-wrap gap-1 border-b border-line">
+      <RadixTabs.List aria-label={label} className="console-tabs flex flex-wrap gap-1">
         {items.map((t) => (
           <RadixTabs.Trigger
             key={t.id}
             value={t.id}
-            className="min-h-8 rounded-t-md border border-transparent px-3 data-[state=active]:border-line data-[state=active]:bg-raised data-[state=active]:font-semibold"
+            className="console-tab min-h-9 rounded-md px-3 text-sm font-medium"
           >
             {t.label}
           </RadixTabs.Trigger>

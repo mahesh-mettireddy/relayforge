@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useApiQuery } from "../../api/hooks";
+import { TechnicalDetails } from "../../components/EvidenceSummary";
 import { DataTable } from "../../components/DataTable";
 import { KeyValue } from "../../components/KeyValue";
 import { PageHeader } from "../../components/PageHeader";
@@ -243,29 +244,35 @@ function RunDetail({ id }: { id: string }) {
   const canReconcile = can("action:reconcile");
   return (
     <>
-      <PageHeader title={`Run ${id}`} breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: id }]} />
+      <PageHeader title="Run details" description="Inspect execution, reconciliation results and recorded evidence." breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: "Run details" }]} />
       <QueryBoundary query={query} endpoint="GET /v1/runs/{id}" label="Run">
         {(run) => (
           <>
-            <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="console-card mb-4 flex flex-wrap items-center gap-3">
               <RunStatusBadge run={run} />
-              <span className="text-sm text-muted">revision {run.revision}, event sequence {run.last_event_sequence}, projected <Time value={run.projected_at} /></span>
+              <span className="font-semibold">{run.goal}</span>
               <Link to={runPath(id, "mission")} className="underline">Open Mission Control</Link>
               <Link to={runPath(id, "context")} className="underline">Open Context Inspector</Link>
             </div>
-            <KeyValue
-              className="mb-4"
-              items={[
+            <div className="mb-4 space-y-3">
+              <KeyValue items={[
                 { label: "Mode", value: run.mode },
-                { label: "Goal", value: run.goal },
                 { label: "Status reason", value: run.status_reason ?? undefined },
-                { label: "Created", value: <Time value={run.created_at} /> },
-                { label: "Updated", value: <Time value={run.updated_at} /> },
-                { label: "Finished", value: run.terminal_at ? <Time value={run.terminal_at} /> : "Not finished" },
                 { label: "Pending commands", value: String(run.pending_command_count) },
                 { label: "Unresolved effects", value: String(run.unresolved_effect_count) },
-              ]}
-            />
+              ]} />
+              <TechnicalDetails label="Run ID, revision and timestamps">
+                <KeyValue items={[
+                  { label: "Run ID", value: id, mono: true },
+                  { label: "Revision", value: String(run.revision) },
+                  { label: "Event sequence", value: String(run.last_event_sequence) },
+                  { label: "Projected", value: <Time value={run.projected_at} /> },
+                  { label: "Created", value: <Time value={run.created_at} /> },
+                  { label: "Updated", value: <Time value={run.updated_at} /> },
+                  { label: "Finished", value: run.terminal_at ? <Time value={run.terminal_at} /> : "Not finished" },
+                ]} />
+              </TechnicalDetails>
+            </div>
             <Tabs
               label="Run detail"
               items={[

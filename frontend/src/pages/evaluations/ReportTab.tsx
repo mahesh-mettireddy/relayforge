@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useApiQuery } from "../../api/hooks";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/PageState";
+import { MetricCards, reportedFraction, TechnicalDetails } from "../../components/EvidenceSummary";
 import { KeyValue } from "../../components/KeyValue";
 import { ActivationPanel } from "./ActivationPanel";
 import { Gate } from "./Gate";
-import { parseReport, type CaseRow, type MetricRow, type Outcome, type Report } from "./lib";
+import { parseReport, type CaseRow, type MetricRow, type Outcome, type Report, toOutcome } from "./lib";
 import { ResultBadge } from "./ResultBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -25,14 +26,19 @@ function Counts({ r }: { r: Report }) {
       <h3 id="rep-sum-h" className="font-semibold">
         Summary
       </h3>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-6">
-        {items.map(([label, v]) => (
-          <div key={label} className="rounded-md border border-line p-2">
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="mono text-xl">{v === undefined ? "UNKNOWN" : v}</dd>
+      <MetricCards items={items.map(([label, value]) => ({
+        label, value,
+        ...(label === "Pass" ? { tone: "success" } : label === "Inconclusive" ? { tone: "waiting" } : {}),
+      }))} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {([{ label: "Passed", count: r.counts.pass, className: "" },
+          { label: "Inconclusive", count: r.counts.inconclusive, className: "console-meter-waiting" }]).map(({ label, count, className }) => (
+          <div key={label} className="console-card space-y-2">
+            <p className="font-medium">{label}: {reportedFraction(count, r.denominator) ? `${count} of ${r.denominator}` : "fraction UNKNOWN"}</p>
+            {reportedFraction(count, r.denominator) ? <progress className={`console-meter ${className}`} aria-label={`${label} cases`} value={count} max={r.denominator} /> : null}
           </div>
         ))}
-      </dl>
+      </div>
       <p className="text-sm text-muted">
         {r.counts.pass !== undefined && r.denominator !== undefined
           ? `${r.counts.pass} of ${r.denominator} eligible cases passed.`
@@ -64,15 +70,23 @@ export function ReportView({ report, runId }: { report: Report; runId: string })
   const failures = report.cases.filter((c) => c.outcome === "FAIL");
   return (
     <div className="space-y-6">
-      <KeyValue
-        items={[
-          { label: "Run ID", value: runId, mono: true },
-          { label: "State", value: report.state },
-          { label: "Kind", value: report.kind },
-          ...Object.entries(report.hashes).map(([k, v]) => ({ label: k, value: v, mono: true })),
-        ]}
-      />
+      <section aria-label="Evaluation verdict" className="console-card flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Evaluation verdict</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted">{report.kind ?? "UNKNOWN"}</span>
+          {report.state && toOutcome(report.state) === "UNKNOWN" && report.state !== "UNKNOWN"
+            ? <span className="console-badge rounded-full border px-2.5 text-xs">{report.state}</span>
+            : <ResultBadge outcome={toOutcome(report.state)} />}
+        </div>
+      </section>
       <Counts r={report} />
+      <ActivationPanel report={report} runId={runId} />
+      <TechnicalDetails label="Evaluation ID and evidence hashes">
+        <KeyValue items={[
+          { label: "Run ID", value: runId, mono: true },
+          ...Object.entries(report.hashes).map(([k, v]) => ({ label: k, value: v, mono: true })),
+        ]} />
+      </TechnicalDetails>
 
       <section aria-labelledby="rep-metrics-h">
         <h3 id="rep-metrics-h" className="mb-2 font-semibold">
@@ -147,7 +161,6 @@ export function ReportView({ report, runId }: { report: Report; runId: string })
         {report.limitations.length === 0 ? <p>UNKNOWN. The report did not list limitations.</p> : <ul className="ml-5 list-disc">{report.limitations.map((t) => <li key={t}>{t}</li>)}</ul>}
       </section>
 
-      <ActivationPanel report={report} runId={runId} />
     </div>
   );
 }

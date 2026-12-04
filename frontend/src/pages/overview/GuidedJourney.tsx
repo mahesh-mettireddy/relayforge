@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
 import { type ApiQueryResult, useApiQuery } from "../../api/hooks";
 import { GatedL2, useL2Gated } from "../../components/GatedL2";
@@ -39,12 +40,12 @@ function missing<D>(q: ApiQueryResult<D>, none: string): string | undefined {
 function Step({ n, title, why, to, linkText, q, children }: { n: number; title: string; why: string; to: string | undefined; linkText: string; q?: ApiQueryResult<unknown>; children: ReactNode }) {
   const loading = q?.isPending ?? false;
   return (
-    <li className="rounded-md border border-line p-3" data-journey-step={n}>
-      <div className="text-sm text-muted">Step {n}</div>
+    <li className="console-card console-journey-card" data-journey-step={n}>
+      <div className="mb-1 text-xs font-semibold text-muted">Step {n}</div>
       <h3 className="text-base font-semibold">{title}</h3>
       <p className="mt-1 text-sm text-muted" data-journey-why>{why}</p>
-      <div className="mt-1 text-sm">{loading ? <Skeleton className="h-4 w-40" /> : children}</div>
-      {to ? <Link className="mt-2 inline-flex min-h-8 items-center underline" to={to}>{linkText}</Link> : null}
+      <div className="mt-2 mb-2 text-sm font-medium">{loading ? <Skeleton className="h-4 w-40" /> : children}</div>
+      {to ? <Link className="inline-flex min-h-8 items-center gap-1 underline" to={to}>{linkText}<ArrowUpRight aria-hidden="true" size={14} /></Link> : null}
     </li>
   );
 }
@@ -70,13 +71,13 @@ export default function GuidedJourney() {
   const auditNote = runId === undefined ? "Available once a Shadow run exists." : missing(audit, "") || (audit.data && audit.data.items.length > 0 ? "Decisions are recorded for this run." : "No audit event is recorded for this run yet.");
 
   return (
-    <section aria-label="Explore Financial Reconciliation" className="mb-6 rounded-md border-2 border-focus bg-surface p-4" data-testid="guided-journey">
+    <section aria-label="Explore Financial Reconciliation" className="console-card mb-6" data-testid="guided-journey">
       <h2 className="text-lg font-semibold">Explore Financial Reconciliation</h2>
       <p className="mt-1 text-sm text-muted">
         A read-only Shadow journey over synthetic data: from the connector to the audit trail. Each step shows what this workspace holds now.
         Shadow runs compare, they never write to a system of record.
       </p>
-      <ol className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Journey steps">
+      <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Journey steps">
         <Step n={1} title="Forge Registry connector" why="Your existing system, connected read-only." to={connector ? `/connectors/${encodeURIComponent(connector.id)}` : "/connectors"} linkText={connector ? "Open the connector" : "Open Forge Registry"} q={connectors}>
           {connector ? <>{connector.label}, lifecycle <span className="mono">{connector.state ?? "UNKNOWN"}</span></> : missing(connectors, "No connector is registered yet.")}
         </Step>
@@ -84,7 +85,7 @@ export default function GuidedJourney() {
           {contract ? contract.label : missing(contracts, "No contract exists yet.")}
         </Step>
         <Step n={3} title="Run Explorer: latest Shadow run" why="Compare the legacy result with the RelayForge candidate, and see any discrepancy." to={runId ? runPath(runId) : "/runs"} linkText={runId ? "Open the run" : "Open Run Explorer"} q={runs}>
-          {runId ? <>Run <span className="mono">{runId}</span>, status <span className="mono">{text(run?.status) ?? "UNKNOWN"}</span></> : missing(runs, "No Shadow run exists yet.")}
+          {runId ? <span className="console-badge inline-flex rounded-full border px-2 text-xs">{text(run?.status) ?? "UNKNOWN"}</span> : missing(runs, "No Shadow run exists yet.")}
         </Step>
         <Step n={4} title="Mission Control" why="Watch what the run did, step by step." to={runId ? `${runPath(runId)}/mission` : undefined} linkText="Open Mission Control" q={runs}>
           {runId ? "Execution graph and durable timeline of the same run." : "Needs a Shadow run (step 3)."}

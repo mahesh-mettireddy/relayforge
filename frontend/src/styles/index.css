@@ -4,17 +4,25 @@
    candidates until verified by T27. Violet is for focus and selection only (UI-11). */
 :root {
   color-scheme: light;
-  --bg-canvas: #f6f6f8;
+  --bg-canvas: #f2f5f9;
   --bg-surface: #ffffff;
-  --bg-raised: #ffffff;
-  --border-default: #d5d7de;
-  --text-primary: #14151a;
-  --text-muted: #4a4e5a;
-  --focus-ring: #6d28d9;
+  --bg-raised: #edf2f8;
+  --border-default: #d8e1ec;
+  --text-primary: #102039;
+  --text-muted: #4c5d72;
+  --focus-ring: #6241c5;
   --status-success: #047857;
   --status-waiting: #b45309;
   --status-danger: #b91c1c;
   --status-neutral: #4a4e5a;
+
+  --brand: #0d766e;
+  --nav-bg: #101e34;
+  --nav-text: #e0e9f5;
+  --nav-active: #223a52;
+  --brand-light: #99f2e4;
+  --elevation: 0 1px 2px rgb(16 32 57 / 7%);
+  --status-fill: 9%;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -29,10 +37,10 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0f1013;
-  --bg-surface: #16171b;
-  --bg-raised: #1d1e23;
-  --border-default: #2b2d35;
+  --bg-canvas: #0d1523;
+  --bg-surface: #142034;
+  --bg-raised: #1b2a40;
+  --border-default: #32435c;
   --text-primary: #ecedf1;
   --text-muted: #a4a8b4;
   --focus-ring: #a78bfa;
@@ -40,6 +48,8 @@
   --status-waiting: #fbbf24;
   --status-danger: #f87171;
   --status-neutral: #a4a8b4;
+  --brand: #5eead4;
+  --status-fill: 13%;
 }
 
 @theme inline {
@@ -125,3 +135,46 @@ body.rf-scroll-locked {
   /* Replaces the width of the scrollbar that overflow: hidden removes (set by useScrollLock). */
   padding-right: var(--rf-scrollbar-gap, 0px);
 }
+
+/* Shared console surfaces and data display. */
+.console-topbar { min-height: 3.5rem; box-shadow: var(--elevation); }
+.console-brand { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 1.13rem; font-weight: 750; letter-spacing: -.025em; }
+.console-brand-mark { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: var(--radius-md); color: var(--brand-light); background: var(--nav-bg); }
+.console-nav { background: var(--nav-bg); color: var(--nav-text); }
+.console-nav hr { border-color: var(--nav-active); }
+.console-nav-link { border: 1px solid transparent; }
+.console-nav-link:hover, .console-nav-active { background: var(--nav-active); }
+.console-nav-active { border: 1px solid var(--nav-active); color: var(--brand-light); }
+.console-nav :focus-visible { outline-color: var(--brand-light); }
+.console-heading { margin-bottom: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-default); }
+.console-heading h1 { overflow-wrap: anywhere; }
+.console-card { padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation); }
+.console-table { box-shadow: var(--elevation); overflow-wrap: anywhere; }
+.console-table thead { letter-spacing: .015em; }
+.console-table tbody tr:hover { background: var(--bg-raised); }
+.console-tabs { padding: var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-raised); }
+.console-tab { color: var(--text-muted); }
+.console-tab:hover, .console-tab[data-state="active"] { color: var(--text-primary); background: var(--bg-surface); }
+.console-tab[data-state="active"] { font-weight: 650; box-shadow: inset 0 -2px var(--brand), var(--elevation); }
+.console-badge { border-color: color-mix(in srgb, currentColor 40%, var(--border-default)); background: color-mix(in srgb, currentColor var(--status-fill), var(--bg-surface)); }
+.console-empty { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.console-empty-icon { display: grid; flex: none; width: 2rem; height: 2rem; place-items: center; border-radius: var(--radius-md); background: var(--bg-raised); color: var(--text-muted); }
+.console-gate { padding: var(--space-3); border: 1px solid var(--border-default); border-inline-start: 3px solid var(--status-waiting); border-radius: var(--radius-md); background: var(--bg-surface); }
+.console-hero { background: linear-gradient(110deg, var(--nav-bg), #163b4b); color: var(--nav-text); border-radius: var(--radius-md); padding: clamp(1rem, 3.5vw, 2rem); }
+.console-hero-title { color: #fff; letter-spacing: -.035em; }
+.console-journey-card { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.console-journey-card a { align-self: start; margin-top: auto; color: var(--brand); font-weight: 650; text-underline-offset: 3px; }
+.console-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr)); gap: var(--space-2); }
+.console-metric-value { margin-top: var(--space-1); font-size: clamp(1.05rem, 2.2vw, 1.55rem); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.console-meter { display: block; width: 100%; height: .6rem; overflow: hidden; appearance: none; border: 0; border-radius: 999px; background: var(--meter-track, var(--bg-raised)); }
+.console-meter::-webkit-progress-bar { background: var(--meter-track, var(--bg-raised)); }
+.console-meter::-webkit-progress-value { background: var(--meter-value, var(--status-success)); }
+.console-meter::-moz-progress-bar { background: var(--meter-value, var(--status-success)); }
+.console-meter-waiting { --meter-value: var(--status-waiting); }
+.console-meter-discrepancy { --meter-track: var(--status-waiting); }
+.console-discrepancy td:first-child { box-shadow: inset 3px 0 var(--status-danger); font: 600 .79rem var(--font-mono); }
+.console-discrepancy { background: color-mix(in srgb, var(--status-danger) 5%, var(--bg-surface)); }
+.console-details { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.console-details summary { padding: var(--space-2) var(--space-3); cursor: pointer; font-weight: 600; }
+.console-details[open] summary { border-bottom: 1px solid var(--border-default); }
+.console-details__body { padding: var(--space-3); }

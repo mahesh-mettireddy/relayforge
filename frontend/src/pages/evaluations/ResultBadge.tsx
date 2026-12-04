@@ -14,8 +14,8 @@ const MAP: Record<Outcome, { label: string; Icon: LucideIcon; cls: string }> = {
 export function ResultBadge({ outcome }: { outcome: Outcome }) {
   const { label, Icon, cls } = MAP[outcome];
   return (
-    <span data-outcome={outcome} className={`inline-flex min-h-6 items-center gap-1 rounded-md border px-2 text-xs font-medium ${cls}`}>
-      <Icon aria-hidden="true" size={14} />
+    <span data-outcome={outcome} className={`console-badge inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${cls}`}>
+      <Icon aria-hidden="true" size={13} />
       {label}
     </span>
   );

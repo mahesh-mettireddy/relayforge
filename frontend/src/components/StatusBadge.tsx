@@ -37,10 +37,10 @@ type Tone = "success" | "waiting" | "danger" | "neutral";
 export type StatusKey = keyof typeof STATUSES;
 
 const TONE_CLASS: Record<Tone, string> = {
-  success: "text-success border-success",
-  waiting: "text-waiting border-waiting",
-  danger: "text-danger border-danger",
-  neutral: "text-neutral border-neutral",
+  success: "text-success",
+  waiting: "text-waiting",
+  danger: "text-danger",
+  neutral: "text-neutral",
 };
 
 const BORDER_STYLE: Partial<Record<StatusKey, string>> = {
@@ -55,9 +55,9 @@ export function StatusBadge({ status, detail }: { status: StatusKey; detail?: st
   return (
     <span
       data-status={status}
-      className={`inline-flex min-h-6 items-center gap-1 rounded-md border px-2 text-xs font-medium ${TONE_CLASS[tone]} ${BORDER_STYLE[status] ?? ""}`}
+      className={`console-badge inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${TONE_CLASS[tone]} ${BORDER_STYLE[status] ?? ""}`}
     >
-      <Icon aria-hidden="true" size={14} />
+      <Icon aria-hidden="true" size={13} />
       <span className={strike}>{label}</span>
       {detail ? <span className="mono text-muted">{detail}</span> : null}
     </span>

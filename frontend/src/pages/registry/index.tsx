@@ -7,6 +7,7 @@ import { objectField } from "../../api/operations";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
+import { TechnicalDetails } from "../../components/EvidenceSummary";
 import { KeyValue } from "../../components/KeyValue";
 import { PageHeader } from "../../components/PageHeader";
 import { ForbiddenState } from "../../components/PageState";
@@ -286,17 +287,22 @@ function ConnectorDetail({ id }: { id: string }) {
                         items={[
                           { label: "Name", value: text(c, "name") },
                           { label: "Protocol", value: text(c, "protocol") },
-                          { label: "Connector ID", value: id, mono: true },
                           { label: "Latest revision", value: Number.isNaN(latestNo) ? undefined : String(latestNo) },
-                          { label: "Config hash", value: deep(latest, ["config_hash"]) ?? deep(c, ["config_hash"]), mono: true },
-                          { label: "Adapter fingerprint", value: deep(latest, ["adapter_fingerprint"]), mono: true },
                           { label: "Read credential reference", value: refLabel(c.read_secret_ref ?? latest.read_secret_ref), mono: true },
                           { label: "Write credential reference", value: refLabel(c.write_secret_ref ?? latest.write_secret_ref) ?? "None", mono: true },
                           { label: "Network scopes", value: strList(c.network_scopes ?? latest.network_scopes).join(", ") || undefined },
                         ]}
                       />
-                      <h3 className="mt-4 font-semibold">Safe configuration</h3>
-                      <JsonView value={c.config ?? latest.config ?? {}} label="Safe configuration" />
+                      <div className="mt-4">
+                        <TechnicalDetails label="Connector identifiers and safe configuration">
+                          <KeyValue items={[
+                            { label: "Connector ID", value: id, mono: true },
+                            { label: "Config hash", value: deep(latest, ["config_hash"]) ?? deep(c, ["config_hash"]), mono: true },
+                            { label: "Adapter fingerprint", value: deep(latest, ["adapter_fingerprint"]), mono: true },
+                          ]} />
+                          <JsonView value={c.config ?? latest.config ?? {}} label="Safe configuration" />
+                        </TechnicalDetails>
+                      </div>
                       <div className="mt-4 flex flex-wrap items-center gap-2">
                         <button type="button" className={buttonCls} disabled={reviseBlock !== null} onClick={() => setReviseOpen(true)}>
                           New configuration revision

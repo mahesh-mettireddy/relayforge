@@ -69,7 +69,7 @@ export function ActivationPanel({ report, runId }: { report: Report; runId: stri
   const err = publish.error?.display;
 
   return (
-    <section aria-labelledby="act-h" className="rounded-md border border-line p-4">
+    <section aria-labelledby="act-h" className="console-card">
       <h3 id="act-h" className="font-semibold">
         Activation
       </h3>

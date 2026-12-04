@@ -157,11 +157,12 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
   return (
     <>
       <PageHeader
-        title={`Mission Control ${runId}`}
-        breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: runId, to: runPath(runId) }, { label: "Mission Control" }]}
+        title="Mission Control"
+        description="Execution snapshot, connection status and recorded evidence."
+        breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: "Run details", to: runPath(runId) }, { label: "Mission Control" }]}
       />
       <div aria-live="polite" role="status" className="sr-only" data-testid="live-region">{announcement}</div>
-      <div className="mb-4 flex flex-wrap items-center gap-3" data-testid="mission-header">
+      <div className="console-card mb-4 flex flex-wrap items-center gap-3" data-testid="mission-header">
         <RunStatusBadge run={run} />
         <span className="text-sm">rev {run.revision}</span>
         <span className="text-sm">seq {run.last_event_sequence}</span>
@@ -183,16 +184,16 @@ function Mission({ runId, run }: { runId: string; run: Run }) {
       {resynced ? <p role="status" className="mb-4 text-sm text-muted">The view was resynchronised from a new snapshot. The timeline shows events received since the first load.</p> : null}
 
       <div className="mb-4 grid gap-3 md:grid-cols-3" aria-label="Run summary">
-        <section className="rounded-md border border-line p-3" aria-label="Execution">
+        <section className="console-card" aria-label="Execution">
           <h2 className="text-sm font-semibold">Execution</h2>
           <p className="text-sm">Plan revision {run.current_plan_revision ?? "UNKNOWN"}, step {run.active_step_id ?? "none active"}</p>
           <p className="text-sm">{run.pending_command_count} pending command(s), {run.unresolved_effect_count} unresolved effect(s)</p>
         </section>
-        <section className="rounded-md border border-line p-3" aria-label="Privacy">
+        <section className="console-card" aria-label="Privacy">
           <h2 className="text-sm font-semibold">Privacy</h2>
           <p className="text-sm text-muted">Unavailable. The run projection does not report privacy filter results.</p>
         </section>
-        <section className="rounded-md border border-line p-3" aria-label="Policy">
+        <section className="console-card" aria-label="Policy">
           <h2 className="text-sm font-semibold">Policy</h2>
           <p className="text-sm text-muted">Unavailable. The run projection does not report the policy version or epoch.</p>
         </section>
@@ -334,7 +335,7 @@ function MissionRun({ id }: { id: string }) {
   return (
     <>
       {/* Loading and error states keep the page's single h1; the loaded view renders its own header. */}
-      {query.data ? null : <PageHeader title={`Mission Control ${id}`} breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: id }]} />}
+      {query.data ? null : <PageHeader title="Mission Control" breadcrumbs={[{ label: "Runs", to: "/runs" }, { label: "Mission Control" }]} />}
       <QueryBoundary query={query} endpoint="GET /v1/runs/{id}" label="Run">{(run) => <Mission runId={id} run={run} />}</QueryBoundary>
     </>
   );

@@ -1,4 +1,4 @@
-import { Command, HelpCircle, Menu as MenuIcon, Search } from "lucide-react";
+import { Command, HelpCircle, Menu as MenuIcon, Network, Search } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { ErrorState, LoadingState } from "../components/PageState";
@@ -38,7 +38,7 @@ function NavItem({ menu }: { menu: MenuDef }) {
         end={menu.path === "/"}
         className={({ isActive }) =>
           `motion-safe-transition flex min-h-8 items-center gap-2 rounded-md px-3 py-1 ${
-            isActive ? "border border-focus bg-raised font-semibold" : "border border-transparent hover:bg-raised"
+            isActive ? "console-nav-active font-semibold" : "console-nav-link"
           }`
         }
       >
@@ -170,7 +170,7 @@ export function AppShell() {
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-2">
+      <header className="console-topbar sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-2">
         <button
           type="button"
           aria-label="Toggle navigation"
@@ -182,8 +182,9 @@ export function AppShell() {
         >
           <MenuIcon aria-hidden="true" size={16} />
         </button>
-        <Link to="/" className="font-semibold">
-          RelayForge
+        <Link to="/" className="console-brand">
+          <span className="console-brand-mark"><Network aria-hidden="true" size={18} /></span>
+          <span>RelayForge</span>
         </Link>
         <WorkspaceSwitcher />
         <button
@@ -235,7 +236,7 @@ export function AppShell() {
           <nav
             id="primary-nav"
             aria-label="Primary"
-            className="w-56 shrink-0 border-r border-line bg-surface p-3 max-md:absolute max-md:top-14 max-md:bottom-0 max-md:z-10 max-md:shadow-lg"
+            className="console-nav w-56 shrink-0 p-3 max-md:absolute max-md:top-14 max-md:bottom-0 max-md:z-10 max-md:overflow-y-auto max-md:shadow-lg"
           >
             <ul className="grid gap-1">
               {MENUS.filter((m) => m.group === "main").map((m) => (
@@ -243,7 +244,6 @@ export function AppShell() {
               ))}
             </ul>
             <hr className="my-3 border-line" />
-            <p className="px-3 pb-1 text-xs text-muted">Active run: none</p>
             <ul className="grid gap-1">
               {MENUS.filter((m) => m.group === "lower").map((m) => (
                 <NavItem key={m.id} menu={m} />
@@ -251,8 +251,8 @@ export function AppShell() {
             </ul>
           </nav>
         ) : null}
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-6">
-          <SessionGate />
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-3 sm:p-5 xl:p-8">
+          <div className="mx-auto max-w-[1480px]"><SessionGate /></div>
         </main>
       </div>
       {dialog === "palette" ? <CommandPalette onClose={() => setDialog(null)} /> : null}

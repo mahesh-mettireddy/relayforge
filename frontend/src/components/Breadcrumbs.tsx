@@ -8,7 +8,7 @@ export interface Crumb {
 /** Breadcrumb trail. The last crumb is the current page. */
 export function Breadcrumbs({ items }: { items: readonly Crumb[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="text-xs text-muted">
+    <nav aria-label="Breadcrumb" className="mb-2 text-xs text-muted [overflow-wrap:anywhere]">
       <ol className="flex flex-wrap gap-1">
         {items.map((c, i) => {
           const last = i === items.length - 1;

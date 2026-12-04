@@ -28,9 +28,9 @@ function tileValue<D>(q: ApiQueryResult<D>, render: (d: D) => ReactNode): ReactN
 
 function Tile({ to, label, children }: { to: string; label: string; children: ReactNode }) {
   return (
-    <Link to={to} className="block rounded-md border border-line bg-surface p-3 hover:bg-raised">
+    <Link to={to} className="console-card block min-w-0 hover:bg-raised">
       <div className="text-sm text-muted">{label}</div>
-      <div className="mt-1 text-xl font-semibold">{children}</div>
+      <div className="console-metric-value">{children}</div>
     </Link>
   );
 }
@@ -162,18 +162,16 @@ export default function OverviewPage() {
           </button>
         }
       />
-      <section aria-label="What RelayForge does" className="mb-4" data-testid="hero">
-        <p className="text-xl font-semibold md:text-2xl">Keep your systems. Add intelligence. Retain control.</p>
-        <p className="mt-1 text-sm text-muted">RelayForge runs beside your existing process in shadow mode, compares its answer with yours, and shows every difference with its evidence before anything is allowed to change.</p>
+      <section aria-label="What RelayForge does" className="console-hero mb-4" data-testid="hero">
+        <p className="console-hero-title text-xl font-semibold md:text-3xl">Keep your systems. Add intelligence. Retain control.</p>
+        <p className="mt-2 max-w-2xl text-sm">RelayForge runs beside your existing process in shadow mode, compares its answer with yours, and shows every difference with its evidence before anything is allowed to change.</p>
       </section>
-
-      <GuidedJourney />
 
       <p className="mb-4 text-sm text-muted">
         Data age: {updated > 0 ? <>last updated <time dateTime={new Date(updated).toISOString()}>{new Date(updated).toISOString()}</time>, refreshed every {POLL_MS / 1000} seconds</> : "UNKNOWN, nothing has loaded yet"}
       </p>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Summary">
+      <div className="console-metrics mb-5" aria-label="Summary">
         <Tile to="/operations" label="Runtime health">
           {tileValue(ops, (raw) => {
             const states = flatten(toRecord(raw)?.circuit_states);
@@ -192,6 +190,8 @@ export default function OverviewPage() {
           })}
         </Tile>
       </div>
+
+      <GuidedJourney />
 
       {warnings.length > 0 ? (
         <ul aria-label="Readiness warnings" className="mb-4 grid gap-1">
